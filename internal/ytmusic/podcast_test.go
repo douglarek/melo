@@ -541,3 +541,50 @@ func TestResolveMusicAndroidFallbackPrefersAdaptiveAACLC(t *testing.T) {
 		t.Fatalf("got stream = %+v, want adaptive itag 140 with Fallback=false", info)
 	}
 }
+
+// TestPodcastStreamReadsTheMimeTypeOfAnEnclosure: hosts spell the type in any
+// case, and one this player cannot decode is refused rather than read as MP3.
+func TestPodcastStreamReadsTheMimeTypeOfAnEnclosure(t *testing.T) {
+	body := `{"playabilityStatus": {"status": "OK"}, "streamingData": {"adaptiveFormats": [
+		{"mimeType": "Audio/MPEG", "url": "https://anchor.fm/ep.mp3", "contentLength": "123"}
+	]}}`
+	var resp map[string]any
+	if err := json.Unmarshal([]byte(body), &resp); err != nil {
+		t.Fatal(err)
+	}
+	info, err := podcastStream("ep", resp)
+	if err != nil {
+		t.Fatalf("podcastStream: %v", err)
+	}
+	if info.Format != "mp3" || info.DirectURL != "https://anchor.fm/ep.mp3" {
+		t.Fatalf("got %+v, want the MP3 enclosure", info)
+	}
+
+	body = `{"playabilityStatus": {"status": "OK"}, "streamingData": {"adaptiveFormats": [
+		{"mimeType": "audio/aac", "url": "https://anchor.fm/ep.aac"}
+	]}}`
+	if err := json.Unmarshal([]byte(body), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := podcastStream("ep", resp); !errors.Is(err, ErrUnsupportedCodec) {
+		t.Fatalf("ADTS enclosure = %v, want ErrUnsupportedCodec", err)
+	}
+}
+
+// TestIsEnclosureURL keeps the YouTube file hosts out, and only those: a domain
+// that merely ends like one is another host's enclosure.
+func TestIsEnclosureURL(t *testing.T) {
+	for raw, want := range map[string]bool{
+		"https://anchor.fm/ep.mp3":          true,
+		"https://notyoutube.com/ep.mp3":     true,
+		"https://www.youtube.com/watch?v=1": false,
+		"https://rr.googlevideo.com/vb?x=1": false,
+		"https://i.ytimg.com/vi/x/mq.jpg":   false,
+		"ftp://example.com/a.mp3":           false,
+		"https://":                          false,
+	} {
+		if got := isEnclosureURL(raw); got != want {
+			t.Fatalf("isEnclosureURL(%q) = %v, want %v", raw, got, want)
+		}
+	}
+}

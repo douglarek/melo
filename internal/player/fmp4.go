@@ -355,6 +355,11 @@ func parseMoof(data []byte, moofOff, mdatPayload int64, timescale uint32) ([]fmp
 	base := mdatPayload
 	if hasBase {
 		base = baseDataOffset
+		// A run may say where it starts from the fragment's base as well:
+		// ISO 14496-12 adds the two offsets.
+		if hasTrun {
+			base += trunOff
+		}
 	} else if hasTrun {
 		base = moofOff + trunOff
 	}

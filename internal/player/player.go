@@ -404,6 +404,14 @@ func (p *Player) UpdateTracks(tracks []ytmusic.Track) {
 		return
 	}
 	p.queue = append([]ytmusic.Track(nil), tracks...)
+	// The queue is what plays from here, the current track included: keep the
+	// copy the player shows in step with it.
+	if p.track != nil && p.at >= 0 && p.at < len(p.order) {
+		if i := p.order[p.at]; i >= 0 && i < len(p.queue) {
+			track := p.queue[i]
+			p.track = &track
+		}
+	}
 	p.mu.Unlock()
 	p.changed()
 }
@@ -1030,6 +1038,9 @@ func (p *Player) CanSeek() bool {
 
 // Seek seeks to pos.
 func (p *Player) Seek(pos time.Duration) {
+	if pos < 0 {
+		pos = 0
+	}
 	p.mu.Lock()
 	if pos > 0 && p.stream != nil && !streamCanSeek(p.stream) {
 		p.mu.Unlock()

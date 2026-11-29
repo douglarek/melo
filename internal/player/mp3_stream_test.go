@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -139,5 +140,37 @@ func TestMP3StreamSeeks(t *testing.T) {
 	}
 	if p, _ := peak(t, st, 8820); p > 0.05 {
 		t.Fatalf("peak after seeking back to 0.2s = %v", p)
+	}
+}
+
+// TestMP3StreamStopsScanningAStreamWithoutFrames keeps a body that is no MP3
+// from being buffered whole: the search for a frame ends at a bound.
+func TestMP3StreamStopsScanningAStreamWithoutFrames(t *testing.T) {
+	var served atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "audio/mpeg")
+		flush, _ := w.(http.Flusher)
+		buf := make([]byte, 64<<10)
+		for served.Load() < 64<<20 {
+			n, err := w.Write(buf)
+			served.Add(int64(n))
+			if flush != nil {
+				flush.Flush()
+			}
+			if err != nil {
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if _, err := openMP3Stream(ctx, &ytmusic.StreamInfo{DirectURL: srv.URL, Format: "mp3"}); err == nil {
+		t.Fatal("opened a stream that holds no MP3 frame")
+	}
+	if got := served.Load(); got > 16<<20 {
+		t.Fatalf("read %d bytes before giving up, want a bounded search", got)
 	}
 }

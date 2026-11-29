@@ -144,6 +144,11 @@ func pickAndroidAudio(sd map[string]any) map[string]any {
 		if itag != 18 {
 			continue
 		}
+		// The muxed 18 is often HE-AAC at 22.05 kHz, which the decoder here
+		// cannot read: let the caller fall back to HLS instead.
+		if isAndroidHEAAC(f) {
+			continue
+		}
 		if u, _ := f["url"].(string); u != "" {
 			return f
 		}

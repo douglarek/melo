@@ -86,3 +86,29 @@ func TestParseMoof(t *testing.T) {
 		t.Fatalf("size = %d", samples[0].size)
 	}
 }
+
+// TestParseMoofAddsTheRunOffsetToTheBase: a run's data_offset starts from the
+// base the track fragment names, not from the fragment alone.
+func TestParseMoofAddsTheRunOffsetToTheBase(t *testing.T) {
+	tfhdBody := make([]byte, 12)
+	binary.BigEndian.PutUint32(tfhdBody[0:], 1)
+	binary.BigEndian.PutUint64(tfhdBody[4:], 5000)
+	tfhd := fullBox("tfhd", 0x1, tfhdBody)
+
+	trunBody := make([]byte, 8)
+	binary.BigEndian.PutUint32(trunBody[0:], 3)
+	binary.BigEndian.PutUint32(trunBody[4:], 32)
+	trun := fullBox("trun", 0x1, trunBody)
+
+	moof := box("moof", box("traf", append(tfhd, trun...)))
+	samples, err := parseMoof(moof, 100, 0, 44100)
+	if err != nil {
+		t.Fatalf("parseMoof: %v", err)
+	}
+	if len(samples) != 3 {
+		t.Fatalf("samples = %d, want 3", len(samples))
+	}
+	if got := samples[0].offset; got != 5032 {
+		t.Fatalf("first sample offset = %d, want 5032", got)
+	}
+}

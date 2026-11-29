@@ -37,6 +37,9 @@ type mp3Stream struct {
 	pending []byte
 	chunk   []byte
 	pcm     []float32
+	// scan counts the bytes read since the last frame, so that a stream with
+	// no audio in it stops at a bound instead of buffering all of it.
+	scan int
 	// samples holds decoded samples the player has not read.
 	samples    []float32
 	eof        bool
@@ -60,6 +63,9 @@ const (
 	mp3HoldBack = 16 << 10
 	// mp3FrameSamples is the most samples a frame holds per channel.
 	mp3FrameSamples = 1152
+	// mp3ScanLimit is how far the decoder looks for a frame: an ID3 tag is
+	// small, and a stream with no frame this close holds no audio it reads.
+	mp3ScanLimit = 4 << 20
 )
 
 func openMP3Stream(ctx context.Context, info *ytmusic.StreamInfo) (*mp3Stream, error) {
@@ -181,6 +187,9 @@ func (s *mp3Stream) decodeFrame() error {
 			}
 			continue
 		}
+		if s.scan >= mp3ScanLimit {
+			return fmt.Errorf("mp3: no frame in %d bytes", s.scan)
+		}
 		if !s.eof && len(s.pending) < mp3HoldBack {
 			if err := s.fill(); err != nil {
 				return err
@@ -206,6 +215,7 @@ func (s *mp3Stream) decodeFrame() error {
 		}
 		s.pending = s.pending[frame.FrameBytes:]
 		if n > 0 {
+			s.scan = 0
 			s.samples = append(s.samples, s.pcm[:n*frame.Channels]...)
 			s.curFrame += int64(n)
 			return nil
@@ -220,6 +230,7 @@ func (s *mp3Stream) fill() error {
 	n, err := s.body.Read(s.chunk)
 	if n > 0 {
 		s.pending = append(s.pending, s.chunk[:n]...)
+		s.scan += n
 	}
 	if errors.Is(err, io.EOF) {
 		s.eof = true
@@ -322,6 +333,7 @@ func (s *mp3Stream) open(offset int64) error {
 	s.pending = s.pending[:0]
 	s.samples = s.samples[:0]
 	s.eof = false
+	s.scan = 0
 	return nil
 }
 

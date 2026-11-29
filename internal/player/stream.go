@@ -917,13 +917,30 @@ func (d *download) downloadChunks(ctx context.Context, u string, total int64) er
 			}
 			return fmt.Errorf("stream request HTTP %d", resp.StatusCode)
 		}
+		if cr := resp.Header.Get("Content-Range"); cr != "" {
+			if cs, _, _, ok := parseContentRange(cr); !ok || cs != start {
+				resp.Body.Close()
+				return fmt.Errorf("stream chunk %d: Content-Range %q", start, cr)
+			}
+		}
+		before := d.written()
 		err = d.copyBody(resp.Body)
 		resp.Body.Close()
 		if err != nil {
 			return err
 		}
+		if got := d.written() - before; got != end-start+1 {
+			return fmt.Errorf("stream chunk %d-%d: %d bytes", start, end, got)
+		}
 	}
 	return nil
+}
+
+// written is the bytes the download has stored so far.
+func (d *download) written() int64 {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.n
 }
 
 func (d *download) copyBody(r io.Reader) error {

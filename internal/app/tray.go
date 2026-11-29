@@ -111,12 +111,15 @@ func (a *app) refreshTray() {
 }
 
 func (a *app) toggleWindow() {
-	if a.win == nil {
+	if a.win == nil || a.win.IsDestroyed() {
 		return
 	}
-	if a.win.IsVisible() {
+	if a.win.IsVisible() && !a.win.IsMinimized() {
 		a.win.Hide()
 		return
+	}
+	if a.win.IsMinimized() {
+		a.win.Restore()
 	}
 	a.win.Show()
 	a.win.Focus()

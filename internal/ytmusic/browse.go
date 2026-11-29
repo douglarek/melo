@@ -501,6 +501,8 @@ func parseResponsiveAsCard(r map[string]any) CardItem {
 		itemType = "artist"
 	case strings.HasPrefix(browseID, "MPREb_") || pageType == "MUSIC_PAGE_TYPE_ALBUM":
 		itemType = "album"
+	case IsPodcastShowID(browseID):
+		itemType = "podcast"
 	case strings.HasPrefix(browseID, "VL") || strings.HasPrefix(browseID, "PL") || pageType == "MUSIC_PAGE_TYPE_PLAYLIST":
 		itemType = "playlist"
 	case videoID != "":

@@ -563,3 +563,20 @@ func TestHasMusicVideo(t *testing.T) {
 		t.Fatal("nil navigation should not be a video")
 	}
 }
+
+// TestParseResponsiveCardReadsAPodcastShow: a show in a card shelf is a show,
+// not a playlist.
+func TestParseResponsiveCardReadsAPodcastShow(t *testing.T) {
+	r := map[string]any{
+		"flexColumns": []any{
+			map[string]any{"musicResponsiveListItemFlexColumnRenderer": map[string]any{"text": map[string]any{"runs": []any{map[string]any{"text": "某播客"}}}}},
+		},
+		"navigationEndpoint": map[string]any{
+			"browseEndpoint": map[string]any{"browseId": "MPSPPLshow1"},
+		},
+	}
+	item := parseResponsiveAsCard(r)
+	if item.Type != "podcast" || item.ID != "MPSPPLshow1" {
+		t.Fatalf("item = %+v, want a podcast show", item)
+	}
+}

@@ -393,8 +393,11 @@ func Run() error {
 			a.quitting = true
 		})
 		mygo.App.OnActivate(func(hasVisibleWindows bool) {
-			if a.win == nil || hasVisibleWindows {
+			if a.win == nil || a.win.IsDestroyed() || hasVisibleWindows {
 				return
+			}
+			if a.win.IsMinimized() {
+				a.win.Restore()
 			}
 			a.win.Show()
 			a.win.Focus()

@@ -599,3 +599,39 @@ func TestOpenStreamingMP4FragmentedDashRangeOnly(t *testing.T) {
 		t.Fatalf("aacm4a Read = %d, %v; want PCM bytes", n, err)
 	}
 }
+
+// TestDownloadChunksRefusesATruncatedChunk: a range answered short leaves no
+// complete file behind, so a truncated track is never played from the cache.
+func TestDownloadChunksRefusesATruncatedChunk(t *testing.T) {
+	const total = 64 << 10
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var start, end int64
+		if _, err := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-%d", &start, &end); err != nil {
+			http.Error(w, "range", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, total))
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write(make([]byte, (end-start+1)/2))
+	}))
+	t.Cleanup(srv.Close)
+
+	dest := filepath.Join(t.TempDir(), "track.mp4")
+	dl, err := startDownload(t.Context(), srv.URL, dest, total)
+	if err != nil {
+		t.Fatalf("startDownload: %v", err)
+	}
+	dl.mu.Lock()
+	for !dl.done {
+		dl.cond.Wait()
+	}
+	dlErr := dl.err
+	dl.mu.Unlock()
+	dl.close(true)
+	if dlErr == nil {
+		t.Fatal("published a download the server answered short")
+	}
+	if _, err := os.Stat(dest); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stat %s = %v, want the file to stay unpublished", dest, err)
+	}
+}

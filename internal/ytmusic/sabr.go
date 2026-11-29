@@ -1328,6 +1328,10 @@ func (c *Client) resolveSabrFile(ctx context.Context, videoID string) (*StreamIn
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
+	// The id names a file: a crafted or corrupt one must not leave the cache.
+	if videoID == "" || videoID != filepath.Base(videoID) || videoID == "." || videoID == ".." {
+		return nil, fmt.Errorf("sabr: invalid video id %q", videoID)
+	}
 	dest := filepath.Join(dir, videoID+".m4a")
 
 	// A track drained already plays from the file: no visitor, no token.

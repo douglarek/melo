@@ -41,7 +41,7 @@ func podcastStream(videoID string, resp map[string]any) (*StreamInfo, error) {
 	if sd == nil {
 		return nil, ErrUnavailable
 	}
-	var sawHEAAC bool
+	var sawHEAAC, sawUnsupported bool
 	for _, key := range []string{"formats", "adaptiveFormats"} {
 		formats, _ := sd[key].([]any)
 		for _, raw := range formats {
@@ -51,6 +51,7 @@ func podcastStream(videoID string, resp map[string]any) (*StreamInfo, error) {
 			}
 			u, _ := f["url"].(string)
 			mime, _ := f["mimeType"].(string)
+			mime = strings.ToLower(mime)
 			if u == "" || !strings.HasPrefix(mime, "audio/") || !isEnclosureURL(u) {
 				continue
 			}
@@ -58,13 +59,23 @@ func podcastStream(videoID string, resp map[string]any) (*StreamInfo, error) {
 				sawHEAAC = true
 				continue
 			}
+			format := ""
+			switch {
+			case strings.Contains(mime, "mpeg") || strings.Contains(mime, "mp3"):
+				format = "mp3"
+			case strings.Contains(mime, "mp4") || strings.Contains(mime, "m4a"):
+				format = "mp4"
+			}
+			if format == "" {
+				// ADTS AAC, Ogg or Opus: this player decodes none of them,
+				// and reading one as MP3 would only be noise.
+				sawUnsupported = true
+				continue
+			}
 			info := &StreamInfo{
 				VideoID:   videoID,
 				DirectURL: u,
-				Format:    "mp3",
-			}
-			if strings.Contains(mime, "mp4") || strings.Contains(mime, "m4a") {
-				info.Format = "mp4"
+				Format:    format,
 			}
 			if dur, ok := f["approxDurationMs"].(string); ok {
 				info.DurationMs, _ = strconv.ParseInt(dur, 10, 64)
@@ -78,6 +89,9 @@ func podcastStream(videoID string, resp map[string]any) (*StreamInfo, error) {
 	if sawHEAAC {
 		return nil, fmt.Errorf("%w: podcast enclosure uses HE-AAC", ErrUnsupportedCodec)
 	}
+	if sawUnsupported {
+		return nil, fmt.Errorf("%w: podcast enclosure is not MP3 or M4A", ErrUnsupportedCodec)
+	}
 	return nil, ErrUnavailable
 }
 
@@ -86,9 +100,17 @@ func podcastStream(videoID string, resp map[string]any) (*StreamInfo, error) {
 // track's.
 func isEnclosureURL(raw string) bool {
 	u, err := url.Parse(raw)
-	if err != nil {
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return false
 	}
 	host := strings.ToLower(u.Hostname())
-	return !strings.HasSuffix(host, "googlevideo.com") && !strings.HasSuffix(host, "youtube.com") && !strings.HasSuffix(host, "ytimg.com")
+	if host == "" {
+		return false
+	}
+	for _, domain := range []string{"googlevideo.com", "youtube.com", "ytimg.com"} {
+		if host == domain || strings.HasSuffix(host, "."+domain) {
+			return false
+		}
+	}
+	return true
 }

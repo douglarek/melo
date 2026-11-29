@@ -780,3 +780,32 @@ func TestUnsupportedCodecTrackIsSkipped(t *testing.T) {
 		t.Fatalf("current = %+v, want next-ep", cur)
 	}
 }
+
+// TestUpdateTracksKeepsThePlayingTrackInStep: replacing the queue replaces the
+// copy Current shows, so a replaced upload is not played or shown by its old
+// id.
+func TestUpdateTracksKeepsThePlayingTrackInStep(t *testing.T) {
+	p := newTestPlayer(t)
+	p.SetQueue([]ytmusic.Track{
+		{ID: "dead", Title: "粉红色的回忆"},
+		{ID: "b", Title: "B"},
+	}, 0)
+	p.UpdateTracks([]ytmusic.Track{
+		{ID: "live", Title: "粉红色的回忆"},
+		{ID: "b", Title: "B"},
+	})
+	cur := p.Current()
+	if cur == nil || cur.ID != "live" {
+		t.Fatalf("current = %+v, want the queue's live id", cur)
+	}
+}
+
+// TestSeekClampsANegativePosition: a seek before the start plays from it.
+func TestSeekClampsANegativePosition(t *testing.T) {
+	p := newTestPlayer(t)
+	p.SetQueue([]ytmusic.Track{{ID: "a", Title: "A"}}, 0)
+	p.Seek(-5 * time.Second)
+	if got := p.Position(); got < 0 {
+		t.Fatalf("position = %v after a negative seek", got)
+	}
+}
