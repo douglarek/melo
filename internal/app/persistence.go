@@ -144,8 +144,8 @@ func (a *app) restoreLibraryCache() {
 	if err := json.Unmarshal(data, &cache); err != nil {
 		return
 	}
-	if len(cache.Playlists) > 0 {
-		a.libraryPlaylists = cache.Playlists
+	if filtered := filterCachedPlaylists(cache.Playlists); len(filtered) > 0 {
+		a.libraryPlaylists = filtered
 	}
 	if len(cache.Items) > 0 {
 		a.libraryItems = cache.Items
@@ -156,6 +156,20 @@ func (a *app) restoreLibraryCache() {
 			a.liked = append([]ytmusic.Track(nil), cache.Liked.Tracks...)
 		}
 	}
+}
+
+func filterCachedPlaylists(playlists []ytmusic.PlaylistItem) []ytmusic.PlaylistItem {
+	if len(playlists) == 0 {
+		return nil
+	}
+	filtered := make([]ytmusic.PlaylistItem, 0, len(playlists))
+	for _, pl := range playlists {
+		if pl.ID == "" || strings.HasPrefix(pl.ID, "SP") || strings.HasPrefix(pl.ID, "FE") {
+			continue
+		}
+		filtered = append(filtered, pl)
+	}
+	return filtered
 }
 
 func (a *app) deleteLibraryCache() {

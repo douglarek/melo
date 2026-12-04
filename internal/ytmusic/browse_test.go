@@ -2,6 +2,9 @@ package ytmusic
 
 import (
 	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -578,5 +581,104 @@ func TestParseResponsiveCardReadsAPodcastShow(t *testing.T) {
 	item := parseResponsiveAsCard(r)
 	if item.Type != "podcast" || item.ID != "MPSPPLshow1" {
 		t.Fatalf("item = %+v, want a podcast show", item)
+	}
+}
+
+func TestBrowseGuideSkipsUpgradeAndNavEntries(t *testing.T) {
+	raw := `{
+		"items": [
+			{
+				"guideSectionRenderer": {
+					"items": [
+						{
+							"guideEntryRenderer": {
+								"formattedTitle": {"runs": [{"text": "首页"}]},
+								"navigationEndpoint": {"browseEndpoint": {"browseId": "FEmusic_home"}},
+								"isPrimary": true
+							}
+						},
+						{
+							"guideEntryRenderer": {
+								"formattedTitle": {"runs": [{"text": "探索"}]},
+								"navigationEndpoint": {"browseEndpoint": {"browseId": "FEmusic_explore"}},
+								"isPrimary": true
+							}
+						},
+						{
+							"guideEntryRenderer": {
+								"formattedTitle": {"runs": [{"text": "媒体库"}]},
+								"navigationEndpoint": {"browseEndpoint": {"browseId": "FEmusic_library_landing"}},
+								"isPrimary": true
+							}
+						},
+						{
+							"guideEntryRenderer": {
+								"formattedTitle": {"runs": [{"text": "升级"}]},
+								"navigationEndpoint": {"browseEndpoint": {"browseId": "SPunlimited"}}
+							}
+						},
+						{
+							"guideEntryRenderer": {
+								"formattedTitle": {"runs": [{"text": "Samples"}]},
+								"navigationEndpoint": {"browseEndpoint": {"browseId": "FEmusic_samples"}}
+							}
+						}
+					]
+				}
+			},
+			{
+				"guideSectionRenderer": {
+					"items": [
+						{
+							"guideEntryRenderer": {
+								"formattedTitle": {"runs": [{"text": "赞过的音乐"}]},
+								"navigationEndpoint": {"browseEndpoint": {"browseId": "VLLM"}}
+							}
+						},
+						{
+							"guideEntryRenderer": {
+								"formattedTitle": {"runs": [{"text": "1987-2006"}]},
+								"navigationEndpoint": {"browseEndpoint": {"browseId": "VLPL123456"}}
+							}
+						},
+						{
+							"guideEntryRenderer": {
+								"formattedTitle": {"runs": [{"text": "新歌合辑"}]},
+								"navigationEndpoint": {"browseEndpoint": {"browseId": "VLRDCLAK5uy_test"}}
+							}
+						},
+						{
+							"guideEntryRenderer": {
+								"formattedTitle": {"runs": [{"text": "稍后再听"}]},
+								"navigationEndpoint": {"browseEndpoint": {"browseId": "VLSE"}}
+							}
+						}
+					]
+				}
+			}
+		]
+	}`
+
+	c := NewClient()
+	c.httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader(raw)),
+		}, nil
+	})}
+
+	got, err := c.BrowseGuide(t.Context())
+	if err != nil {
+		t.Fatalf("BrowseGuide: %v", err)
+	}
+	wantIDs := []string{"VLLM", "VLPL123456", "VLRDCLAK5uy_test", "VLSE"}
+	if len(got) != len(wantIDs) {
+		t.Fatalf("got %d playlists (%+v), want %v", len(got), got, wantIDs)
+	}
+	for i, want := range wantIDs {
+		if got[i].ID != want {
+			t.Fatalf("got[%d].ID = %q, want %q", i, got[i].ID, want)
+		}
 	}
 }

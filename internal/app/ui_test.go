@@ -1867,6 +1867,18 @@ func TestPersistenceRoundTrip(t *testing.T) {
 		t.Fatalf("restored liked = %+v", c.liked)
 	}
 
+	a.libraryPlaylists = []ytmusic.PlaylistItem{
+		{ID: "SPunlimited", Title: "升级"},
+		{ID: "FEmusic_home", Title: "首页"},
+		{ID: "VLLM", Title: "赞过的音乐"},
+	}
+	a.saveLibraryCache()
+	filtered := newTestAppAt(t, dir)
+	filtered.restoreLibraryCache()
+	if len(filtered.libraryPlaylists) != 1 || filtered.libraryPlaylists[0].ID != "VLLM" {
+		t.Fatalf("filtered restored playlists = %+v, want only VLLM", filtered.libraryPlaylists)
+	}
+
 	c.deleteLibraryCache()
 	d := newTestApp(t)
 	d.restoreLibraryCache()

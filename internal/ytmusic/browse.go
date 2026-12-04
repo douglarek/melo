@@ -1429,16 +1429,20 @@ func (c *Client) BrowseGuide(ctx context.Context) ([]PlaylistItem, error) {
 			if !ok {
 				continue
 			}
+			if primary, _ := entry["isPrimary"].(bool); primary {
+				continue
+			}
 			title := RunsToString(entry["formattedTitle"])
 			nav, _ := entry["navigationEndpoint"].(map[string]any)
 			be, _ := nav["browseEndpoint"].(map[string]any)
 			bid, _ := be["browseId"].(string)
+			pageType := browsePageType(be)
 
-			if bid == "FEmusic_home" || bid == "FEmusic_explore" || bid == "FEmusic_library_landing" {
+			if !isGuidePlaylist(bid, pageType) {
 				continue
 			}
 
-			if title != "" && bid != "" {
+			if title != "" {
 				thumbs := extractThumbnail(entry)
 				playlists = append(playlists, PlaylistItem{
 					ID:        bid,
@@ -1449,6 +1453,30 @@ func (c *Client) BrowseGuide(ctx context.Context) ([]PlaylistItem, error) {
 		}
 	}
 	return playlists, nil
+}
+
+func browsePageType(be map[string]any) string {
+	supported, _ := be["browseEndpointContextSupportedConfigs"].(map[string]any)
+	musicConfig, _ := supported["browseEndpointContextMusicConfig"].(map[string]any)
+	pageType, _ := musicConfig["pageType"].(string)
+	return pageType
+}
+
+func isNonPlaylistBrowseID(browseID string) bool {
+	return strings.HasPrefix(browseID, "SP") || strings.HasPrefix(browseID, "FE")
+}
+
+func isGuidePlaylist(browseID, pageType string) bool {
+	if browseID == "" || isNonPlaylistBrowseID(browseID) {
+		return false
+	}
+	if pageType != "" {
+		return pageType == "MUSIC_PAGE_TYPE_PLAYLIST"
+	}
+	return strings.HasPrefix(browseID, "VL") ||
+		strings.HasPrefix(browseID, "PL") ||
+		browseID == "LM" ||
+		browseID == "SE"
 }
 
 // BrowseLibraryPlaylists retrieves the user's saved library playlists.
@@ -1494,7 +1522,7 @@ func (c *Client) BrowseLibraryPlaylists(ctx context.Context) ([]PlaylistItem, er
 									}
 									if twoRow, ok := itm["musicTwoRowItemRenderer"].(map[string]any); ok {
 										ci := parseTwoRowItem(twoRow)
-										if ci.ID != "" && ci.Title != "" && !seen[ci.ID] {
+										if ci.ID != "" && ci.Title != "" && ci.Type == "playlist" && !isNonPlaylistBrowseID(ci.ID) && !seen[ci.ID] {
 											seen[ci.ID] = true
 											playlists = append(playlists, PlaylistItem{
 												ID:         ci.ID,
