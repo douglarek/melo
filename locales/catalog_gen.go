@@ -2043,3 +2043,33 @@ func NextPage() string { return In(i18n.Locale()).NextPage() }
 func (msgs Messages) NextPage() string {
 	return Catalog.Format(msgs.locale, "nextPage", nil)
 }
+
+// PullToRefresh says "下拉刷新"
+// in the language the app shows.
+func PullToRefresh() string { return In(i18n.Locale()).PullToRefresh() }
+
+// PullToRefresh says "下拉刷新"
+// in the language of msgs.
+func (msgs Messages) PullToRefresh() string {
+	return Catalog.Format(msgs.locale, "pullToRefresh", nil)
+}
+
+// Refresh says "刷新"
+// in the language the app shows.
+func Refresh() string { return In(i18n.Locale()).Refresh() }
+
+// Refresh says "刷新"
+// in the language of msgs.
+func (msgs Messages) Refresh() string {
+	return Catalog.Format(msgs.locale, "refresh", nil)
+}
+
+// Refreshing says "正在刷新..."
+// in the language the app shows.
+func Refreshing() string { return In(i18n.Locale()).Refreshing() }
+
+// Refreshing says "正在刷新..."
+// in the language of msgs.
+func (msgs Messages) Refreshing() string {
+	return Catalog.Format(msgs.locale, "refreshing", nil)
+}

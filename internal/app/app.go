@@ -121,17 +121,29 @@ type app struct {
 	chartCountry    string
 	chartsGen       int
 
-	playlists     map[string]*ytmusic.Playlist
-	albums        map[string]*ytmusic.Album
-	artists       map[string]*ytmusic.Artist
-	searches      map[route]*ytmusic.SearchResult
-	categories    map[string]*ytmusic.Category
-	more          map[string]ytmusic.Section
-	scrolled      map[string]*ui.ScrollState
-	trackLists    map[string]*ui.ListState
-	moodPages     map[string]int
-	loadingMore   map[string]bool
-	contentScroll ui.ScrollState
+	playlists       map[string]*ytmusic.Playlist
+	albums          map[string]*ytmusic.Album
+	albumLoading    map[string]bool
+	artists         map[string]*ytmusic.Artist
+	artistLoading   map[string]bool
+	searches        map[route]*ytmusic.SearchResult
+	searchLoading   map[route]bool
+	categories      map[string]*ytmusic.Category
+	categoryLoading map[string]bool
+	more            map[string]ytmusic.Section
+	scrolled        map[string]*ui.ScrollState
+	trackLists      map[string]*ui.ListState
+	listScrolls     map[string]*ui.ScrollState
+	moodPages       map[string]int
+	loadingMore     map[string]bool
+	contentScroll   ui.ScrollState
+
+	pullRaw        float32
+	pullAt         time.Time
+	pullWasDownAt  time.Time
+	pullFired      bool
+	pullRefreshing bool
+	pullRoute      route
 
 	// navDX and navDY accumulate a horizontal trackpad gesture; navAt is its
 	// last event, and navFired keeps one gesture to one navigation.
@@ -139,6 +151,7 @@ type app struct {
 	navAt        time.Time
 	navFired     bool
 	shelfRects   []ui.Rect
+	pageRect     ui.Rect
 	// navDir is the last navigation's direction: -1 back, 1 forward or into
 	// a page.
 	navDir int
@@ -273,16 +286,21 @@ func Run() error {
 		ctx:         ctx,
 		cancel:      cancel,
 		updateWake:  make(chan struct{}, 1),
-		playlists:   map[string]*ytmusic.Playlist{},
-		albums:      map[string]*ytmusic.Album{},
-		artists:     map[string]*ytmusic.Artist{},
-		searches:    map[route]*ytmusic.SearchResult{},
-		categories:  map[string]*ytmusic.Category{},
-		more:        map[string]ytmusic.Section{},
-		scrolled:    map[string]*ui.ScrollState{},
-		trackLists:  map[string]*ui.ListState{},
-		moodPages:   map[string]int{},
-		loadingMore: map[string]bool{},
+		playlists:       map[string]*ytmusic.Playlist{},
+		albums:          map[string]*ytmusic.Album{},
+		albumLoading:    map[string]bool{},
+		artists:         map[string]*ytmusic.Artist{},
+		artistLoading:   map[string]bool{},
+		searches:        map[route]*ytmusic.SearchResult{},
+		searchLoading:   map[route]bool{},
+		categories:      map[string]*ytmusic.Category{},
+		categoryLoading: map[string]bool{},
+		more:            map[string]ytmusic.Section{},
+		scrolled:        map[string]*ui.ScrollState{},
+		trackLists:      map[string]*ui.ListState{},
+		listScrolls:     map[string]*ui.ScrollState{},
+		moodPages:       map[string]int{},
+		loadingMore:     map[string]bool{},
 		route:       route{page: pageHome},
 	}
 
@@ -496,7 +514,7 @@ func (a *app) boot() {
 }
 
 func (a *app) loadLibrary() {
-	if a.profile == nil {
+	if a.profile == nil || a.libraryLoading {
 		return
 	}
 	gen, acctCtx := a.currentAccount()
@@ -545,6 +563,7 @@ func (a *app) open(r route) {
 	a.history = append(a.history, a.route)
 	a.forwardHistory = nil
 	a.route = r
+	a.resetPull()
 	a.contentScroll.Y = 0
 	a.contentScroll.MaxY = 0
 	a.loadCurrentRoute()
@@ -560,6 +579,7 @@ func (a *app) back() {
 	a.history = a.history[:len(a.history)-1]
 	a.forwardHistory = append(a.forwardHistory, a.route)
 	a.route = prev
+	a.resetPull()
 	a.contentScroll.Y = 0
 	a.contentScroll.MaxY = 0
 	a.loadCurrentRoute()
@@ -575,6 +595,7 @@ func (a *app) forward() {
 	a.forwardHistory = a.forwardHistory[:len(a.forwardHistory)-1]
 	a.history = append(a.history, a.route)
 	a.route = next
+	a.resetPull()
 	a.contentScroll.Y = 0
 	a.contentScroll.MaxY = 0
 	a.loadCurrentRoute()
@@ -656,11 +677,77 @@ func sameSong(a, b ytmusic.Track) bool {
 		strings.EqualFold(strings.TrimSpace(a.ArtistNames()), strings.TrimSpace(b.ArtistNames()))
 }
 
+func (a *app) resetPull() {
+	a.pullRaw = 0
+	a.pullFired = false
+	a.pullRefreshing = false
+	a.pullWasDownAt = time.Time{}
+}
+
+func (a *app) canRefreshCurrentRoute() bool {
+	switch a.route.page {
+	case pageHome, pageExplore, pageCharts, pagePlaylist, pageAlbum, pageArtist, pageCategory:
+		return true
+	case pageLibrary, pageLiked:
+		return a.profile != nil
+	case pageArtistSongs:
+		art := a.artists[a.route.id]
+		return art != nil && art.SongsID != ""
+	case pageSearch:
+		return a.route.query != ""
+	default:
+		return false
+	}
+}
+
+func (a *app) isCurrentRouteRefreshing() bool {
+	switch a.route.page {
+	case pageHome:
+		return a.homeLoading
+	case pageExplore:
+		return a.exploreLoading
+	case pageLibrary:
+		return a.libraryLoading
+	case pageCharts:
+		return a.chartsLoading
+	case pagePlaylist:
+		if isLikedPlaylistID(a.route.id) {
+			return a.likedLoading
+		}
+		return a.playlistRefreshing[a.route.id]
+	case pageAlbum:
+		return a.albumLoading[a.route.id]
+	case pageArtist:
+		return a.artistLoading[a.route.id]
+	case pageArtistSongs:
+		return a.loadingMore[artistSongsKey(a.route.id)]
+	case pageSearch:
+		return a.searchLoading[a.route]
+	case pageLiked:
+		return a.likedLoading
+	case pageCategory:
+		return a.categoryLoading[categoryKey(a.route.id, a.route.params)]
+	default:
+		return false
+	}
+}
+
+func (a *app) refreshCurrentRoute() {
+	if !a.canRefreshCurrentRoute() || a.isCurrentRouteRefreshing() {
+		return
+	}
+	a.loadRoute(true)
+}
+
 func (a *app) loadCurrentRoute() {
+	a.loadRoute(false)
+}
+
+func (a *app) loadRoute(force bool) {
 	accGen, ctx := a.currentAccount()
 	switch a.route.page {
 	case pageHome:
-		if len(a.homeSections) == 0 && !a.homeLoading {
+		if (force || len(a.homeSections) == 0) && !a.homeLoading {
 			a.homeLoading = true
 			go func() {
 				sec, _ := ytmusic.DefaultClient.BrowseHome(ctx)
@@ -668,13 +755,15 @@ func (a *app) loadCurrentRoute() {
 					if !a.isAccountCurrent(accGen) {
 						return
 					}
-					a.homeSections = sec
+					if !force || len(sec) > 0 {
+						a.homeSections = sec
+					}
 					a.homeLoading = false
 				})
 			}()
 		}
 	case pageExplore:
-		if len(a.exploreSections) == 0 && !a.exploreLoading {
+		if (force || len(a.exploreSections) == 0) && !a.exploreLoading {
 			a.exploreLoading = true
 			go func() {
 				sec, _ := ytmusic.DefaultClient.BrowseExplore(ctx)
@@ -682,17 +771,27 @@ func (a *app) loadCurrentRoute() {
 					if !a.isAccountCurrent(accGen) {
 						return
 					}
-					a.exploreSections = sec
+					if !force || len(sec) > 0 {
+						a.exploreSections = sec
+					}
 					a.exploreLoading = false
 				})
 			}()
 		}
+	case pageLibrary:
+		if force {
+			a.loadLibrary()
+		}
 	case pageCharts:
-		if len(a.chartsSections) == 0 && !a.chartsLoading {
+		if (force || len(a.chartsSections) == 0) && !a.chartsLoading {
+			country := ""
+			if force {
+				country = a.chartCountry
+			}
 			chartsGen := a.chartsGen
 			a.chartsLoading = true
 			go func() {
-				page, _ := ytmusic.DefaultClient.BrowseChartsPage(ctx, "")
+				page, _ := ytmusic.DefaultClient.BrowseChartsPage(ctx, country)
 				a.post(func() {
 					if !a.isAccountCurrent(accGen) || chartsGen != a.chartsGen {
 						return
@@ -709,7 +808,14 @@ func (a *app) loadCurrentRoute() {
 	case pagePlaylist:
 		id := a.route.id
 		if isLikedPlaylistID(id) {
-			a.loadLiked()
+			if force {
+				a.refreshLiked()
+			} else {
+				a.loadLiked()
+			}
+			return
+		}
+		if force && a.playlistRefreshing[id] {
 			return
 		}
 		if a.playlistRefreshing == nil {
@@ -793,13 +899,18 @@ func (a *app) loadCurrentRoute() {
 		}()
 	case pageAlbum:
 		id := a.route.id
-		if a.albums[id] == nil {
+		if (force || a.albums[id] == nil) && !a.albumLoading[id] {
+			if a.albumLoading == nil {
+				a.albumLoading = map[string]bool{}
+			}
+			a.albumLoading[id] = true
 			go func() {
 				al, _ := ytmusic.DefaultClient.BrowseAlbum(ctx, id)
 				a.post(func() {
 					if !a.isAccountCurrent(accGen) {
 						return
 					}
+					a.albumLoading[id] = false
 					if al != nil {
 						a.albums[id] = al
 					}
@@ -808,13 +919,18 @@ func (a *app) loadCurrentRoute() {
 		}
 	case pageArtist:
 		id := a.route.id
-		if a.artists[id] == nil {
+		if (force || a.artists[id] == nil) && !a.artistLoading[id] {
+			if a.artistLoading == nil {
+				a.artistLoading = map[string]bool{}
+			}
+			a.artistLoading[id] = true
 			go func() {
 				art, _ := ytmusic.DefaultClient.BrowseArtist(ctx, id)
 				a.post(func() {
 					if !a.isAccountCurrent(accGen) {
 						return
 					}
+					a.artistLoading[id] = false
 					if art != nil {
 						a.artists[id] = art
 					}
@@ -825,7 +941,7 @@ func (a *app) loadCurrentRoute() {
 		id := a.route.id
 		key := artistSongsKey(id)
 		art := a.artists[id]
-		if a.playlists[key] != nil || a.loadingMore[key] || art == nil || art.SongsID == "" {
+		if (!force && a.playlists[key] != nil) || a.loadingMore[key] || art == nil || art.SongsID == "" {
 			return
 		}
 		plGen := a.nextPlaylistGen(key)
@@ -838,6 +954,9 @@ func (a *app) loadCurrentRoute() {
 				}
 				a.loadingMore[key] = false
 				if songs == nil {
+					if force && a.playlists[key] != nil {
+						return
+					}
 					songs = &ytmusic.Playlist{ID: browseID}
 				}
 				a.playlists[key] = songs
@@ -845,13 +964,18 @@ func (a *app) loadCurrentRoute() {
 		}(art.SongsID, art.SongsParams)
 	case pageSearch:
 		r := a.route
-		if a.searches[r] == nil && r.query != "" {
+		if (force || a.searches[r] == nil) && r.query != "" && !a.searchLoading[r] {
+			if a.searchLoading == nil {
+				a.searchLoading = map[route]bool{}
+			}
+			a.searchLoading[r] = true
 			go func() {
 				res, _ := ytmusic.DefaultClient.Search(ctx, r.query, r.kind)
 				a.post(func() {
 					if !a.isAccountCurrent(accGen) {
 						return
 					}
+					a.searchLoading[r] = false
 					if res != nil {
 						a.searches[r] = res
 					}
@@ -859,17 +983,26 @@ func (a *app) loadCurrentRoute() {
 			}()
 		}
 	case pageLiked:
-		a.loadLiked()
+		if force {
+			a.refreshLiked()
+		} else {
+			a.loadLiked()
+		}
 	case pageCategory:
 		id, params := a.route.id, a.route.params
 		key := categoryKey(id, params)
-		if a.categories[key] == nil {
+		if (force || a.categories[key] == nil) && !a.categoryLoading[key] {
+			if a.categoryLoading == nil {
+				a.categoryLoading = map[string]bool{}
+			}
+			a.categoryLoading[key] = true
 			go func() {
 				cat, _ := ytmusic.DefaultClient.BrowseCategory(ctx, id, params)
 				a.post(func() {
 					if !a.isAccountCurrent(accGen) {
 						return
 					}
+					a.categoryLoading[key] = false
 					if cat != nil {
 						a.categories[key] = cat
 					}
@@ -1265,11 +1398,24 @@ var browseLikedSongs = func(ctx context.Context) (*ytmusic.Playlist, error) {
 // liked playlist both open it, and a page waiting shows a spinner while it
 // is fetched.
 func (a *app) loadLiked() {
-	if a.profile == nil || a.likedLoading || len(a.liked) > 0 {
+	a.fetchLiked(false)
+}
+
+func (a *app) refreshLiked() {
+	a.fetchLiked(true)
+}
+
+func (a *app) fetchLiked(force bool) {
+	if a.profile == nil || a.likedLoading {
 		return
 	}
-	if pl := a.playlists["LM"]; pl != nil && len(pl.Tracks) > 0 {
-		return
+	if !force {
+		if len(a.liked) > 0 {
+			return
+		}
+		if pl := a.playlists["LM"]; pl != nil && len(pl.Tracks) > 0 {
+			return
+		}
 	}
 	accGen, accCtx := a.currentAccount()
 	a.likedLoading = true
@@ -1286,7 +1432,7 @@ func (a *app) loadLiked() {
 				return
 			}
 			a.playlists["LM"] = liked
-			if len(liked.Tracks) > 0 {
+			if len(liked.Tracks) > 0 || force {
 				a.liked = append([]ytmusic.Track(nil), liked.Tracks...)
 			}
 			a.saveLibraryCache()

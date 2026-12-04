@@ -460,6 +460,18 @@ func (a *app) trackListState(key string) *ui.ListState {
 	return s
 }
 
+func (a *app) trackListScroll(key string) *ui.ScrollState {
+	if a.listScrolls == nil {
+		a.listScrolls = map[string]*ui.ScrollState{}
+	}
+	s := a.listScrolls[key]
+	if s == nil {
+		s = &ui.ScrollState{}
+		a.listScrolls[key] = s
+	}
+	return s
+}
+
 // playTracksFromPage starts a page's list at idx. A page that pages by
 // continuation — a show's episodes, a playlist's songs — keeps feeding the
 // queue, so a click near its end still holds what comes after.
@@ -503,19 +515,37 @@ func (a *app) pageUsesTrackList() bool {
 	}
 }
 
-func (a *app) currentTrackListState() *ui.ListState {
+func (a *app) currentTrackListKey() string {
 	switch a.route.page {
 	case pagePlaylist:
-		return a.trackListState("playlist:" + playlistKey(a.route.id))
+		return "playlist:" + playlistKey(a.route.id)
 	case pageAlbum:
-		return a.trackListState("album:" + a.route.id)
+		return "album:" + a.route.id
+	case pageArtist:
+		return "artist:" + a.route.id
 	case pageLiked:
-		return a.trackListState("liked")
+		return "liked"
 	case pageArtistSongs:
-		return a.trackListState(artistSongsKey(a.route.id))
+		return artistSongsKey(a.route.id)
+	case pageSearch:
+		return fmt.Sprintf("search:%s:%d", a.route.query, a.route.kind)
 	default:
-		return nil
+		return ""
 	}
+}
+
+func (a *app) currentTrackListState() *ui.ListState {
+	if key := a.currentTrackListKey(); key != "" {
+		return a.trackListState(key)
+	}
+	return nil
+}
+
+func (a *app) currentTrackListScroll() *ui.ScrollState {
+	if key := a.currentTrackListKey(); key != "" {
+		return a.trackListScroll(key)
+	}
+	return nil
 }
 
 func (a *app) sectionScroll(key string) *ui.ScrollState {
@@ -745,9 +775,6 @@ func (a *app) viewPlaylist(c *ui.Context) {
 	}
 	if liked {
 		a.loadLiked()
-	} else if a.playlistRefreshing[a.route.id] {
-		a.playlistLoading(c)
-		return
 	}
 	pl := a.playlists[a.route.id]
 	if liked {
@@ -795,7 +822,8 @@ func (a *app) playlistTrackList(c *ui.Context, pl *ytmusic.Playlist, tracks []yt
 	}
 	cur := a.pl.Current()
 
-	ui.List(c, a.trackListState("playlist:"+key), count).Fill().Gap(2).Rows(func(r ui.ListRow) {
+	listKey := "playlist:" + key
+	ui.List(c, a.trackListState(listKey), count).TrackScroll(a.trackListScroll(listKey)).Fill().Gap(2).Rows(func(r ui.ListRow) {
 		switch {
 		case r.Index == 0:
 			a.playlistHeader(r.Context, pl, tracks)
@@ -891,7 +919,8 @@ func (a *app) viewAlbum(c *ui.Context) {
 
 	count := 1 + len(al.Tracks)
 	cur := a.pl.Current()
-	ui.List(c, a.trackListState("album:"+al.ID), count).Fill().Gap(2).Rows(func(r ui.ListRow) {
+	listKey := "album:" + al.ID
+	ui.List(c, a.trackListState(listKey), count).TrackScroll(a.trackListScroll(listKey)).Fill().Gap(2).Rows(func(r ui.ListRow) {
 		if r.Index == 0 {
 			a.albumHeader(r.Context, al)
 			return
@@ -953,7 +982,8 @@ func (a *app) viewArtist(c *ui.Context) {
 	}
 
 	cur := a.pl.Current()
-	ui.List(c, a.trackListState("artist:"+art.ID), count).Fill().Gap(2).Rows(func(r ui.ListRow) {
+	listKey := "artist:" + art.ID
+	ui.List(c, a.trackListState(listKey), count).TrackScroll(a.trackListScroll(listKey)).Fill().Gap(2).Rows(func(r ui.ListRow) {
 		idx := r.Index
 		if idx == 0 {
 			a.artistHeader(r.Context, art)
@@ -1084,7 +1114,7 @@ func (a *app) viewArtistSongs(c *ui.Context) {
 		count++
 	}
 	cur := a.pl.Current()
-	ui.List(c, a.trackListState(key), count).Fill().Gap(2).Rows(func(r ui.ListRow) {
+	ui.List(c, a.trackListState(key), count).TrackScroll(a.trackListScroll(key)).Fill().Gap(2).Rows(func(r ui.ListRow) {
 		switch {
 		case r.Index == 0:
 			a.artistSongsHeader(r.Context, id, key, pl, tracks)
@@ -1163,7 +1193,7 @@ func (a *app) viewLiked(c *ui.Context) {
 		count++
 	}
 	cur := a.pl.Current()
-	ui.List(c, a.trackListState("liked"), count).Fill().Gap(2).Rows(func(r ui.ListRow) {
+	ui.List(c, a.trackListState("liked"), count).TrackScroll(a.trackListScroll("liked")).Fill().Gap(2).Rows(func(r ui.ListRow) {
 		switch {
 		case r.Index == 0:
 			a.likedHeader(r.Context, likedPlaylist, tracks, total)

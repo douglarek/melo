@@ -384,10 +384,15 @@ func (a *app) signOut() {
 	a.chartCountry = ""
 	a.chartsGen++
 	a.albums = map[string]*ytmusic.Album{}
+	a.albumLoading = map[string]bool{}
 	a.artists = map[string]*ytmusic.Artist{}
+	a.artistLoading = map[string]bool{}
 	a.searches = map[route]*ytmusic.SearchResult{}
+	a.searchLoading = map[route]bool{}
 	a.categories = map[string]*ytmusic.Category{}
+	a.categoryLoading = map[string]bool{}
 	a.more = map[string]ytmusic.Section{}
+	a.resetPull()
 	a.relatedVideoID = ""
 	a.relatedSections = nil
 	a.relatedLoading = false

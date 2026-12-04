@@ -200,5 +200,8 @@
   "zoom": "Zoom",
   "closeWindow": "Close Window",
   "previousPage": "Previous page",
-  "nextPage": "Next page"
+  "nextPage": "Next page",
+  "pullToRefresh": "Pull to refresh",
+  "refresh": "Refresh",
+  "refreshing": "Refreshing..."
 }

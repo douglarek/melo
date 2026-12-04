@@ -200,5 +200,8 @@
   "zoom": "缩放",
   "closeWindow": "关闭窗口",
   "previousPage": "上一页",
-  "nextPage": "下一页"
+  "nextPage": "下一页",
+  "pullToRefresh": "下拉刷新",
+  "refresh": "刷新",
+  "refreshing": "正在刷新..."
 }

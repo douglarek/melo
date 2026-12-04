@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image/png"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -2185,4 +2186,151 @@ func TestRestoredQueueLearnsItsPodcasts(t *testing.T) {
 	if len(queue) != 2 || !queue[0].Podcast || queue[1].Podcast {
 		t.Fatalf("restored queue = %+v", queue)
 	}
+}
+
+func TestPullToRefreshHomeAndPlaylist(t *testing.T) {
+	releaseHome := make(chan struct{})
+	releasePL := make(chan struct{})
+	var homeCalls, plCalls int
+
+	h := newAuditHarness(t, appRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		body := readJSONBody(req)
+		bid, _ := body["browseId"].(string)
+		switch bid {
+		case "FEmusic_home":
+			homeCalls++
+			<-releaseHome
+			return jsonHTTPResponse(req, `{"contents":{"singleColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[{
+				"musicCarouselShelfRenderer":{
+					"header":{"musicCarouselShelfBasicHeaderRenderer":{"title":{"runs":[{"text":"刷新后的推荐"}]}}},
+					"contents":[{"musicTwoRowItemRenderer":{
+						"title":{"runs":[{"text":"新歌速递"}]},
+						"subtitle":{"runs":[{"text":"林俊杰"}]},
+						"navigationEndpoint":{"browseEndpoint":{"browseId":"VLPLnew1"}}
+					}}]
+				}
+			}]}}}}]}}}`), nil
+		case "VLpl1", "pl1":
+			plCalls++
+			<-releasePL
+			return jsonHTTPResponse(req, makePlaylistPageJSON("华语流行精选", "2 首歌曲", "fresh", 1, 2, "")), nil
+		}
+		return jsonHTTPResponse(req, `{}`), nil
+	}))
+	a := h.app
+	a.homeSections = []ytmusic.Section{{
+		Title: "旧推荐",
+		Items: []ytmusic.CardItem{{ID: "pl1", Title: "华语流行精选", Type: "playlist"}},
+	}}
+	a.playlists["pl1"] = &ytmusic.Playlist{
+		ID:     "pl1",
+		Title:  "华语流行精选",
+		Tracks: []ytmusic.Track{{ID: "old1", Title: "旧歌"}},
+	}
+
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+
+	tt.Scroll(50, 200, 0, -120)
+	tt.Frame()
+	if tt.HasText("下拉刷新") || tt.HasText("正在刷新...") {
+		t.Fatal("sidebar scroll triggered pull-to-refresh")
+	}
+
+	tt.Scroll(600, 200, 0, -40)
+	tt.Frame()
+	if !tt.HasText("下拉刷新") {
+		t.Fatal("expected pull-to-refresh hint on partial pull")
+	}
+	if homeCalls != 0 {
+		t.Fatalf("homeCalls = %d, want 0 on partial pull", homeCalls)
+	}
+
+	tt.Scroll(600, 200, 0, -60)
+	tt.Frame()
+	if !tt.HasText("正在刷新...") {
+		t.Fatal("expected refreshing indicator after crossing pull threshold")
+	}
+	close(releaseHome)
+	h.waitUntil(t, 2*time.Second, "home refreshed", func() bool {
+		tt.Frame()
+		return len(a.homeSections) == 1 && a.homeSections[0].Title == "刷新后的推荐" && !a.homeLoading
+	})
+	if homeCalls != 1 {
+		t.Fatalf("homeCalls = %d, want 1", homeCalls)
+	}
+	tt.Frame()
+	if tt.HasText("正在刷新...") {
+		t.Fatal("refreshing banner remained visible after home refresh finished")
+	}
+
+	a.route = route{page: pagePlaylist, id: "pl1"}
+	tt.Frame()
+	if !tt.HasText("旧歌") {
+		t.Fatal("expected existing playlist track before refresh")
+	}
+
+	a.trackListScroll("playlist:pl1").Y = 120
+	tt.Scroll(600, 200, 0, -120)
+	tt.Frame()
+	if plCalls != 0 {
+		t.Fatalf("plCalls = %d, want 0 while scrolled down", plCalls)
+	}
+
+	a.trackListScroll("playlist:pl1").Y = 0
+	a.pullWasDownAt = time.Time{}
+	tt.Scroll(600, 200, 0, -50)
+	tt.Scroll(600, 200, 0, -50)
+	tt.Frame()
+	if !tt.HasText("正在刷新...") || !tt.HasText("旧歌") {
+		t.Fatal("expected refreshing indicator alongside existing playlist tracks")
+	}
+	close(releasePL)
+	h.waitUntil(t, 2*time.Second, "playlist refreshed", func() bool {
+		tt.Frame()
+		pl := a.playlists["pl1"]
+		return pl != nil && len(pl.Tracks) == 2 && pl.Tracks[0].ID == "fresh-1" && !a.playlistRefreshing["pl1"]
+	})
+	if plCalls != 1 {
+		t.Fatalf("plCalls = %d, want 1", plCalls)
+	}
+}
+
+func TestRefreshButtonAndShortcutRefreshLiked(t *testing.T) {
+	var likedCalls int
+	old := browseLikedSongs
+	browseLikedSongs = func(ctx context.Context) (*ytmusic.Playlist, error) {
+		likedCalls++
+		return &ytmusic.Playlist{
+			ID:     "LM",
+			Title:  "赞过的音乐",
+			Tracks: []ytmusic.Track{{ID: fmt.Sprintf("liked-%d", likedCalls), Title: fmt.Sprintf("喜欢的歌 %d", likedCalls)}},
+		}, nil
+	}
+	t.Cleanup(func() { browseLikedSongs = old })
+
+	h := newAuditHarness(t, appRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return jsonHTTPResponse(req, `{}`), nil
+	}))
+	a := h.app
+	a.profile = &ytmusic.Profile{Name: "Leo"}
+	a.liked = []ytmusic.Track{{ID: "old-liked", Title: "旧喜欢"}}
+	a.playlists["LM"] = &ytmusic.Playlist{ID: "LM", Title: "赞过的音乐", Tracks: a.liked}
+	a.route = route{page: pageLiked}
+
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	if err := tt.Click("刷新"); err != nil {
+		t.Fatalf("click refresh button: %v", err)
+	}
+	h.waitUntil(t, 2*time.Second, "liked refreshed by button", func() bool {
+		tt.Frame()
+		return len(a.liked) == 1 && a.liked[0].ID == "liked-1" && !a.likedLoading
+	})
+
+	tt.Key(ui.Cmd, ui.KeyR)
+	h.waitUntil(t, 2*time.Second, "liked refreshed by shortcut", func() bool {
+		tt.Frame()
+		return len(a.liked) == 1 && a.liked[0].ID == "liked-2" && !a.likedLoading
+	})
 }

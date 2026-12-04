@@ -59,7 +59,7 @@ func (a *app) searchTrackList(c *ui.Context, r route, res *ytmusic.SearchResult)
 	cur := a.pl.Current()
 	count := 1 + len(res.Tracks)
 
-	ui.List(c, a.trackListState(key), count).Fill().Gap(2).Rows(func(row ui.ListRow) {
+	ui.List(c, a.trackListState(key), count).TrackScroll(a.trackListScroll(key)).Fill().Gap(2).Rows(func(row ui.ListRow) {
 		if row.Index == 0 {
 			title := locales.Songs()
 			switch r.kind {

@@ -44,9 +44,15 @@ func (a *app) view(c *ui.Context) {
 		c.OnShortcut(0, ui.KeyBack, a.back)
 		c.OnShortcut(0, ui.KeyForward, a.forward)
 	}
+	if !a.nowPlayingOpen && !a.settingsModalOpen && !a.accountModalOpen {
+		c.OnShortcut(ui.Cmd, ui.KeyR, a.refreshCurrentRoute)
+		c.OnShortcut(0, ui.KeyF5, a.refreshCurrentRoute)
+	}
 
 	a.shelfRects = a.shelfRects[:0]
-	root := ui.Box(c).Fill().Background(p.bg).Selectable().HandleInput(a.navScroll)
+	root := ui.Box(c).Fill().Background(p.bg).Selectable().HandleInput(func(ev ui.InputEvent) bool {
+		return a.navScroll(ev) || a.pullScroll(ev)
+	})
 	root.Children(func() {
 		// Main 2-column layout (Sidebar + Content)
 		ui.Row(c).Fill().Children(func() {
@@ -73,18 +79,22 @@ func (a *app) view(c *ui.Context) {
 						})
 					}
 					page.Children(func() {
-						if a.pageUsesTrackList() {
-							ui.Box(c).Grow(1).FillWidth().Padding(24, 32, playerHeight+24, 32).Children(func() {
-								a.content(c)
-							})
-							return
-						}
-						ui.Scroll(c).Vertical().Fill().TrackScroll(&a.contentScroll).Children(func() {
-							ui.Column(c).FillWidth().Padding(24, 32, playerHeight+24, 32).Children(func() {
-								a.content(c)
+						ui.Column(c).Fill().Children(func() {
+							a.pullBanner(c)
+							if a.pageUsesTrackList() {
+								ui.Box(c).Grow(1).FillWidth().Padding(24, 32, playerHeight+24, 32).Children(func() {
+									a.content(c)
+								})
+								return
+							}
+							ui.Scroll(c).Vertical().Grow(1).FillWidth().TrackScroll(&a.contentScroll).Children(func() {
+								ui.Column(c).FillWidth().Padding(24, 32, playerHeight+24, 32).Children(func() {
+									a.content(c)
+								})
 							})
 						})
 					})
+					a.pageRect = page.Bounds()
 				})
 
 				// Docked bottom player bar (ONLY along the foot of the main pane)
@@ -161,6 +171,131 @@ func (a *app) navScroll(ev ui.InputEvent) bool {
 		a.forward()
 	}
 	return true
+}
+
+const (
+	pullRefreshThreshold float32 = 90
+	pullResetDelay               = 260 * time.Millisecond
+	pullTopCooldown              = 300 * time.Millisecond
+)
+
+func (a *app) isAtPageTop() bool {
+	if a.pageUsesTrackList() {
+		s := a.currentTrackListScroll()
+		return s == nil || s.Y <= 0.5
+	}
+	return a.contentScroll.Y <= 0.5
+}
+
+func (a *app) pullScroll(ev ui.InputEvent) bool {
+	if ev.Kind != ui.InputScroll || ev.Mods != 0 {
+		return false
+	}
+	if a.nowPlayingOpen || a.settingsModalOpen || a.accountModalOpen || !a.canRefreshCurrentRoute() {
+		return false
+	}
+	if r := a.pageRect; r.W > 0 && r.H > 0 {
+		if ev.X < r.X || ev.X > r.X+r.W || ev.Y < r.Y || ev.Y > r.Y+r.H-playerHeight {
+			return false
+		}
+	}
+	dx, dy := ev.DX, ev.DY
+	if dx < 0 {
+		dx = -dx
+	}
+	absDY := dy
+	if absDY < 0 {
+		absDY = -absDY
+	}
+	if dx > absDY {
+		return false
+	}
+
+	now := time.Now()
+	if now.Sub(a.pullAt) > pullResetDelay {
+		a.pullRaw = 0
+		a.pullFired = false
+	}
+
+	if !a.isAtPageTop() {
+		a.pullRaw = 0
+		a.pullFired = false
+		a.pullWasDownAt = now
+		return false
+	}
+
+	if a.pullFired {
+		if dy < 0 {
+			a.pullAt = now
+			return true
+		}
+		return false
+	}
+
+	if dy > 0 {
+		if a.pullRaw > 0 {
+			a.pullRaw = max(0, a.pullRaw-dy)
+			a.pullAt = now
+			return true
+		}
+		return false
+	}
+	if dy >= 0 {
+		return false
+	}
+	if ev.Momentum {
+		return a.pullRaw > 0
+	}
+	if !a.pullWasDownAt.IsZero() && now.Sub(a.pullWasDownAt) < pullTopCooldown {
+		return false
+	}
+	if a.isCurrentRouteRefreshing() {
+		return false
+	}
+
+	a.pullAt = now
+	a.pullRaw += -dy
+	if a.pullRaw >= pullRefreshThreshold {
+		a.pullRaw = 0
+		a.pullFired = true
+		a.pullRefreshing = true
+		a.pullRoute = a.route
+		a.refreshCurrentRoute()
+	}
+	return true
+}
+
+func (a *app) pullBanner(c *ui.Context) {
+	if a.pullRefreshing && (a.pullRoute != a.route || !a.isCurrentRouteRefreshing()) {
+		a.pullRefreshing = false
+	}
+	if !a.pullRefreshing && a.pullRaw <= 0 {
+		return
+	}
+	p := a.pal
+	if a.pullRefreshing {
+		ui.Row(c.Key("pull-refresh-bar")).FillWidth().Height(44).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {
+			ui.Spinner(c)
+			ui.Text(c, locales.Refreshing()).FontSize(12.5).TextColor(p.muted)
+		})
+		return
+	}
+	if left := pullResetDelay - time.Since(a.pullAt); left > 0 {
+		c.After(left)
+	} else {
+		a.pullRaw = 0
+		return
+	}
+	frac := min(float32(1), a.pullRaw/pullRefreshThreshold)
+	h := min(float32(48), max(float32(22), a.pullRaw*0.55))
+	col := p.muted
+	if frac >= 0.85 {
+		col = p.accent
+	}
+	ui.Row(c.Key("pull-refresh-bar")).FillWidth().Height(h).Shrink(0).Clip().AlignItems(ui.Center).Justify(ui.Center).Gap(8).Opacity(0.45+0.55*frac).Children(func() {
+		ui.Icon(c, iconRefresh).Size(15, 15).TextColor(col).Rotate(frac * 180)
+		ui.Text(c, locales.PullToRefresh()).FontSize(12.5).TextColor(col)
+	})
 }
 
 func (a *app) sidebar(c *ui.Context) {
@@ -337,6 +472,28 @@ func (a *app) header(c *ui.Context) {
 		}
 		fwdBtn.Children(func() {
 			ui.Icon(c, iconForward).Size(18, 18).TextColor(p.text)
+		})
+
+		refreshing := a.isCurrentRouteRefreshing()
+		canRefresh := a.canRefreshCurrentRoute()
+		refreshBtn := ui.Box(c.Key("nav-refresh")).Label(locales.Refresh()).Size(32, 32).Radius(16).AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer)
+		if !canRefresh {
+			refreshBtn.Opacity(0.3)
+		} else {
+			refreshBtn.Tooltip(locales.Refresh())
+			if !refreshing && refreshBtn.Hovered() {
+				refreshBtn.Background(p.hover)
+			}
+			if refreshBtn.Clicked() {
+				a.refreshCurrentRoute()
+			}
+		}
+		refreshBtn.Children(func() {
+			if refreshing {
+				ui.Spinner(c)
+			} else {
+				ui.Icon(c, iconRefresh).Size(16, 16).TextColor(p.text)
+			}
 		})
 
 		// Search bar input
