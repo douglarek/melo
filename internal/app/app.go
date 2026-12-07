@@ -196,9 +196,8 @@ type app struct {
 	npRelatedScroll   *ui.ScrollState
 	npLyricsManual    bool
 	npPane            paneKind
-	npOpen            bool
-	npRest            bool
-	npChangedAt       time.Time
+	npShown           *ui.Signal[bool]
+	lyricSig          *ui.Signal[uint64]
 	npQueueJump       bool
 	relatedVideoID    string
 	relatedSections   []ytmusic.Section
@@ -209,6 +208,10 @@ type app struct {
 	mediaArtwork      string
 	mediaDuration     time.Duration
 	lastPlayedTrackID string
+	chromeSig         *ui.Signal[uint64]
+	uiActive          bool
+	uiTrackID         string
+	uiQueueKey        uint64
 	memoryTimer       *time.Timer
 	notifyTrackID     string
 	notifySeq         atomic.Int64
@@ -285,6 +288,9 @@ func (a *app) post(fn func()) {
 func (a *app) initView() {
 	a.gen = ui.NewSignal(uint64(0))
 	a.posSig = ui.NewSignal(float64(0))
+	a.npShown = ui.NewSignal(false)
+	a.lyricSig = ui.NewSignal(uint64(0))
+	a.chromeSig = ui.NewSignal(uint64(0))
 	a.volSig = ui.NewSignal(float64(0))
 	a.chartCountry = ui.NewSignal("")
 	a.searchQuery = ui.NewSignal("")
@@ -408,13 +414,38 @@ func Run() error {
 		a.pl.SetContext(a.ctx)
 		a.pl.Cache = songCache
 		a.pl.Changed = func() {
-			a.post(func() {
-				cur := a.pl.Current()
+			cur := a.pl.Current()
+			active := a.pl.Active()
+			trackID := ""
+			if cur != nil {
+				trackID = cur.ID
+			}
+			qk := queueKey(a.pl.Queue())
+			a.postQuiet(func() {
+				if active != a.uiActive {
+					a.uiActive = active
+					a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
+				}
+				a.syncPlayerSignals()
+				a.publishNowPlaying()
+				if trackID == a.uiTrackID && qk == a.uiQueueKey {
+					// Playing, pausing or loading moved the sound, not the
+					// layout: the bar and the buttons follow their signals.
+					return
+				}
+				a.uiTrackID, a.uiQueueKey = trackID, qk
 				a.maybeNotifyTrack(cur)
 				a.syncNowPlayingLyrics()
-				a.publishNowPlaying()
+				a.touch()
 			})
 			a.scheduleSavePlayerSession()
+		}
+		a.pl.Progress = func() {
+			// A seek or a volume moves the sound alone: no layout follows it.
+			a.postQuiet(func() {
+				a.syncPlayerSignals()
+				a.publishNowPlaying()
+			})
 		}
 		a.pl.Error = func(id string, err error) {
 			log.Printf("playback %s: %v", id, err)

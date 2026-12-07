@@ -67,7 +67,7 @@ func (a *app) menuItems(name string) []*mygo.MenuItem {
 			{Label: locales.CycleRepeatMode(), Click: run(func() { a.pl.ToggleRepeat() })},
 			mygo.Separator(),
 			{Label: locales.NowPlaying(), Accelerator: "CmdOrCtrl+L", Click: run(func() {
-				a.nowPlayingOpen = !a.nowPlayingOpen && a.pl.Current() != nil
+				a.setNowPlaying(!a.nowPlayingOpen)
 			})},
 		}},
 		{Label: locales.Window(), Submenu: []*mygo.MenuItem{

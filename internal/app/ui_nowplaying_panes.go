@@ -27,58 +27,64 @@ func (a *app) npLyricsPane() {
 		return
 	}
 
-	synced := a.lyrics.Synced
-	pos := a.pl.Position()
-	curLine := activeLyricLine(a.lyrics.Lines, synced, pos)
-	// Redraw as the next line begins, rather than every frame, and not
-	// while the pointer scrubs the progress bar.
-	if synced && a.pl.Playing() && !a.seekHeld && curLine+1 < len(a.lyrics.Lines) {
-		next := time.Duration(a.lyrics.Lines[curLine+1].TimeMs) * time.Millisecond
-		if d := next - pos + 20*time.Millisecond; d > 0 {
-			ui.OnCleanup(c.After(d, func() { a.touch() }))
-		}
-	}
-
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-		viewport := ui.Box().Key("np-lyrics-box").Style(s.Grow(1), s.Width(s.Fill))
-		viewport.Children(func() {
-			scroll := ui.ScrollView().Key("np-lyrics-scroll").TrackScroll(a.npLyricScroll).
-				Label(locales.LyricsContent()).Style(s.Width(s.Fill), s.Height(s.Fill))
-			// Scrolling the lines by hand stops them following playback,
-			// until the listener asks them to again.
-			scroll.OnScroll(func(ev ui.ScrollEvent) bool {
-				if !a.npLyricsManual {
-					a.npLyricsManual = true
-					// The lines stay where the wheel put them, as the
-					// region is built anew.
-					_, dy := ev.Distance()
-					a.npLyricScroll.ScrollTo(a.npLyricScroll.X(), a.npLyricScroll.Y()+dy)
-					a.touch()
-				}
-				return false
-			})
-			var activeEl ui.Element
-			scroll.Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(0, 0, 220, 12)).Children(func() {
-					for i := range a.lyrics.Lines {
-						el := a.npLyricLine(i, synced, curLine)
-						if synced && i == curLine {
-							activeEl = el
-						}
-					}
-				})
-			})
-
-			// Keep the line sung in the middle of the pane, gliding the
-			// lines there without a build, unless the listener scrolled
-			// them away.
-			if synced && !a.npLyricsManual {
-				if curLine < 0 {
-					a.npLyricScroll.ScrollTo(a.npLyricScroll.X(), 0, ui.Smooth)
-				} else {
-					activeEl.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center, Animation: &ui.Smooth})
-				}
+	// The line that begins redraws the lyrics alone: the signal rebuilds
+	// this pane, not the window, the page or the other panes.
+	ui.DynamicOn(func() uint64 { return a.lyricSig.Get() }, func(uint64) {
+		synced := a.lyrics.Synced
+		pos := a.pl.Position()
+		curLine := activeLyricLine(a.lyrics.Lines, synced, pos)
+		// Redraw as the next line begins, rather than every frame, and not
+		// while the pointer scrubs the progress bar.
+		if synced && a.pl.Playing() && !a.seekHeld && curLine+1 < len(a.lyrics.Lines) {
+			next := time.Duration(a.lyrics.Lines[curLine+1].TimeMs) * time.Millisecond
+			if d := next - pos + 20*time.Millisecond; d > 0 {
+				ui.OnCleanup(c.After(d, func() {
+					a.postQuiet(func() { a.lyricSig.Update(func(n uint64) uint64 { return n + 1 }) })
+				}))
 			}
+		}
+
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			viewport := ui.Box().Key("np-lyrics-box").Style(s.Grow(1), s.Width(s.Fill))
+			viewport.Children(func() {
+				scroll := ui.ScrollView().Key("np-lyrics-scroll").TrackScroll(a.npLyricScroll).
+					Label(locales.LyricsContent()).Style(s.Width(s.Fill), s.Height(s.Fill))
+				// Scrolling the lines by hand stops them following playback,
+				// until the listener asks them to again.
+				scroll.OnScroll(func(ev ui.ScrollEvent) bool {
+					if !a.npLyricsManual {
+						a.npLyricsManual = true
+						// The lines stay where the wheel put them, as the
+						// region is built anew.
+						_, dy := ev.Distance()
+						a.npLyricScroll.ScrollTo(a.npLyricScroll.X(), a.npLyricScroll.Y()+dy)
+						a.touch()
+					}
+					return false
+				})
+				var activeEl ui.Element
+				scroll.Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(0, 0, 220, 12)).Children(func() {
+						for i := range a.lyrics.Lines {
+							el := a.npLyricLine(i, synced, curLine)
+							if synced && i == curLine {
+								activeEl = el
+							}
+						}
+					})
+				})
+
+				// Keep the line sung in the middle of the pane, gliding the
+				// lines there without a build, unless the listener scrolled
+				// them away.
+				if synced && !a.npLyricsManual {
+					if curLine < 0 {
+						a.npLyricScroll.ScrollTo(a.npLyricScroll.X(), 0, ui.Smooth)
+					} else {
+						activeEl.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center, Animation: &ui.Smooth})
+					}
+				}
+			})
 		})
 	})
 }

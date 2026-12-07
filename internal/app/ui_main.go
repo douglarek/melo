@@ -64,6 +64,18 @@ func (a *app) regionKey(c *ui.Context) func() regionKey {
 	return func() regionKey { return regionKey{gen: a.gen.Get(), dark: c.Theme().Dark} }
 }
 
+// coveredKey freezes what Now Playing covers: a touch under the layer would
+// rebuild a page nobody sees, spending the frames the slide needs. It
+// rebuilds once more when the layer leaves.
+func (a *app) coveredKey(c *ui.Context) func() regionKey {
+	return func() regionKey {
+		if a.nowPlayingOpen {
+			return regionKey{dark: c.Theme().Dark}
+		}
+		return regionKey{gen: a.gen.Get(), dark: c.Theme().Dark}
+	}
+}
+
 // refreshPalette rereads the theme's colors for the region it is about to
 // build.
 func (a *app) refreshPalette(c *ui.Context) palette {
@@ -98,6 +110,7 @@ func (a *app) view() {
 	ui.Shortcut(0, ui.KeyF5, a.refreshShortcut)
 
 	rk := a.regionKey(c)
+	ck := a.coveredKey(c)
 	bg := liveBackground(c, func(p palette) style.Color { return p.bg })
 	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), bg).Selectable().
 		OnScroll(func(ev ui.ScrollEvent) bool {
@@ -105,19 +118,22 @@ func (a *app) view() {
 		})
 	root.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-			ui.DynamicOn(rk, func(regionKey) {
+			ui.DynamicOn(ck, func(regionKey) {
 				a.sidebarPane(c)
 			})
 
 			ui.Box().Key("main").Style(style.Grow(1), style.Height(style.Fill), bg).Children(func() {
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 					a.header(c)
-					ui.DynamicOn(rk, func(regionKey) {
+					ui.DynamicOn(ck, func(regionKey) {
 						a.pageArea(c)
 					})
 					// Docked bottom player bar (ONLY along the foot of the main pane)
 					ui.Box().Style(style.Position(style.Absolute), style.Bottom(0), style.Left(0), style.Right(0), style.Height(playerHeight), liveBackground(c, func(p palette) style.Color { return p.sidebar }), liveBorderColor(c, func(p palette) style.Color { return p.hairline }), style.BorderWidth(1, 0, 0, 0)).Children(func() {
 						ui.DynamicOn(func() playerBarKey {
+							// Reading the state's signal subscribes the bar
+							// to a play or a pause, which rebuilds it alone.
+							_ = a.chromeSig.Get()
 							k := a.playerBarKey()
 							k.Theme = a.regionKey(c)()
 							return k
@@ -133,6 +149,11 @@ func (a *app) view() {
 		ui.DynamicOn(rk, func(regionKey) {
 			a.overlays(c)
 		})
+
+		// Now Playing sits over everything and is built once: opening or
+		// closing it moves it on its own signal, and a rebuild of the window
+		// under it never restarts its slide.
+		a.nowPlayingLayer(c)
 	})
 
 	if a.authErr != "" {
@@ -233,7 +254,6 @@ func (a *app) scheduleListPaging(c *ui.Context) {
 // settings and account modals.
 func (a *app) overlays(c *ui.Context) {
 	a.refreshPalette(c)
-	a.nowPlayingLayer()
 	if a.accountModalOpen {
 		a.accountModalView()
 	}

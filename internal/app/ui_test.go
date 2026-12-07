@@ -1516,7 +1516,7 @@ func TestNowPlayingArtistLinkOpensArtist(t *testing.T) {
 		Title:   "尘缘",
 		Artists: []ytmusic.ArtistRef{{ID: "UCartist", Name: "罗文"}},
 	}}, 0)
-	a.nowPlayingOpen = true
+	a.setNowPlaying(true)
 
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
@@ -1540,7 +1540,7 @@ func TestNowPlayingQueue(t *testing.T) {
 	t2 := ytmusic.Track{ID: "track2", Title: "七里香", Artists: []ytmusic.ArtistRef{{Name: "周杰伦"}}, DurationMs: 299000}
 	t3 := ytmusic.Track{ID: "track3", Title: "搁浅", Artists: []ytmusic.ArtistRef{{Name: "周杰伦"}}, DurationMs: 240000}
 	a.pl.SetQueue([]ytmusic.Track{t1, t2, t3}, 0)
-	a.nowPlayingOpen = true
+	a.setNowPlaying(true)
 
 	tt := ui.NewTester(a.view, 1600, 1000)
 	tt.Frame()
@@ -1582,7 +1582,7 @@ func TestNowPlayingRelatedTab(t *testing.T) {
 	}
 	a.relatedVideoID = current.ID
 	a.relatedLoaded = true
-	a.nowPlayingOpen = true
+	a.setNowPlaying(true)
 
 	tt := ui.NewTester(a.view, 1600, 1000)
 	tt.Frame()
@@ -1623,7 +1623,7 @@ func TestNowPlayingRelatedTab(t *testing.T) {
 func TestPodcastNowPlayingHasNoLyricsTab(t *testing.T) {
 	a := newTestApp(t)
 	a.pl.SetQueue([]ytmusic.Track{{ID: "ep1", Title: "第 1 期", Podcast: true, Artists: []ytmusic.ArtistRef{{Name: "相声汇"}}, DurationMs: 2100000}}, 0)
-	a.nowPlayingOpen = true
+	a.setNowPlaying(true)
 
 	tt := ui.NewTester(a.view, 1600, 1000)
 	tt.Frame()
@@ -1693,7 +1693,7 @@ func TestNowPlayingArtistLinkRoutesAPodcast(t *testing.T) {
 	cur := ytmusic.Track{ID: "ep1", Title: "第 1 期", Podcast: true,
 		Artists: []ytmusic.ArtistRef{{ID: "MPSPPLshow", Name: "相声汇"}}}
 	a.pl.SetQueue([]ytmusic.Track{cur}, 0)
-	a.nowPlayingOpen = true
+	a.setNowPlaying(true)
 
 	tt := ui.NewTester(a.view, 1600, 1000)
 	tt.Frame()
@@ -1710,7 +1710,7 @@ func TestNowPlayingArtistLinkRoutesAPodcast(t *testing.T) {
 	b := newTestApp(t)
 	b.pl.SetQueue([]ytmusic.Track{{ID: "ep2", Title: "第 2 期", Podcast: true,
 		Artists: []ytmusic.ArtistRef{{Name: "相声汇"}}}}, 0)
-	b.nowPlayingOpen = true
+	b.setNowPlaying(true)
 	bt := ui.NewTester(b.view, 1600, 1000)
 	bt.Frame()
 	if err := bt.Click("正在播放 · 相声汇"); err != nil {
@@ -1727,7 +1727,7 @@ func TestPodcastQueueTabShowsTheQueue(t *testing.T) {
 		{ID: "ep1", Title: "第一段", Podcast: true, DurationMs: 2100000},
 		{ID: "ep2", Title: "第二段", Podcast: true, DurationMs: 1900000},
 	}, 0)
-	a.nowPlayingOpen = true
+	a.setNowPlaying(true)
 
 	tt := ui.NewTester(a.view, 1600, 1000)
 	tt.Frame()
@@ -1744,7 +1744,7 @@ func TestPodcastQueueTabShowsTheQueue(t *testing.T) {
 func TestNowPlayingCloseAnimates(t *testing.T) {
 	a := newTestApp(t)
 	a.pl.SetQueue([]ytmusic.Track{{ID: "track1", Title: "晴天", DurationMs: 269000}}, 0)
-	a.nowPlayingOpen = true
+	a.setNowPlaying(true)
 
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Advance(time.Second)
@@ -1756,11 +1756,8 @@ func TestNowPlayingCloseAnimates(t *testing.T) {
 		t.Fatal("the close chevron should start the view closing")
 	}
 
-	// It stays drawn as it sinks away, and the page under it takes clicks.
+	// The page under it takes the clicks as soon as the view starts leaving.
 	tt.Frame()
-	if !tt.HasText("收起正在播放") {
-		t.Fatal("the view should still draw while it closes")
-	}
 	if err := tt.Click("探索"); err != nil {
 		t.Fatalf("click the page under the closing view: %v", err)
 	}
@@ -1769,12 +1766,28 @@ func TestNowPlayingCloseAnimates(t *testing.T) {
 		t.Fatalf("route = %v, want the page under the closing view", a.route.page)
 	}
 
-	tt.Advance(700 * time.Millisecond)
+	// It sinks away on its own track: frames paint, and the window under it is
+	// not built again.
+	mid := tt.Stats()
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	gone := tt.Stats()
+	if gone.Painted == mid.Painted {
+		t.Fatal("the exit painted no frame")
+	}
+	if made := gone.Made - mid.Made; made != 0 {
+		t.Fatalf("%d nodes were built while the view sank away", made)
+	}
+	if run := gone.Bindings - mid.Bindings; run > 8 {
+		t.Fatalf("%d bindings ran while the view sank away", run)
+	}
+
+	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
 	if tt.HasText("收起正在播放") {
 		t.Fatal("the view should be gone once its animation ends")
 	}
-	if a.npOpen {
+	if a.nowPlayingOpen {
 		t.Fatal("the view is still open after closing")
 	}
 }
@@ -1854,7 +1867,7 @@ func TestLyricsFollowPlayback(t *testing.T) {
 		lines[i] = ytmusic.LyricLine{TimeMs: int64(i) * 2000, Text: fmt.Sprintf("第 %d 行歌词", i+1)}
 	}
 	a.lyrics = &ytmusic.Lyrics{Synced: true, Lines: lines}
-	a.nowPlayingOpen = true
+	a.setNowPlaying(true)
 
 	tt := ui.NewTester(a.view, 1400, 900)
 	for range 60 {
@@ -1933,7 +1946,7 @@ func TestLyricsManualScroll(t *testing.T) {
 		lines[i] = ytmusic.LyricLine{TimeMs: int64(i) * 5000, Text: fmt.Sprintf("第 %d 行歌词", i+1)}
 	}
 	a.lyrics = &ytmusic.Lyrics{Synced: true, Lines: lines}
-	a.nowPlayingOpen = true
+	a.setNowPlaying(true)
 
 	tt := ui.NewTester(a.view, 1400, 900)
 	tt.Frame()
@@ -2041,7 +2054,7 @@ func TestNowPlayingAndLyrics(t *testing.T) {
 			{TimeMs: 15000, Text: "从出生那年就飘着"},
 		},
 	}
-	a.nowPlayingOpen = true
+	a.setNowPlaying(true)
 
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
@@ -2103,7 +2116,7 @@ func TestRenderScenes(t *testing.T) {
 					Synced: true,
 					Lines:  []ytmusic.LyricLine{{TimeMs: 0, Text: "故事的小黄花"}, {TimeMs: 15000, Text: "从出生那年就飘着"}},
 				}
-				a.nowPlayingOpen = true
+				a.setNowPlaying(true)
 			},
 			dark: true,
 		},
@@ -2114,7 +2127,7 @@ func TestRenderScenes(t *testing.T) {
 				t2 := ytmusic.Track{ID: "track2", Title: "七里香", Artists: []ytmusic.ArtistRef{{Name: "周杰伦"}}, DurationMs: 299000}
 				t3 := ytmusic.Track{ID: "track3", Title: "搁浅", Artists: []ytmusic.ArtistRef{{Name: "周杰伦"}}, DurationMs: 240000}
 				a.pl.SetQueue([]ytmusic.Track{t1, t2, t3}, 0)
-				a.nowPlayingOpen = true
+				a.setNowPlaying(true)
 			},
 			dark: true,
 		},

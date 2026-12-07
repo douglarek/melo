@@ -123,68 +123,57 @@ func (a *app) choosePane(pane paneKind) {
 	a.touch()
 }
 
-// closeNowPlaying starts hiding the view.
+// closeNowPlaying starts hiding the view: the layer sinks away on its own
+// track, and nothing under it is built again.
 func (a *app) closeNowPlaying() {
-	a.nowPlayingOpen = false
-	a.touch()
+	a.setNowPlaying(false)
+}
+
+// setNowPlaying opens or closes Now Playing. Its signal changes what the
+// layer shows, and the engine slides it there without rebuilding the window
+// under it, which is what made the slide wait on the page before it moved.
+func (a *app) setNowPlaying(open bool) {
+	open = open && a.pl != nil && a.pl.Current() != nil
+	if a.nowPlayingOpen == open {
+		return
+	}
+	a.nowPlayingOpen = open
+	if a.npShown != nil {
+		a.npShown.Set(open)
+	}
+	a.syncNowPlayingWindowButtons()
 }
 
 // npSlide is how long Now Playing takes to slide in or down.
 const npSlide = 450 * time.Millisecond
 
-// npSettle is how long Now Playing takes to come or go, its slide at rest.
-const npSettle = 600 * time.Millisecond
-
-// npEaseOut eases a slide t of the way.
-func npEaseOut(t float32) float32 {
-	left := 1 - clamp32(t, 0, 1)
-	return 1 - left*left*left
-}
-
 // nowPlayingLayer holds Now Playing over the whole window, rising into view
 // as it opens and sinking away as it closes: it moves itself, staying on
 // top all the way, rather than leaving at once, which would blink it away
-// over the page under it. It slides a frame at a time, as the region is
-// built anew: its pose is worked out from where the slide stands.
-func (a *app) nowPlayingLayer() {
-	c := ui.Current()
-	open := a.nowPlayingOpen && a.pl.Current() != nil
-	now := c.Now()
-	if open != a.npOpen {
-		a.npOpen = open
-		a.npChangedAt = now
-		a.npRest = false
-	}
-	elapsed := now.Sub(a.npChangedAt)
-	settled := elapsed >= npSettle
-	slide := npEaseOut(float32(elapsed) / float32(npSlide))
-	offset := float32(0)
-	if a.npOpen {
-		offset = 60 * (1 - slide)
-	} else {
-		offset = 60 * slide
-	}
-	layer := ui.Box().Key("now-playing-layer").Style(
-		style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
-		style.Pose(style.Transform{Y: offset}),
-	)
-	if !settled {
-		// The slide's next frame.
-		ui.OnCleanup(c.After(16*time.Millisecond, func() { a.touch() }))
-	}
-	if !open && settled {
-		if !a.npRest {
-			a.npRest = true
-		}
-		layer.Style(style.Invisible(true))
-		return
-	}
-	if !open {
-		// On its way out, the window under it takes the clicks.
-		layer.PassThrough(true).IgnoreInput(true)
-	}
-	layer.Children(func() { a.nowPlayingView() })
+// over the page under it. The page under it is not built again while it
+// slides: only the layer's pose moves.
+func (a *app) nowPlayingLayer(c *ui.Context) {
+	ui.Show(a.npShown, func() {
+		layer := ui.Box().Key("now-playing-layer").Style(
+			style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+			ui.Animate(&ui.Transition{Animation: npSpring, Pose: true, Opacity: true}),
+			style.Enter(style.Y(npLift), style.Opacity(0)),
+			style.Exit(style.Y(npLift), style.Opacity(0)),
+		)
+		layer.Children(func() {
+			ui.DynamicOn(a.regionKey(c), func(regionKey) {
+				a.nowPlayingView()
+			})
+		})
+	})
 }
+
+// npLift is how far down Now Playing starts from, and sinks to, in DIPs.
+const npLift = 60
+
+// npSpring is how Now Playing comes and goes: a gentle spring that rises
+// and fades in, as it did before.
+var npSpring = ui.Animation{Spring: ui.SpringOptions{Duration: npSlide, Bounce: 0.08}}
 
 // syncNowPlayingWindowButtons lights the window's buttons for the dark view
 // while it shows, and back for the appearance's own once it is gone.
@@ -246,7 +235,7 @@ func (a *app) nowPlayingView() {
 	c := ui.Current()
 	cur := a.pl.Current()
 	if cur == nil {
-		a.nowPlayingOpen = false
+		a.setNowPlaying(false)
 		return
 	}
 
@@ -492,26 +481,30 @@ func (a *app) npInfo(cur *ytmusic.Track) {
 }
 
 func (a *app) npLikeButton(t ytmusic.Track) {
-	liked := a.isLiked(t.ID)
-	label := locales.LikePrefix() + t.Title
-	if liked {
-		label = locales.UnlikePrefix() + t.Title
-	}
-	btn := ui.Box().Key("np-like").Label(label).Style(
-		style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center),
-		style.Cursor(style.CursorPointer), style.NoShrink(true),
-		style.Hover(style.Background(style.RGBA(255, 255, 255, 0.1))),
-	)
-	btn.OnClick(func() {
-		a.toggleLike(t)
-		a.touch()
-	})
-	btn.Children(func() {
+	ui.DynamicOn(func() bool {
+		_ = a.chromeSig.Get()
+		return a.isLiked(t.ID)
+	}, func(liked bool) {
+		label := locales.LikePrefix() + t.Title
 		if liked {
-			ui.Icon(iconHeartFill).Style(style.Width(18), style.Height(18), style.TextColor(npWhite))
-		} else {
-			ui.Icon(iconHeart).Style(style.Width(18), style.Height(18), style.TextColor(npWhite.Alpha(0.65)))
+			label = locales.UnlikePrefix() + t.Title
 		}
+		btn := ui.Box().Key("np-like").Label(label).Style(
+			style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center),
+			style.Cursor(style.CursorPointer), style.NoShrink(true),
+			style.Hover(style.Background(style.RGBA(255, 255, 255, 0.1))),
+		)
+		btn.OnClick(func() {
+			a.toggleLike(t)
+			a.likeChanged()
+		})
+		btn.Children(func() {
+			if liked {
+				ui.Icon(iconHeartFill).Style(style.Width(18), style.Height(18), style.TextColor(npWhite))
+			} else {
+				ui.Icon(iconHeart).Style(style.Width(18), style.Height(18), style.TextColor(npWhite.Alpha(0.65)))
+			}
+		})
 	})
 }
 
@@ -695,26 +688,28 @@ func (a *app) npIconButton(key string, icon *ui.SVG, size float32, label string,
 }
 
 func (a *app) npPlayButton() {
-	active := a.pl.Active()
-	label := locales.Play()
-	if active {
-		label = locales.Pause()
-	}
-	btn := ui.Box().Key("np-play").Label(label).Style(
-		style.Width(56), style.Height(56), style.Radius(28), style.Align(style.Center), style.Justify(style.Center),
-		style.Cursor(style.CursorPointer),
-		style.Hover(style.Background(style.RGBA(255, 255, 255, 0.08))),
-	)
-	btn.OnClick(func() {
-		a.pl.TogglePlay()
-		a.touch()
-	})
-	btn.Children(func() {
-		icon := iconPlay
+	ui.DynamicOn(func() uint64 { return a.chromeSig.Get() }, func(uint64) {
+		active := a.pl.Active()
+		label := locales.Play()
 		if active {
-			icon = iconPause
+			label = locales.Pause()
 		}
-		ui.Icon(icon).Style(style.Width(36), style.Height(36), style.TextColor(npWhite))
+		btn := ui.Box().Key("np-play").Label(label).Style(
+			style.Width(56), style.Height(56), style.Radius(28), style.Align(style.Center), style.Justify(style.Center),
+			style.Cursor(style.CursorPointer),
+			style.Hover(style.Background(style.RGBA(255, 255, 255, 0.08))),
+		)
+		btn.OnClick(func() {
+			a.pl.TogglePlay()
+			a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
+		})
+		btn.Children(func() {
+			icon := iconPlay
+			if active {
+				icon = iconPause
+			}
+			ui.Icon(icon).Style(style.Width(36), style.Height(36), style.TextColor(npWhite))
+		})
 	})
 }
 

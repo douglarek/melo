@@ -40,6 +40,9 @@ type Player struct {
 	mu      sync.Mutex
 	post    func(func())
 	Changed func()
+	// Progress reports a change that only moves the sound, as a seek or a
+	// volume: nothing the layout shows has changed.
+	Progress func()
 	// DurationResolved reports a duration learned from the resolved stream
 	// when the queue entry did not carry one.
 	DurationResolved func(videoID string, durationMs int64)
@@ -168,6 +171,13 @@ func (p *Player) changed() {
 	}
 }
 
+// progress reports a change that only moves the sound.
+func (p *Player) progress() {
+	if p.Progress != nil {
+		p.Progress()
+	}
+}
+
 // Volume returns current output volume [0.0, 1.0].
 func (p *Player) Volume() float64 {
 	p.mu.Lock()
@@ -181,7 +191,7 @@ func (p *Player) SetVolume(v float64) {
 	p.volume = max(0, min(1, v))
 	p.fade.setGain(p.volume)
 	p.mu.Unlock()
-	p.changed()
+	p.progress()
 }
 
 // Playing reports whether a track is actively playing.
@@ -1062,7 +1072,7 @@ func (p *Player) Seek(pos time.Duration) {
 		p.resumeID = p.track.ID
 	}
 	p.mu.Unlock()
-	p.changed()
+	p.progress()
 }
 
 type seekableStream interface {

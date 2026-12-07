@@ -1240,23 +1240,27 @@ func (a *app) renderTrackRow(tracks []ytmusic.Track, idx int, cur *ytmusic.Track
 			a.artistLinks(t, p.muted, p.text)
 		})
 
-		// Like button
-		liked := a.isLiked(t.ID)
-		likeLabel := locales.LikePrefix() + t.Title
-		if liked {
-			likeLabel = locales.UnlikePrefix() + t.Title
-		}
-		likeBtn := ui.Box().Key(fmt.Sprintf("like-row-%d", idx)).Label(likeLabel).Style(style.Width(28), style.Height(28), style.Radius(14), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer))
-		likeBtn.OnClick(func() {
-			a.toggleLike(t)
-			a.touch()
-		})
-		likeBtn.Children(func() {
+		// Like button, redrawn alone when it changes.
+		ui.DynamicOn(func() bool {
+			_ = a.chromeSig.Get()
+			return a.isLiked(t.ID)
+		}, func(liked bool) {
+			likeLabel := locales.LikePrefix() + t.Title
 			if liked {
-				ui.Icon(iconHeartFill).Style(style.Width(16), style.Height(16), style.TextColor(p.accent))
-			} else {
-				ui.Icon(iconHeart).Style(style.Width(16), style.Height(16), style.TextColor(p.faint))
+				likeLabel = locales.UnlikePrefix() + t.Title
 			}
+			likeBtn := ui.Box().Key(fmt.Sprintf("like-row-%d", idx)).Label(likeLabel).Style(style.Width(28), style.Height(28), style.Radius(14), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer))
+			likeBtn.OnClick(func() {
+				a.toggleLike(t)
+				a.likeChanged()
+			})
+			likeBtn.Children(func() {
+				if liked {
+					ui.Icon(iconHeartFill).Style(style.Width(16), style.Height(16), style.TextColor(p.accent))
+				} else {
+					ui.Icon(iconHeart).Style(style.Width(16), style.Height(16), style.TextColor(p.faint))
+				}
+			})
 		})
 
 		// Duration
@@ -1319,12 +1323,21 @@ func artistRoute(artist ytmusic.ArtistRef, fallback ytmusic.SearchType) route {
 
 func (a *app) link(text string, size float32, color, hover style.Color, r route) {
 	ui.Row().Style(style.Align(style.Center), style.Cursor(style.CursorPointer)).OnClick(func() {
-		a.nowPlayingOpen = false
+		a.setNowPlaying(false)
 		a.open(r)
 		a.touch()
 	}).Children(func() {
 		ui.Text(text).Style(style.FontSize(size), style.TextColor(color), style.Hover(style.TextColor(hover), style.Underline(true)))
 	})
+}
+
+// likeChanged redraws what a like changes: the hearts alone, unless the page
+// lists the liked songs, whose rows come and go with them.
+func (a *app) likeChanged() {
+	a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
+	if a.route.page == pageLiked || a.route.id == "LM" {
+		a.touch()
+	}
 }
 
 func albumCardType(typ string) string {

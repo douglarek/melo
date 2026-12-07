@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"hash/fnv"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -10,6 +11,7 @@ import (
 	"github.com/douglarek/melo/locales"
 
 	"github.com/douglarek/melo/internal/player"
+	"github.com/douglarek/melo/internal/ytmusic"
 )
 
 // playerBarKey is what the player bar draws besides the position it scrubs:
@@ -30,6 +32,17 @@ type playerBarKey struct {
 	Open     bool
 	Pane     paneKind
 	Theme    regionKey
+}
+
+// queueKey names a queue: a track added, removed or replaced changes it,
+// while playing, seeking or turning the volume up does not.
+func queueKey(tracks []ytmusic.Track) uint64 {
+	h := fnv.New64a()
+	for i := range tracks {
+		_, _ = h.Write([]byte(tracks[i].ID))
+		_, _ = h.Write([]byte{0})
+	}
+	return h.Sum64()
 }
 
 func (a *app) playerBarKey() playerBarKey {
@@ -99,8 +112,7 @@ func (a *app) playerBar() {
 				// Cover thumbnail
 				cover := ui.Box().Key("np-cover-thumb").Style(s.Width(42), s.Height(42), s.Radius(6), s.Cursor(s.CursorPointer), s.NoShrink(true))
 				cover.OnClick(func() {
-					a.nowPlayingOpen = !a.nowPlayingOpen
-					a.touch()
+					a.setNowPlaying(!a.nowPlayingOpen)
 				})
 				cover.Children(func() {
 					a.coverImage(cur.Thumbnail, 42, 6)
@@ -111,8 +123,7 @@ func (a *app) playerBar() {
 				info.Children(func() {
 					titleText := ui.Text(cur.Title).Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(p.text), s.Cursor(s.CursorPointer), s.SingleLine(true)).Tooltip(cur.Title)
 					titleText.OnClick(func() {
-						a.nowPlayingOpen = !a.nowPlayingOpen
-						a.touch()
+						a.setNowPlaying(!a.nowPlayingOpen)
 					})
 
 					a.artistLinks(*cur, p.muted, p.text).Style(s.SingleLine(true)).Tooltip(cur.ArtistNames())
@@ -150,7 +161,7 @@ func (a *app) playerBar() {
 				shufBtn.Label(locales.Shuffle())
 				shufBtn.OnClick(func() {
 					a.pl.SetShuffle(!a.pl.Shuffle())
-					a.touch()
+					a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
 				})
 				shufBtn.Children(func() {
 					col := p.muted
@@ -179,7 +190,7 @@ func (a *app) playerBar() {
 				playBtn := ui.Box().Key("ctl-play-pause").Label(playLabel).Style(s.Width(34), s.Height(34), s.Radius(17), s.Background(p.text), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Opacity(0.9)))
 				playBtn.OnClick(func() {
 					a.pl.TogglePlay()
-					a.touch()
+					a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
 				})
 				playBtn.Children(func() {
 					iconCol := p.sidebar
@@ -206,7 +217,7 @@ func (a *app) playerBar() {
 				repBtn.Label(locales.Repeat())
 				repBtn.OnClick(func() {
 					a.pl.ToggleRepeat()
-					a.touch()
+					a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
 				})
 				repBtn.Children(func() {
 					col := p.muted
@@ -280,8 +291,7 @@ func (a *app) playerBar() {
 			queueBtn := ui.Box().Key("ctl-queue-btn").Label(locales.OpenTheQueue()).Style(s.Width(28), s.Height(28), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.NoShrink(true), s.Hover(s.Background(p.hover)))
 			queueBtn.OnClick(func() {
 				a.choosePane(paneQueue)
-				a.nowPlayingOpen = true
-				a.touch()
+				a.setNowPlaying(true)
 			})
 			queueBtn.Children(func() {
 				col := p.muted
@@ -296,8 +306,7 @@ func (a *app) playerBar() {
 				npBtn := ui.Box().Key("ctl-lyrics-btn").Label(locales.OpenTheLyrics()).Style(s.Width(28), s.Height(28), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.NoShrink(true), s.Hover(s.Background(p.hover)))
 				npBtn.OnClick(func() {
 					a.choosePane(paneLyrics)
-					a.nowPlayingOpen = true
-					a.touch()
+					a.setNowPlaying(true)
 				})
 				npBtn.Children(func() {
 					col := p.muted
