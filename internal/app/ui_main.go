@@ -66,14 +66,10 @@ func (a *app) regionKey(c *ui.Context) func() regionKey {
 
 // coveredKey freezes what Now Playing covers: a touch under the layer would
 // rebuild a page nobody sees, spending the frames the slide needs. It
-// rebuilds once more when the layer leaves.
+// follows a signal of its own, which catches up once the layer leaves, so
+// the page and the sidebar never stop listening to the rebuilds.
 func (a *app) coveredKey(c *ui.Context) func() regionKey {
-	return func() regionKey {
-		if a.nowPlayingOpen {
-			return regionKey{dark: c.Theme().Dark}
-		}
-		return regionKey{gen: a.gen.Get(), dark: c.Theme().Dark}
-	}
+	return func() regionKey { return regionKey{gen: a.pageSig.Get(), dark: c.Theme().Dark} }
 }
 
 // refreshPalette rereads the theme's colors for the region it is about to

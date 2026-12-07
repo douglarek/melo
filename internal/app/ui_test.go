@@ -2393,3 +2393,39 @@ func TestRefreshButtonAndShortcutRefreshLiked(t *testing.T) {
 		return len(a.liked) == 1 && a.liked[0].ID == "liked-2" && !a.likedLoading
 	})
 }
+
+// TestNavigatingAfterNowPlayingCloses: what the layer covered catches up
+// once it leaves, so the sidebar and the page take their clicks again.
+func TestNavigatingAfterNowPlayingCloses(t *testing.T) {
+	a := newTestApp(t)
+	a.pl.SetQueue([]ytmusic.Track{{ID: "track1", Title: "晴天", DurationMs: 269000}}, 0)
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+
+	a.setNowPlaying(true)
+	tt.Frame()
+	// A rebuild while it covers the page, as a loading lyric or cover does.
+	a.touch()
+	tt.Frame()
+	a.setNowPlaying(false)
+	tt.Frame()
+
+	if err := tt.Click("探索"); err != nil {
+		t.Fatalf("click the sidebar: %v", err)
+	}
+	tt.Frame()
+	if a.route.page != pageExplore {
+		t.Fatalf("route = %v, want the page the sidebar names", a.route.page)
+	}
+	if tt.HasText("为您推荐") {
+		t.Fatal("the page under the layer kept its old content after the click")
+	}
+
+	// Back works too, as the page under the layer follows its rebuilds.
+	a.back()
+	a.touch()
+	tt.Frame()
+	if a.route.page != pageHome {
+		t.Fatalf("route = %v after back, want home", a.route.page)
+	}
+}

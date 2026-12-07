@@ -197,6 +197,7 @@ type app struct {
 	npLyricsManual    bool
 	npPane            paneKind
 	npShown           *ui.Signal[bool]
+	pageSig           *ui.Signal[uint64]
 	lyricSig          *ui.Signal[uint64]
 	npQueueJump       bool
 	relatedVideoID    string
@@ -289,6 +290,7 @@ func (a *app) initView() {
 	a.gen = ui.NewSignal(uint64(0))
 	a.posSig = ui.NewSignal(float64(0))
 	a.npShown = ui.NewSignal(false)
+	a.pageSig = ui.NewSignal(uint64(0))
 	a.lyricSig = ui.NewSignal(uint64(0))
 	a.chromeSig = ui.NewSignal(uint64(0))
 	a.volSig = ui.NewSignal(float64(0))
@@ -331,6 +333,11 @@ func (a *app) touch() {
 	a.syncNowPlayingWindowButtons()
 	a.syncMediaArtwork()
 	a.gen.Update(func(n uint64) uint64 { return n + 1 })
+	// What Now Playing covers waits: the page and the sidebar follow this
+	// signal, which catches up when the layer leaves.
+	if !a.nowPlayingOpen {
+		a.pageSig.Set(a.gen.Peek())
+	}
 }
 
 // Run boots the application and launches the main window.

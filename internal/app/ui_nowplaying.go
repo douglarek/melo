@@ -141,6 +141,10 @@ func (a *app) setNowPlaying(open bool) {
 	if a.npShown != nil {
 		a.npShown.Set(open)
 	}
+	if !open && a.pageSig != nil && a.gen != nil {
+		// What the layer covered catches up with the rebuilds it missed.
+		a.pageSig.Set(a.gen.Peek())
+	}
 	a.syncNowPlayingWindowButtons()
 }
 
