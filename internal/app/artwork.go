@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
@@ -28,7 +29,7 @@ import (
 type artwork struct {
 	bmp      *ui.Bitmap
 	data     []byte
-	color    ui.Color
+	color    s.Color
 	failed   bool
 	size     int64
 	lastUsed time.Time
@@ -61,7 +62,7 @@ type artCache struct {
 	busy    map[string]bool
 	mosaics map[string]*mosaicEntry
 	pinned  map[string]bool
-	colors  map[string]ui.Color
+	colors  map[string]s.Color
 	post    func(func())
 	dir     string
 
@@ -82,7 +83,7 @@ func newArtCache(post func(func()), dir string) *artCache {
 		busy:        map[string]bool{},
 		mosaics:     map[string]*mosaicEntry{},
 		pinned:      map[string]bool{},
-		colors:      map[string]ui.Color{},
+		colors:      map[string]s.Color{},
 		post:        post,
 		dir:         dir,
 		maxArt:      maxArtEntries,
@@ -234,7 +235,7 @@ func (c *artCache) evictMosaicLocked() {
 	}
 }
 
-func loadArtwork(u string, side int, dir string) (*ui.Bitmap, []byte, int64, ui.Color, error) {
+func loadArtwork(u string, side int, dir string) (*ui.Bitmap, []byte, int64, s.Color, error) {
 	cacheKey := artworkCacheKey(u, side)
 	if dir != "" {
 		if data, err := os.ReadFile(artworkDiskPath(dir, cacheKey)); err == nil {
@@ -254,7 +255,7 @@ func loadArtwork(u string, side int, dir string) (*ui.Bitmap, []byte, int64, ui.
 		bmp, data, size, avg, err = downloadArtwork(u, side)
 	}
 	if err != nil {
-		return nil, nil, 0, ui.Color{}, err
+		return nil, nil, 0, s.Color{}, err
 	}
 	if dir != "" {
 		_ = writeArtworkDisk(dir, cacheKey, data)
@@ -262,41 +263,41 @@ func loadArtwork(u string, side int, dir string) (*ui.Bitmap, []byte, int64, ui.
 	return bmp, data, size, avg, nil
 }
 
-func downloadArtwork(u string, side int) (*ui.Bitmap, []byte, int64, ui.Color, error) {
+func downloadArtwork(u string, side int) (*ui.Bitmap, []byte, int64, s.Color, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return nil, nil, 0, ui.Color{}, err
+		return nil, nil, 0, s.Color{}, err
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0")
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil, nil, 0, ui.Color{}, err
+		return nil, nil, 0, s.Color{}, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, nil, 0, ui.Color{}, fmt.Errorf("artwork HTTP %d", resp.StatusCode)
+		return nil, nil, 0, s.Color{}, fmt.Errorf("artwork HTTP %d", resp.StatusCode)
 	}
 
 	img, _, err := image.Decode(resp.Body)
 	if err != nil {
-		return nil, nil, 0, ui.Color{}, err
+		return nil, nil, 0, s.Color{}, err
 	}
 	img = fitArtwork(img, side)
 	bounds := img.Bounds()
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 80}); err != nil {
-		return nil, nil, 0, ui.Color{}, err
+		return nil, nil, 0, s.Color{}, err
 	}
 	data := buf.Bytes()
 	size := int64(bounds.Dx()*bounds.Dy()*4) + int64(len(data))
 	return ui.NewBitmap(img), data, size, averageColor(img), nil
 }
 
-func averageColor(img image.Image) ui.Color {
+func averageColor(img image.Image) s.Color {
 	bounds := img.Bounds()
 	step := max(1, max(bounds.Dx(), bounds.Dy())/8)
 	var rs, gs, bs, count uint64
@@ -310,12 +311,12 @@ func averageColor(img image.Image) ui.Color {
 		}
 	}
 	if count == 0 {
-		return ui.Color{}
+		return s.Color{}
 	}
-	return ui.RGBA(uint8((rs/count)>>8), uint8((gs/count)>>8), uint8((bs/count)>>8), 1)
+	return s.RGBA(uint8((rs/count)>>8), uint8((gs/count)>>8), uint8((bs/count)>>8), 1)
 }
 
-func (c *artCache) colorFor(key string) (ui.Color, bool) {
+func (c *artCache) colorFor(key string) (s.Color, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	color, ok := c.colors[key]
@@ -369,7 +370,7 @@ func (c *artCache) Clear() {
 	c.busy = map[string]bool{}
 	c.mosaics = map[string]*mosaicEntry{}
 	c.pinned = map[string]bool{}
-	c.colors = map[string]ui.Color{}
+	c.colors = map[string]s.Color{}
 	c.artBytes = 0
 	c.mosaicBytes = 0
 	c.mu.Unlock()
@@ -396,9 +397,9 @@ func fitArtwork(img image.Image, maxSide int) image.Image {
 
 // playlistCover renders a playlist cover, using a 2x2 mosaic of the first
 // tracks when YouTube Music does not provide a dedicated cover.
-func (a *app) playlistCover(c *ui.Context, pl *ytmusic.Playlist, size, radius float32) {
+func (a *app) playlistCover(pl *ytmusic.Playlist, size, radius float32) {
 	if pl.Thumbnail != "" || len(pl.Tracks) == 0 {
-		a.coverImage(c, pl.Thumbnail, size, radius)
+		a.coverImage(pl.Thumbnail, size, radius)
 		return
 	}
 
@@ -414,30 +415,30 @@ func (a *app) playlistCover(c *ui.Context, pl *ytmusic.Playlist, size, radius fl
 		}
 	}
 	if !hasThumb {
-		a.coverImage(c, "", size, radius)
+		a.coverImage("", size, radius)
 		return
 	}
 	if bmp := a.art.mosaic(key, urls); bmp != nil {
-		a.coverBitmap(c, bmp, size, radius)
+		a.coverBitmap(bmp, size, radius)
 		return
 	}
 
 	// Images are still loading; show the individual cells meanwhile.
 	p := a.pal
 	cellSize := size / 2
-	grid := ui.Box(c).Size(size, size).Radius(radius).Background(p.card).Clip()
+	grid := ui.Box().Style(s.Width(size), s.Height(size), s.Radius(radius), s.Background(p.card), s.Overflow(s.Clip))
 	grid.Children(func() {
-		ui.Column(c).Fill().Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			for row := 0; row < 2; row++ {
-				ui.Row(c).FillWidth().Height(cellSize).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Height(cellSize)).Children(func() {
 					for col := 0; col < 2; col++ {
 						idx := row*2 + col
 						if idx < len(pl.Tracks) && pl.Tracks[idx].Thumbnail != "" {
-							a.coverImage(c, pl.Tracks[idx].Thumbnail, cellSize, 0)
+							a.coverImage(pl.Tracks[idx].Thumbnail, cellSize, 0)
 							continue
 						}
-						ui.Box(c).Size(cellSize, cellSize).Background(p.card).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-							ui.Icon(c, iconMusic).Size(size*0.14, size*0.14).TextColor(p.muted)
+						ui.Box().Style(s.Width(cellSize), s.Height(cellSize), s.Background(p.card), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+							ui.Icon(iconMusic).Style(s.Width(size*0.14), s.Height(size*0.14), s.TextColor(p.muted))
 						})
 					}
 				})
@@ -507,37 +508,37 @@ func squareCrop(img image.Image) image.Rectangle {
 	return image.Rect(x, y, x+side, y+side)
 }
 
-func (a *app) coverBitmap(c *ui.Context, bmp *ui.Bitmap, size, radius float32) {
+func (a *app) coverBitmap(bmp *ui.Bitmap, size, radius float32) {
 	p := a.pal
-	box := ui.Box(c).Size(size, size).Radius(radius).Background(p.card)
+	box := ui.Box().Style(s.Width(size), s.Height(size), s.Radius(radius), s.Background(p.card))
 	box.Children(func() {
-		ui.Image(c, bmp).Fill().Fit(ui.Cover).Radius(radius)
+		ui.Image(bmp).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(radius))
 	})
 }
 
 // coverImage renders an artwork image or a graceful placeholder if still loading.
-func (a *app) coverImage(c *ui.Context, u string, size float32, radius float32) {
-	a.coverImageTinted(c, u, size, radius, true, a.pal.card, a.pal.muted)
+func (a *app) coverImage(u string, size float32, radius float32) {
+	a.coverImageTinted(u, size, radius, true, a.pal.card, a.pal.muted)
 }
 
-func (a *app) coverImageCached(c *ui.Context, u string, size float32, radius float32) {
-	a.coverImageTinted(c, u, size, radius, false, a.pal.card, a.pal.muted)
+func (a *app) coverImageCached(u string, size float32, radius float32) {
+	a.coverImageTinted(u, size, radius, false, a.pal.card, a.pal.muted)
 }
 
 // coverImageTinted renders an artwork, and the colors its placeholder has
 // until it loads, for a view of a background other than the pages'.
-func (a *app) coverImageTinted(c *ui.Context, u string, size, radius float32, load bool, card, faint ui.Color) {
-	box := ui.Box(c).Size(size, size).Radius(radius).Background(card).AlignItems(ui.Center).Justify(ui.Center)
+func (a *app) coverImageTinted(u string, size, radius float32, load bool, card, faint s.Color) {
+	box := ui.Box().Style(s.Width(size), s.Height(size), s.Radius(radius), s.Background(card), s.Align(s.Center), s.Justify(s.Center))
 	if u == "" {
 		box.Children(func() {
-			ui.Icon(c, iconMusic).Size(size*0.4, size*0.4).TextColor(faint)
+			ui.Icon(iconMusic).Style(s.Width(size*0.4), s.Height(size*0.4), s.TextColor(faint))
 		})
 		return
 	}
 
 	side := artworkSideFor(size)
 	if color, ok := a.art.colorFor(artworkCacheKey(u, side)); ok {
-		box.Background(color)
+		box.Style(s.Background(color))
 	}
 	if a.pl != nil {
 		if cur := a.pl.Current(); cur != nil && cur.Thumbnail == u {
@@ -556,11 +557,11 @@ func (a *app) coverImageTinted(c *ui.Context, u string, size, radius float32, lo
 	}
 	if art != nil && art.bmp != nil {
 		box.Children(func() {
-			ui.Image(c, art.bmp).Fill().Fit(ui.Cover).Radius(radius)
+			ui.Image(art.bmp).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(radius))
 		})
 	} else {
 		box.Children(func() {
-			ui.Icon(c, iconMusic).Size(size*0.4, size*0.4).TextColor(faint)
+			ui.Icon(iconMusic).Style(s.Width(size*0.4), s.Height(size*0.4), s.TextColor(faint))
 		})
 	}
 }

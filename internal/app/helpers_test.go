@@ -33,12 +33,12 @@ func newTestAppAt(t *testing.T, dataDir string) *app {
 		categories:  map[string]*ytmusic.Category{},
 		more:        map[string]ytmusic.Section{},
 		scrolled:    map[string]*ui.ScrollState{},
-		trackLists:  map[string]*ui.ListState{},
 		moodPages:   map[string]int{},
 		loadingMore: map[string]bool{},
 		route:       route{page: pageHome},
 		settings:    defaultSettings(),
 	}
+	a.initView()
 
 	pl := player.New(func(fn func()) { fn() })
 	pl.Resolve = func(ctx context.Context, track ytmusic.Track) (*ytmusic.StreamInfo, error) {

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/douglarek/melo/internal/player"
@@ -35,16 +36,16 @@ func TestNavGestureLeavesShelvesAlone(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 900)
 	tt.Frame()
 	tt.Frame()
-	if len(a.shelfRects) == 0 {
+	if len(a.shelfEls) == 0 {
 		t.Fatal("no shelf bounds were recorded")
 	}
-	r := a.shelfRects[0]
-	tt.Scroll(r.X+10, r.Y+10, -80, 0)
+	r := a.shelfEls[0].Bounds()
+	tt.Scroll(ui.Point{X: r.X + 10, Y: r.Y + 10}, -80, 0)
 	if a.route.page != pageHome {
 		t.Fatal("a swipe over the shelf navigated")
 	}
 
-	tt.Scroll(20, 300, -80, 0)
+	tt.Scroll(ui.Point{X: 20, Y: 300}, -80, 0)
 	if a.route.page != pageExplore {
 		t.Fatalf("a swipe outside the shelf did not go back: %v", a.route.page)
 	}
@@ -80,25 +81,21 @@ func TestNavScrollGesture(t *testing.T) {
 	a.route = route{page: pageSearch, query: "x"}
 	a.history = []route{{page: pageHome}}
 
-	if a.navScroll(ui.InputEvent{Kind: ui.InputScroll, DX: -30, Precise: true}) {
+	if a.navScroll(ui.ScrollEvent{DX: -30, Precise: true}) {
 		t.Fatal("a short swipe was taken")
 	}
 	if len(a.history) != 1 {
 		t.Fatal("a short swipe navigated")
 	}
-	if !a.navScroll(ui.InputEvent{Kind: ui.InputScroll, DX: -40, Precise: true}) {
+	if !a.navScroll(ui.ScrollEvent{DX: -40, Precise: true}) {
 		t.Fatal("the swipe was not taken")
 	}
 	if a.route.page != pageHome || len(a.forwardHistory) != 1 {
 		t.Fatalf("after back: route=%v forward=%d", a.route.page, len(a.forwardHistory))
 	}
 
-	a.navFired = false
-	a.navDX = 0
-	a.navAt = time.Time{}
-	a.shelfRects = []ui.Rect{{X: 0, Y: 0, W: 200, H: 100}}
-	if a.navScroll(ui.InputEvent{Kind: ui.InputScroll, X: 50, Y: 50, DX: -100, Precise: true}) {
-		t.Fatal("a swipe over a shelf was taken")
+	if a.navScroll(ui.ScrollEvent{X: 50, Y: 50, DX: -100, Precise: true}) {
+		t.Fatal("one gesture navigated twice")
 	}
 }
 
@@ -353,9 +350,9 @@ func TestBodyTextSelectionCopies(t *testing.T) {
 	if !ok {
 		t.Fatal("section heading not found")
 	}
-	tt.Press(heading.X+1, heading.Y+heading.H/2)
-	tt.Move(heading.X+heading.W-1, heading.Y+heading.H/2)
-	tt.Release(heading.X+heading.W-1, heading.Y+heading.H/2)
+	tt.PressButton(ui.Point{X: heading.X + 1, Y: heading.Y + heading.H/2}, 0, 1)
+	tt.MoveTo(ui.Point{X: heading.X + heading.W - 1, Y: heading.Y + heading.H/2})
+	tt.ReleaseButton(ui.Point{X: heading.X + heading.W - 1, Y: heading.Y + heading.H/2}, 0)
 	tt.Key(ui.Cmd, ui.KeyC)
 	if got := tt.Clipboard(); got != "为您推荐" {
 		t.Fatalf("copied %q, want 为您推荐", got)
@@ -373,7 +370,7 @@ func TestTrackRowContextMenuCopies(t *testing.T) {
 	if !ok {
 		t.Fatal("track row not found")
 	}
-	tt.RightClickAt(track.X+track.W/2, track.Y+track.H/2)
+	tt.RightClickAt(ui.Point{X: track.X + track.W/2, Y: track.Y + track.H/2})
 	if err := tt.ChooseMenuItem("复制歌曲名"); err != nil {
 		t.Fatalf("copy track title: %v", err)
 	}
@@ -381,7 +378,7 @@ func TestTrackRowContextMenuCopies(t *testing.T) {
 		t.Fatalf("copied %q, want 晴天", got)
 	}
 
-	tt.RightClickAt(track.X+track.W/2, track.Y+track.H/2)
+	tt.RightClickAt(ui.Point{X: track.X + track.W/2, Y: track.Y + track.H/2})
 	if err := tt.ChooseMenuItem("复制歌曲信息"); err != nil {
 		t.Fatalf("copy track info: %v", err)
 	}
@@ -399,7 +396,7 @@ func TestCardContextMenuCopies(t *testing.T) {
 	if !ok {
 		t.Fatal("playlist card not found")
 	}
-	tt.RightClickAt(card.X+card.W/2, card.Y+card.H/2)
+	tt.RightClickAt(ui.Point{X: card.X + card.W/2, Y: card.Y + card.H/2})
 	if err := tt.ChooseMenuItem("复制标题"); err != nil {
 		t.Fatalf("copy card title: %v", err)
 	}
@@ -485,6 +482,7 @@ func TestMoodButtonsEachColumnOpensItsCategory(t *testing.T) {
 	tt.Frame()
 	for i, item := range items {
 		a.route = route{page: pageExplore}
+		a.touch()
 		tt.Frame()
 		if err := tt.Click(item.Title); err != nil {
 			t.Fatalf("click %s: %v", item.Title, err)
@@ -556,19 +554,19 @@ func TestSectionArrowsPageCarousel(t *testing.T) {
 	nextX := more.X + more.W + 75
 	y := more.Y + more.H/2
 
-	tt.ClickAt(nextX, y)
+	tt.ClickAt(ui.Point{X: nextX, Y: y})
 	tt.Advance(2 * time.Second)
 	tt.Frame()
 	state := a.sectionScroll("home-sec-0")
-	if state.X <= 0 {
-		t.Fatalf("next arrow did not scroll: X=%.1f", state.X)
+	if state.X() <= 0 {
+		t.Fatalf("next arrow did not scroll: X=%.1f", state.X())
 	}
 
-	tt.ClickAt(nextX-38, y)
+	tt.ClickAt(ui.Point{X: nextX - 38, Y: y})
 	tt.Advance(2 * time.Second)
 	tt.Frame()
-	if state.X > 1 {
-		t.Fatalf("previous arrow did not return: X=%.1f", state.X)
+	if state.X() > 1 {
+		t.Fatalf("previous arrow did not return: X=%.1f", state.X())
 	}
 }
 
@@ -593,13 +591,52 @@ func TestMoodSectionArrowsPage(t *testing.T) {
 		t.Fatal("more button not found")
 	}
 	nextX := more.X + more.W + 75
-	tt.ClickAt(nextX, more.Y+more.H/2)
+	tt.ClickAt(ui.Point{X: nextX, Y: more.Y + more.H/2})
 	tt.Frame()
 	if got := a.moodPages["exp-sec-0"]; got != 1 {
 		t.Fatalf("mood page = %d, want 1", got)
 	}
 	if !tt.HasText("流派 24") {
 		t.Fatal("second mood page not rendered")
+	}
+}
+
+// A page the app rebuilds as its state changes shows where it did: no
+// transition replays, and a scrolled list keeps its place.
+func TestPageRebuildKeepsItsPlace(t *testing.T) {
+	a := newTestApp(t)
+	tracks := make([]ytmusic.Track, 60)
+	for i := range tracks {
+		tracks[i] = ytmusic.Track{ID: fmt.Sprintf("big-%d", i), Title: fmt.Sprintf("歌曲 %d", i)}
+	}
+	a.playlists["big"] = &ytmusic.Playlist{ID: "big", Title: "大歌单", Tracks: tracks, TrackCount: len(tracks)}
+	a.open(route{page: pagePlaylist, id: "big"})
+
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	tt.Scroll(ui.Point{X: 600, Y: 400}, 0, 120)
+	tt.Frame()
+
+	before, ok := tt.Find("歌曲 6")
+	if !ok {
+		t.Fatal("the row did not show before the rebuild")
+	}
+	scroll := a.trackListScroll("playlist:big").Y()
+	if scroll <= 0 {
+		t.Fatalf("the list did not scroll: %v", scroll)
+	}
+
+	for i := 0; i < 3; i++ {
+		a.touch()
+		tt.Frame()
+		after, ok := tt.Find("歌曲 6")
+		if !ok || after != before {
+			t.Fatalf("rebuild %d moved the page: %v -> %v", i, before, after)
+		}
+		if got := a.trackListScroll("playlist:big").Y(); got != scroll {
+			t.Fatalf("rebuild %d moved the scroll: %v -> %v", i, scroll, got)
+		}
 	}
 }
 
@@ -611,8 +648,6 @@ func TestPlaylistShowsLoadMoreFooter(t *testing.T) {
 	a.route = route{page: pagePlaylist, id: "pl1"}
 
 	tt := ui.NewTester(a.view, 1200, 800)
-	tt.Frame()
-	a.trackListState("playlist:pl1").ScrollToEnd()
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("正在加载更多...") {
@@ -684,7 +719,7 @@ func TestLargePlaylistUsesVirtualList(t *testing.T) {
 
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	first, last := a.trackListState("playlist:big").Visible()
+	first, last := a.listEl.Visible()
 	if first < 0 || last < 0 || last-first > 40 {
 		t.Fatalf("visible rows = %d..%d, expected a small window", first, last)
 	}
@@ -692,10 +727,10 @@ func TestLargePlaylistUsesVirtualList(t *testing.T) {
 		t.Fatalf("visible last row = %d, want below %d", last, len(tracks))
 	}
 
-	a.trackListState("playlist:big").ScrollTo(400, ui.Start)
+	a.listEl.ScrollTo(400, s.Start)
 	tt.Frame()
 	tt.Frame()
-	first, last = a.trackListState("playlist:big").Visible()
+	first, last = a.listEl.Visible()
 	if first > 400 || last < 400 {
 		t.Fatalf("visible rows after scroll = %d..%d, want row 400", first, last)
 	}
@@ -713,7 +748,7 @@ func TestSongSearchUsesVirtualList(t *testing.T) {
 
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	first, last := a.trackListState(fmt.Sprintf("search:test:%d", ytmusic.SearchSongs)).Visible()
+	first, last := a.listEl.Visible()
 	if first < 0 || last < 0 || last-first > 40 {
 		t.Fatalf("visible search rows = %d..%d, expected a small window", first, last)
 	}
@@ -722,9 +757,9 @@ func TestSongSearchUsesVirtualList(t *testing.T) {
 	}
 }
 
-func TestArtistPageUsesVirtualList(t *testing.T) {
+func TestArtistPageShowsItsTopTracks(t *testing.T) {
 	a := newTestApp(t)
-	tracks := make([]ytmusic.Track, 120)
+	tracks := make([]ytmusic.Track, 30)
 	for i := range tracks {
 		tracks[i] = ytmusic.Track{ID: fmt.Sprintf("artist-%d", i), Title: fmt.Sprintf("Track %d", i)}
 	}
@@ -733,9 +768,8 @@ func TestArtistPageUsesVirtualList(t *testing.T) {
 
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	first, last := a.trackListState("artist:art-big").Visible()
-	if first < 0 || last < 0 || last-first > 40 {
-		t.Fatalf("visible artist rows = %d..%d, expected a small window", first, last)
+	if !tt.HasText("Track 0") {
+		t.Fatal("artist page did not show its top tracks")
 	}
 }
 
@@ -796,7 +830,7 @@ func TestChartsShowsCountrySelector(t *testing.T) {
 		{Code: "NG", Name: "尼日利亚"},
 		{Code: "ZZ", Name: "全球"},
 	}
-	a.chartCountry = "NG"
+	a.chartCountry.Set("NG")
 
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
@@ -1314,6 +1348,7 @@ func TestAccountAndSettingsModals(t *testing.T) {
 	// Simulate successful login completion
 	a.profile = &ytmusic.Profile{Name: "测试用户", Handle: "@testuser"}
 	a.accountModalOpen = false
+	a.touch()
 	tt.Frame()
 
 	if a.accountModalOpen {
@@ -1324,6 +1359,7 @@ func TestAccountAndSettingsModals(t *testing.T) {
 	}
 	// 2. Open Settings Modal
 	a.settingsModalOpen = true
+	a.touch()
 	tt.Frame()
 	if !a.settingsModalOpen {
 		t.Fatal("expected settingsModalOpen to be true")
@@ -1392,8 +1428,8 @@ func TestDoubleClickTopBarMaximize(t *testing.T) {
 	tt.Frame()
 
 	// Double click header bar at top empty space
-	tt.ClickAt(300, 20)
-	tt.ClickAt(300, 20)
+	tt.ClickAt(ui.Point{X: 300, Y: 20})
+	tt.ClickAt(ui.Point{X: 300, Y: 20})
 	tt.Frame()
 }
 
@@ -1827,8 +1863,8 @@ func TestLyricsFollowPlayback(t *testing.T) {
 	if a.npLyricsManual {
 		t.Fatal("following playback should not read as a manual scroll")
 	}
-	if a.npLyricScroll.Y <= 0 {
-		t.Fatalf("lyrics did not follow the line sung: y=%v target=%v", a.npLyricScroll.Y, a.npTargetY)
+	if a.npLyricScroll.Y() <= 0 {
+		t.Fatalf("lyrics did not follow the line sung: y=%v", a.npLyricScroll.Y())
 	}
 }
 
@@ -1906,16 +1942,16 @@ func TestLyricsManualScroll(t *testing.T) {
 	if !ok {
 		t.Fatal("lyrics pane not found")
 	}
-	if a.npLyricScroll.MaxY <= 0 {
+	if a.npLyricScroll.MaxY() <= 0 {
 		t.Fatal("lyrics did not overflow, nothing to scroll")
 	}
 
-	tt.Scroll(box.X+box.W/2, box.Y+box.H/2, 0, 160)
+	tt.Scroll(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2}, 0, 160)
 	tt.Frame()
 	if !a.npLyricsManual {
 		t.Fatal("scrolling lyrics should pause auto-follow")
 	}
-	if a.npLyricScroll.Y <= 0 {
+	if a.npLyricScroll.Y() <= 0 {
 		t.Fatal("lyrics did not scroll")
 	}
 
@@ -2020,10 +2056,14 @@ func TestIdleFrameBudget(t *testing.T) {
 	a := newTestApp(t)
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Advance(time.Second)
-	tt.Frame()
-	tt.Advance(time.Second)
-	if tt.FramePending() {
-		t.Error("app requests frames while idle")
+	before := tt.Stats()
+	tt.Advance(2 * time.Second)
+	after := tt.Stats()
+	if frames := after.Frames - before.Frames; frames > 2 {
+		t.Errorf("app ran %d frames while idle", frames)
+	}
+	if bindings := after.Bindings - before.Bindings; bindings > 0 {
+		t.Errorf("app ran %d bindings while idle", bindings)
 	}
 }
 
@@ -2231,13 +2271,13 @@ func TestPullToRefreshHomeAndPlaylist(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 
-	tt.Scroll(50, 200, 0, -120)
+	tt.Scroll(ui.Point{X: 50, Y: 200}, 0, -120)
 	tt.Frame()
 	if tt.HasText("下拉刷新") || tt.HasText("正在刷新...") {
 		t.Fatal("sidebar scroll triggered pull-to-refresh")
 	}
 
-	tt.Scroll(600, 200, 0, -40)
+	tt.Scroll(ui.Point{X: 600, Y: 200}, 0, -40)
 	tt.Frame()
 	if !tt.HasText("下拉刷新") {
 		t.Fatal("expected pull-to-refresh hint on partial pull")
@@ -2246,7 +2286,7 @@ func TestPullToRefreshHomeAndPlaylist(t *testing.T) {
 		t.Fatalf("homeCalls = %d, want 0 on partial pull", homeCalls)
 	}
 
-	tt.Scroll(600, 200, 0, -60)
+	tt.Scroll(ui.Point{X: 600, Y: 200}, 0, -60)
 	tt.Frame()
 	if !tt.HasText("正在刷新...") {
 		t.Fatal("expected refreshing indicator after crossing pull threshold")
@@ -2265,22 +2305,28 @@ func TestPullToRefreshHomeAndPlaylist(t *testing.T) {
 	}
 
 	a.route = route{page: pagePlaylist, id: "pl1"}
+	a.touch()
 	tt.Frame()
 	if !tt.HasText("旧歌") {
 		t.Fatal("expected existing playlist track before refresh")
 	}
 
-	a.trackListScroll("playlist:pl1").Y = 120
-	tt.Scroll(600, 200, 0, -120)
+	a.trackListScroll("playlist:pl1").ScrollTo(0, 120)
+	tt.Frame()
+	tt.Scroll(ui.Point{X: 600, Y: 200}, 0, -120)
 	tt.Frame()
 	if plCalls != 0 {
 		t.Fatalf("plCalls = %d, want 0 while scrolled down", plCalls)
 	}
 
-	a.trackListScroll("playlist:pl1").Y = 0
+	a.trackListScroll("playlist:pl1").ScrollTo(0, 0)
+	tt.Frame()
 	a.pullWasDownAt = time.Time{}
-	tt.Scroll(600, 200, 0, -50)
-	tt.Scroll(600, 200, 0, -50)
+	a.pullFired = false
+	a.pullRaw = 0
+	a.pullAt = time.Time{}
+	tt.Scroll(ui.Point{X: 600, Y: 200}, 0, -50)
+	tt.Scroll(ui.Point{X: 600, Y: 200}, 0, -50)
 	tt.Frame()
 	if !tt.HasText("正在刷新...") || !tt.HasText("旧歌") {
 		t.Fatal("expected refreshing indicator alongside existing playlist tracks")

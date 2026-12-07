@@ -257,9 +257,9 @@ func TestSettingsScrollToUpdates(t *testing.T) {
 	tt.Frame()
 
 	// A wheel glides the list over a moment, which the test clock shows.
-	tt.Wheel(600, 300, 0, 600)
+	tt.Wheel(ui.Point{X: 600, Y: 300}, 0, 600, false, 0)
 	tt.Advance(time.Second)
-	tt.Wheel(600, 300, 0, 600)
+	tt.Wheel(ui.Point{X: 600, Y: 300}, 0, 600, false, 0)
 	tt.Advance(time.Second)
 	tt.Frame()
 	if err := tt.Click("检查更新"); err != nil {

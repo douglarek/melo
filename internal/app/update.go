@@ -7,7 +7,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/updater"
-	"github.com/egoist/mygo/plugins/updater/native"
 )
 
 // useUpdatePlugin adds the update window of github.com/egoist/mygo/plugins/updater,
@@ -22,7 +21,7 @@ import (
 // find a version, and Melo points at it in the sidebar and the tray
 // instead.
 func useUpdatePlugin() {
-	mygo.Use(native.New(updater.Options{
+	mygo.Use(updater.New(updater.Options{
 		// Whatever Melo shows: the window speaks the app's language, which
 		// follows the user's or the setting.
 		Language: "",
@@ -146,6 +145,7 @@ func (a *app) recordCheck(found string) {
 	}
 	a.settings.save()
 	a.refreshTray()
+	a.touch()
 }
 
 // adoptWindowState follows the update window: the version its check found,

@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/douglarek/melo/locales"
@@ -10,9 +11,25 @@ import (
 	"github.com/douglarek/melo/internal/ytmusic"
 )
 
-func (a *app) searchFilters(c *ui.Context, r route) {
+// indexedTrack is a track of a page with its place there: the key of the row
+// that shows it, which stays the same as the page loads more.
+type indexedTrack struct {
+	i int
+	t ytmusic.Track
+}
+
+// indexTracks numbers a page's tracks for the list that shows them.
+func indexTracks(tracks []ytmusic.Track) []indexedTrack {
+	out := make([]indexedTrack, len(tracks))
+	for i, t := range tracks {
+		out[i] = indexedTrack{i: i, t: t}
+	}
+	return out
+}
+
+func (a *app) searchFilters(r route) {
 	p := a.pal
-	ui.Row(c).FillWidth().Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(10), s.Align(s.Center)).Children(func() {
 		categories := []struct {
 			label string
 			kind  ytmusic.SearchType
@@ -35,68 +52,70 @@ func (a *app) searchFilters(c *ui.Context, r route) {
 				bg = p.text
 				txtCol = p.sidebar
 			}
-			pill := ui.Row(c.Key("pill-"+cat.label)).Height(32).Radius(16).Background(bg).Padding(0, 16).AlignItems(ui.Center).Cursor(ui.CursorPointer)
-			if pill.Clicked() {
+			pill := ui.Row().Key("pill-"+cat.label).Style(s.Height(32), s.Radius(16), s.Background(bg), s.Padding(0, 16), s.Align(s.Center), s.Cursor(s.CursorPointer))
+			pill.OnClick(func() {
 				a.searchFilter = cat.kind
 				a.open(route{
 					page:  pageSearch,
 					query: r.query,
 					kind:  cat.kind,
 				})
-			}
+				a.touch()
+			})
 			pill.Children(func() {
-				t := ui.Text(c, cat.label).FontSize(13).TextColor(txtCol)
-				if active {
-					t.Bold()
-				}
+				ui.Text(cat.label).Style(s.FontSize(13), s.TextColor(txtCol), s.FontWeight(weightOf(active)))
 			})
 		}
 	})
 }
 
-func (a *app) searchTrackList(c *ui.Context, r route, res *ytmusic.SearchResult) {
+// weightOf picks the weight of a label the state marks as chosen.
+func weightOf(chosen bool) s.Weight {
+	if chosen {
+		return s.Bold
+	}
+	return s.Regular
+}
+
+func (a *app) searchTrackList(r route, res *ytmusic.SearchResult) {
 	key := fmt.Sprintf("search:%s:%d", r.query, r.kind)
 	cur := a.pl.Current()
-	count := 1 + len(res.Tracks)
+	title := locales.Songs()
+	switch r.kind {
+	case ytmusic.SearchVideos:
+		title = locales.Videos()
+	case ytmusic.SearchPodcastEpisodes:
+		title = locales.Episodes()
+	}
 
-	ui.List(c, a.trackListState(key), count).TrackScroll(a.trackListScroll(key)).Fill().Gap(2).Rows(func(row ui.ListRow) {
-		if row.Index == 0 {
-			title := locales.Songs()
-			switch r.kind {
-			case ytmusic.SearchVideos:
-				title = locales.Videos()
-			case ytmusic.SearchPodcastEpisodes:
-				title = locales.Episodes()
-			}
-			ui.Column(row.Context).FillWidth().Gap(20).Padding(0, 0, 12, 0).Children(func() {
-				a.searchFilters(row.Context, r)
-				ui.Text(row.Context, title).FontSize(18).Bold().TextColor(a.pal.text)
-			})
-			return
-		}
-		a.renderTrackRow(row.Context, res.Tracks, row.Index-1, cur)
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(20), s.Padding(0, 0, 12, 0)).Children(func() {
+			a.searchFilters(r)
+			ui.Text(title).Style(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(a.pal.text))
+		})
+		a.trackList(res.Tracks, key, cur)
 	})
 }
 
-func (a *app) viewSearch(c *ui.Context) {
+func (a *app) viewSearch() {
 	p := a.pal
 	r := a.route
 	res := a.searches[r]
 
 	if a.pageUsesTrackList() && res != nil && len(res.Tracks) > 0 &&
 		len(res.Artists) == 0 && len(res.Albums) == 0 && len(res.Playlists) == 0 {
-		a.searchTrackList(c, r, res)
+		a.searchTrackList(r, res)
 		return
 	}
 
-	ui.Column(c).FillWidth().Gap(20).Children(func() {
-		a.searchFilters(c, r)
+	ui.Column().Style(s.Width(s.Fill), s.Gap(20)).Children(func() {
+		a.searchFilters(r)
 
 		// Loading indicator
 		if res == nil {
-			ui.Column(c).FillWidth().Height(200).AlignItems(ui.Center).Justify(ui.Center).Gap(10).Children(func() {
-				ui.Spinner(c)
-				ui.Text(c, fmt.Sprintf(locales.SearchingFor(), r.query)).FontSize(14).TextColor(p.muted)
+			ui.Column().Style(s.Width(s.Fill), s.Height(200), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
+				ui.Spinner()
+				ui.Textf(locales.SearchingFor(), r.query).Style(s.FontSize(14), s.TextColor(p.muted))
 			})
 			return
 		}
@@ -104,9 +123,9 @@ func (a *app) viewSearch(c *ui.Context) {
 		// Empty check
 		hasResults := len(res.Tracks) > 0 || len(res.Artists) > 0 || len(res.Albums) > 0 || len(res.Playlists) > 0 || len(res.Podcasts) > 0
 		if !hasResults {
-			ui.Column(c).FillWidth().Height(200).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, locales.NoResultsFound()).FontSize(16).Bold().TextColor(p.muted)
-				ui.Text(c, locales.TryOtherWords()).FontSize(13).TextColor(p.faint)
+			ui.Column().Style(s.Width(s.Fill), s.Height(200), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+				ui.Text(locales.NoResultsFound()).Style(s.FontSize(16), s.FontWeight(s.Bold), s.TextColor(p.muted))
+				ui.Text(locales.TryOtherWords()).Style(s.FontSize(13), s.TextColor(p.faint))
 			})
 			return
 		}
@@ -117,8 +136,8 @@ func (a *app) viewSearch(c *ui.Context) {
 			if r.kind == ytmusic.SearchPodcastEpisodes {
 				title = locales.Episodes()
 			}
-			ui.Text(c, title).FontSize(18).Bold().TextColor(p.text)
-			a.renderTrackTable(c, res.Tracks)
+			ui.Text(title).Style(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(p.text))
+			a.renderTrackTable(res.Tracks)
 		}
 
 		searchKey := fmt.Sprintf("search-%s-%d", r.query, r.kind)
@@ -134,7 +153,7 @@ func (a *app) viewSearch(c *ui.Context) {
 					Type:      "artist",
 				}
 			}
-			a.renderSection(c, searchKey+"-artists", ytmusic.Section{Title: locales.Artists(), Items: items})
+			a.renderSection(searchKey+"-artists", ytmusic.Section{Title: locales.Artists(), Items: items})
 		}
 
 		// Albums
@@ -149,7 +168,7 @@ func (a *app) viewSearch(c *ui.Context) {
 					Type:      "album",
 				}
 			}
-			a.renderSection(c, searchKey+"-albums", ytmusic.Section{Title: locales.Albums(), Items: items})
+			a.renderSection(searchKey+"-albums", ytmusic.Section{Title: locales.Albums(), Items: items})
 		}
 
 		// Playlists
@@ -164,12 +183,12 @@ func (a *app) viewSearch(c *ui.Context) {
 					Type:      "playlist",
 				}
 			}
-			a.renderSection(c, searchKey+"-playlists", ytmusic.Section{Title: locales.Playlists(), Items: items})
+			a.renderSection(searchKey+"-playlists", ytmusic.Section{Title: locales.Playlists(), Items: items})
 		}
 
 		// Podcast shows
 		if len(res.Podcasts) > 0 {
-			a.renderSection(c, searchKey+"-podcasts", ytmusic.Section{Title: locales.Podcasts(), Items: res.Podcasts})
+			a.renderSection(searchKey+"-podcasts", ytmusic.Section{Title: locales.Podcasts(), Items: res.Podcasts})
 		}
 	})
 }

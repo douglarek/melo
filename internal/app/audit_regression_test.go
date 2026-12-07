@@ -661,10 +661,9 @@ func TestAuditLikedPaginationPreservesUnknownAndKnownTotalsAndScrollsPastPage2(t
 	a2.route = route{page: pageLiked}
 	tt := ui.NewTester(a2.view, 1200, 800)
 	tt.Frame()
-	a2.trackListState("liked").ScrollTo(19, ui.Start)
+	tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 2000, false, 0)
 	tt.Frame()
 	tt.Frame()
-
 	h.waitUntil(t, 2*time.Second, "liked page 2 loaded", func() bool {
 		tt.Frame()
 		return len(a2.liked) == 40
@@ -674,7 +673,7 @@ func TestAuditLikedPaginationPreservesUnknownAndKnownTotalsAndScrollsPastPage2(t
 	}
 
 	// Scroll to end of page 2 to trigger page 3 ("cont-3") -> completion!
-	a2.trackListState("liked").ScrollTo(39, ui.Start)
+	tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 2000, false, 0)
 	tt.Frame()
 	tt.Frame()
 

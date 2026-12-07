@@ -3,6 +3,7 @@ package app
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/douglarek/melo/locales"
@@ -23,95 +24,115 @@ func sidebarTopInset(bar ui.TitleBar) float32 {
 	return (headerHeight - navRowHeight) / 2
 }
 
-func (a *app) view(c *ui.Context) {
+// paletteOf reads the window's theme as the palette of its colors.
+func (a *app) paletteOf(c *ui.Context) palette {
+	return paletteFor(c.Theme())
+}
+
+// liveBackground and liveTextColor follow the theme on the elements the shell
+// keeps across rebuilds.
+func liveBackground(c *ui.Context, pick func(palette) style.Color) style.Attr {
+	return style.Background(func() style.Color { return pick(paletteFor(c.Theme())) })
+}
+
+func liveTextColor(c *ui.Context, pick func(palette) style.Color) style.Attr {
+	return style.TextColor(func() style.Color { return pick(paletteFor(c.Theme())) })
+}
+
+func liveBorderColor(c *ui.Context, pick func(palette) style.Color) style.Attr {
+	return style.BorderColor(func() style.Color { return pick(paletteFor(c.Theme())) })
+}
+
+// applyTheme gives the window Melo's light and dark themes: the app's
+// appearance picks one, as the system's does for both.
+func (a *app) applyTheme(c *ui.Context) {
+	light, dark := *ui.LightTheme(), *ui.DarkTheme()
+	lp, dp := paletteFor(&light), paletteFor(&dark)
+	light.Accent, light.AccentText = lp.accent, lp.onAccent
+	dark.Accent, dark.AccentText = dp.accent, dp.onAccent
+	c.SetThemes(&light, &dark)
+}
+
+// regionKey is what the view's regions are made anew on: the app's state, and
+// the window's theme of light and dark, whose colors the regions take.
+type regionKey struct {
+	gen  uint64
+	dark bool
+}
+
+func (a *app) regionKey(c *ui.Context) func() regionKey {
+	return func() regionKey { return regionKey{gen: a.gen.Get(), dark: c.Theme().Dark} }
+}
+
+// refreshPalette rereads the theme's colors for the region it is about to
+// build.
+func (a *app) refreshPalette(c *ui.Context) palette {
+	a.pal = a.paletteOf(c)
+	return a.pal
+}
+
+// view makes the window's shell: the parts that last as long as the window,
+// and the regions ui.DynamicOn rebuilds as a.touch marks them changed.
+func (a *app) view() {
+	if a.gen == nil {
+		a.initView()
+	}
+	c := ui.Current()
 	a.syncNowPlayingWindowButtons()
 	a.syncMediaArtwork()
-	t := *c.Theme()
-	a.pal = paletteFor(&t)
-	p := a.pal
+	p := a.paletteOf(c)
+	a.pal = p
 	a.artPins = map[string]bool{}
 	if a.art != nil {
 		defer a.art.setPinned(a.artPins)
 	}
 
-	t.Accent = p.accent
-	t.AccentText = p.onAccent
-	c.SetTheme(&t)
+	a.applyTheme(c)
 
-	// Global shortcut: Space toggles play if search box not focused
-	if !c.Focused(a.searchBox) {
-		c.OnShortcut(0, ui.KeySpace, a.pl.TogglePlay)
-		c.OnShortcut(0, ui.KeyBack, a.back)
-		c.OnShortcut(0, ui.KeyForward, a.forward)
-	}
-	if !a.nowPlayingOpen && !a.settingsModalOpen && !a.accountModalOpen {
-		c.OnShortcut(ui.Cmd, ui.KeyR, a.refreshCurrentRoute)
-		c.OnShortcut(0, ui.KeyF5, a.refreshCurrentRoute)
-	}
+	// The focused element takes the keys it uses first: a space typed in the
+	// search box never reaches these.
+	ui.Shortcut(0, ui.KeySpace, a.togglePlay)
+	ui.Shortcut(0, ui.KeyBack, a.goBack)
+	ui.Shortcut(0, ui.KeyForward, a.goForward)
+	ui.Shortcut(ui.Cmd, ui.KeyR, a.refreshShortcut)
+	ui.Shortcut(0, ui.KeyF5, a.refreshShortcut)
 
-	a.shelfRects = a.shelfRects[:0]
-	root := ui.Box(c).Fill().Background(p.bg).Selectable().HandleInput(func(ev ui.InputEvent) bool {
-		return a.navScroll(ev) || a.pullScroll(ev)
-	})
+	rk := a.regionKey(c)
+	bg := liveBackground(c, func(p palette) style.Color { return p.bg })
+	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), bg).Selectable().
+		OnScroll(func(ev ui.ScrollEvent) bool {
+			return a.pullScroll(ev) || a.navScroll(ev)
+		})
 	root.Children(func() {
-		// Main 2-column layout (Sidebar + Content)
-		ui.Row(c).Fill().Children(func() {
-			// Sidebar (goes all the way to bottom with zero bottom padding)
-			topInset := sidebarTopInset(c.TitleBar())
-			side := ui.Column(c).Width(sidebarWidth).FillHeight().Background(p.sidebar).BorderWidth(0, 1, 0, 0).BorderColor(p.hairline).Padding(topInset, 0, 0, 0)
-			side.Children(func() {
-				a.sidebar(c)
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.DynamicOn(rk, func(regionKey) {
+				a.sidebarPane(c)
 			})
 
-			// Content pane (Right)
-			ui.Box(c.Key("main")).Grow(1).FillHeight().Background(p.bg).Children(func() {
-				ui.Column(c).Fill().Children(func() {
-					// Top header bar
+			ui.Box().Key("main").Style(style.Grow(1), style.Height(style.Fill), bg).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 					a.header(c)
-
-					// Page body scroll area
-					page := ui.Box(c.Key("page-" + a.routeKey())).Grow(1).FillWidth()
-					if a.navDir != 0 {
-						enterX := float32(a.navDir) * 32
-						page.Transition(ui.ElementTransition{
-							Duration: 220 * time.Millisecond,
-							Enter:    &ui.Motion{X: enterX, Opacity: 0.6},
-						})
-					}
-					page.Children(func() {
-						ui.Column(c).Fill().Children(func() {
-							a.pullBanner(c)
-							if a.pageUsesTrackList() {
-								ui.Box(c).Grow(1).FillWidth().Padding(24, 32, playerHeight+24, 32).Children(func() {
-									a.content(c)
-								})
-								return
-							}
-							ui.Scroll(c).Vertical().Grow(1).FillWidth().TrackScroll(&a.contentScroll).Children(func() {
-								ui.Column(c).FillWidth().Padding(24, 32, playerHeight+24, 32).Children(func() {
-									a.content(c)
-								})
-							})
+					ui.DynamicOn(rk, func(regionKey) {
+						a.pageArea(c)
+					})
+					// Docked bottom player bar (ONLY along the foot of the main pane)
+					ui.Box().Style(style.Position(style.Absolute), style.Bottom(0), style.Left(0), style.Right(0), style.Height(playerHeight), liveBackground(c, func(p palette) style.Color { return p.sidebar }), liveBorderColor(c, func(p palette) style.Color { return p.hairline }), style.BorderWidth(1, 0, 0, 0)).Children(func() {
+						ui.DynamicOn(func() playerBarKey {
+							k := a.playerBarKey()
+							k.Theme = a.regionKey(c)()
+							return k
+						}, func(playerBarKey) {
+							a.refreshPalette(c)
+							a.playerBar()
 						})
 					})
-					a.pageRect = page.Bounds()
-				})
-
-				// Docked bottom player bar (ONLY along the foot of the main pane)
-				ui.Box(c).Absolute().Bottom(0).Left(0).Right(0).Height(playerHeight).Background(p.sidebar).BorderWidth(1, 0, 0, 0).BorderColor(p.hairline).Children(func() {
-					a.playerBar(c)
 				})
 			})
 		})
 
-		// Modal overlays
-		a.nowPlayingLayer(c)
-		if a.accountModalOpen {
-			a.accountModalView(c)
-		}
-		if a.settingsModalOpen {
-			a.settingsModalView(c)
-		}
+		ui.DynamicOn(rk, func(regionKey) {
+			a.overlays(c)
+		})
 	})
 
 	if a.authErr != "" {
@@ -124,17 +145,115 @@ func (a *app) view(c *ui.Context) {
 	}
 }
 
+// togglePlay starts or stops playback, unless an overlay holds the keys.
+func (a *app) togglePlay() {
+	if a.nowPlayingOpen || a.settingsModalOpen || a.accountModalOpen {
+		return
+	}
+	if a.pl == nil {
+		return
+	}
+	a.pl.TogglePlay()
+	a.touch()
+}
+
+func (a *app) goBack() {
+	a.back()
+	a.touch()
+}
+
+func (a *app) goForward() {
+	a.forward()
+	a.touch()
+}
+
+func (a *app) refreshShortcut() {
+	if a.nowPlayingOpen || a.settingsModalOpen || a.accountModalOpen {
+		return
+	}
+	a.refreshCurrentRoute()
+	a.touch()
+}
+
+// sidebarPane is the sidebar as the app's state has it: its column, and what
+// the state puts in it.
+func (a *app) sidebarPane(c *ui.Context) {
+	p := a.refreshPalette(c)
+	side := ui.Column().Style(style.Width(sidebarWidth), style.Height(style.Fill), style.Background(p.sidebar), style.BorderColor(p.hairline), style.PaddingTop(func() float32 { return sidebarTopInset(c.TitleBar().Get()) }), style.BorderWidth(0, 1, 0, 0))
+	side.Children(func() {
+		a.sidebar(c)
+	})
+}
+
+// pageArea is the page under the header: what a pull to refresh shows, and the
+// page itself, scrolling or listing its tracks.
+func (a *app) pageArea(c *ui.Context) {
+	a.refreshPalette(c)
+	a.shelfEls = a.shelfEls[:0]
+	page := ui.Box().Key("page-"+a.routeKey()).Style(style.Grow(1), style.Width(style.Fill))
+	page.Ref(&a.pageEl)
+
+	page.Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			a.pullBanner()
+			if a.pageUsesTrackList() {
+				ui.Box().Style(style.Grow(1), style.Width(style.Fill), style.Padding(24, 32, playerHeight+24, 32)).Children(func() {
+					a.content()
+				})
+				a.scheduleListPaging(c)
+				return
+			}
+			ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill)).TrackScroll(a.contentScroll).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Padding(24, 32, playerHeight+24, 32)).Children(func() {
+					a.content()
+				})
+			})
+		})
+	})
+}
+
+// scheduleListPaging loads what follows a song list whose rows fit the window,
+// as the immediate view kept asking for the next page while the end showed.
+func (a *app) scheduleListPaging(c *ui.Context) {
+	key := a.pagingListKey()
+	if key == "" || a.loadingMore[key] {
+		return
+	}
+	if pl := a.playlists[key]; pl == nil || pl.Continuation == "" {
+		return
+	}
+	c.After(300*time.Millisecond, func() {
+		if st := a.currentTrackListScroll(); st != nil && st.MaxY() <= 0 {
+			a.loadMoreCurrentList()
+		}
+	})
+}
+
+// overlays are the layers above the page: the now playing view, and the
+// settings and account modals.
+func (a *app) overlays(c *ui.Context) {
+	a.refreshPalette(c)
+	a.nowPlayingLayer()
+	if a.accountModalOpen {
+		a.accountModalView()
+	}
+	if a.settingsModalOpen {
+		a.settingsModalView()
+	}
+}
+
 // navScroll turns a horizontal trackpad gesture into back or forward, as a
 // browser's swipe does. A gesture over a horizontal shelf or an overlay is
 // left alone.
-func (a *app) navScroll(ev ui.InputEvent) bool {
-	if ev.Kind != ui.InputScroll || !ev.Precise || ev.Momentum || ev.Mods != 0 {
+func (a *app) navScroll(ev ui.ScrollEvent) bool {
+	if !ev.Precise || ev.Momentum || ev.Mods != 0 {
 		a.navDX, a.navDY = 0, 0
 		a.navFired = false
 		return false
 	}
 	overShelf := false
-	for _, r := range a.shelfRects {
+	for _, el := range a.shelfEls {
+		r := el.Bounds()
 		if ev.X >= r.X && ev.X <= r.X+r.W && ev.Y >= r.Y && ev.Y <= r.Y+r.H+12 {
 			overShelf = true
 			break
@@ -170,6 +289,7 @@ func (a *app) navScroll(ev ui.InputEvent) bool {
 	} else {
 		a.forward()
 	}
+	a.touch()
 	return true
 }
 
@@ -182,19 +302,19 @@ const (
 func (a *app) isAtPageTop() bool {
 	if a.pageUsesTrackList() {
 		s := a.currentTrackListScroll()
-		return s == nil || s.Y <= 0.5
+		return s == nil || s.Y() <= 0.5
 	}
-	return a.contentScroll.Y <= 0.5
+	return a.contentScroll.Y() <= 0.5
 }
 
-func (a *app) pullScroll(ev ui.InputEvent) bool {
-	if ev.Kind != ui.InputScroll || ev.Mods != 0 {
+func (a *app) pullScroll(ev ui.ScrollEvent) bool {
+	if ev.Mods != 0 {
 		return false
 	}
 	if a.nowPlayingOpen || a.settingsModalOpen || a.accountModalOpen || !a.canRefreshCurrentRoute() {
 		return false
 	}
-	if r := a.pageRect; r.W > 0 && r.H > 0 {
+	if r := a.pageEl.Bounds(); r.W > 0 && r.H > 0 {
 		if ev.X < r.X || ev.X > r.X+r.W || ev.Y < r.Y || ev.Y > r.Y+r.H-playerHeight {
 			return false
 		}
@@ -236,6 +356,7 @@ func (a *app) pullScroll(ev ui.InputEvent) bool {
 		if a.pullRaw > 0 {
 			a.pullRaw = max(0, a.pullRaw-dy)
 			a.pullAt = now
+			a.touch()
 			return true
 		}
 		return false
@@ -262,10 +383,12 @@ func (a *app) pullScroll(ev ui.InputEvent) bool {
 		a.pullRoute = a.route
 		a.refreshCurrentRoute()
 	}
+	a.touch()
 	return true
 }
 
-func (a *app) pullBanner(c *ui.Context) {
+func (a *app) pullBanner() {
+	c := ui.Current()
 	if a.pullRefreshing && (a.pullRoute != a.route || !a.isCurrentRouteRefreshing()) {
 		a.pullRefreshing = false
 	}
@@ -274,14 +397,14 @@ func (a *app) pullBanner(c *ui.Context) {
 	}
 	p := a.pal
 	if a.pullRefreshing {
-		ui.Row(c.Key("pull-refresh-bar")).FillWidth().Height(44).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, locales.Refreshing()).FontSize(12.5).TextColor(p.muted)
+		ui.Row().Key("pull-refresh-bar").Style(style.Width(style.Fill), style.Height(44), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center), style.Gap(8)).Children(func() {
+			ui.Spinner()
+			ui.Text(locales.Refreshing()).Style(style.FontSize(12.5), style.TextColor(p.muted))
 		})
 		return
 	}
 	if left := pullResetDelay - time.Since(a.pullAt); left > 0 {
-		c.After(left)
+		c.After(left, func() { a.touch() })
 	} else {
 		a.pullRaw = 0
 		return
@@ -292,46 +415,47 @@ func (a *app) pullBanner(c *ui.Context) {
 	if frac >= 0.85 {
 		col = p.accent
 	}
-	ui.Row(c.Key("pull-refresh-bar")).FillWidth().Height(h).Shrink(0).Clip().AlignItems(ui.Center).Justify(ui.Center).Gap(8).Opacity(0.45+0.55*frac).Children(func() {
-		ui.Icon(c, iconRefresh).Size(15, 15).TextColor(col).Rotate(frac * 180)
-		ui.Text(c, locales.PullToRefresh()).FontSize(12.5).TextColor(col)
+	ui.Row().Key("pull-refresh-bar").Style(style.Width(style.Fill), style.Height(h), style.NoShrink(true), style.Overflow(style.Clip), style.Align(style.Center), style.Justify(style.Center), style.Gap(8), style.Opacity(0.45+0.55*frac)).Children(func() {
+		ui.Icon(iconRefresh).Style(style.Width(15), style.Height(15), style.TextColor(col), style.Rotate(frac*180))
+		ui.Text(locales.PullToRefresh()).Style(style.FontSize(12.5), style.TextColor(col))
 	})
 }
 
 func (a *app) sidebar(c *ui.Context) {
 	p := a.pal
 
-	// Draggable area above the navigation rows. It is a bare drag region:
-	// Clicked, Pressed or DoubleClicked would make it take the pointer, and
-	// mygo moves the window only for a press that a drag region alone takes.
-	// A double click on it zooms the window, as mygo does for every drag
-	// region.
-	ui.Box(c.Key("sidebar-top-drag")).Absolute().Top(0).Left(0).Right(0).Height(sidebarTopInset(c.TitleBar())).DragWindow()
+	// Draggable area above the navigation rows. It is a bare drag region: a
+	// click handler here would take the pointer, and mygo moves the window
+	// only for a press that a drag region alone takes. A double click on it
+	// zooms the window, as mygo does for every drag region.
+	ui.Box().Key("sidebar-top-drag").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(func() float32 { return sidebarTopInset(c.TitleBar().Get()) })).DragWindow()
 
 	// Middle scrollable area for navigation & playlists
-	ui.Scroll(c.Key("sidebar-scroll")).Vertical().Grow(1).FillWidth().Children(func() {
-		ui.Column(c).FillWidth().Gap(4).Children(func() {
+	ui.ScrollView().Key("sidebar-scroll").Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
 			navItem := func(label string, icon *ui.SVG, page pageKind) {
 				active := a.route.page == page && a.route.query == ""
-				bg := ui.Transparent
-				col := p.muted
+				bg, col := style.Transparent, p.muted
+				weight := style.Regular
 				if active {
-					bg = p.hover
-					col = p.text
+					bg, col, weight = p.hover, p.text, style.Bold
 				}
-				b := ui.Row(c.Key(label)).FillWidth().Height(navRowHeight).Radius(8).Background(bg).AlignItems(ui.Center).Padding(0, 12).Gap(12).Cursor(ui.CursorPointer)
-				if b.Hovered() && !active {
-					b.Background(p.hover)
+				attrs := []style.Attr{
+					style.Width(style.Fill), style.Height(navRowHeight), style.Radius(8),
+					style.Background(bg), style.Align(style.Center), style.Padding(0, 12),
+					style.Gap(12), style.Cursor(style.CursorPointer),
 				}
-				if b.Clicked() {
+				if !active {
+					attrs = append(attrs, style.Hover(style.Background(p.hover)))
+				}
+				b := ui.Row().Key(label).Style(attrs...)
+				b.OnClick(func() {
 					a.open(route{page: page})
-				}
+					a.touch()
+				})
 				b.Children(func() {
-					ui.Icon(c, icon).Size(18, 18).TextColor(col)
-					t := ui.Text(c, label).FontSize(13.5).TextColor(col)
-					if active {
-						t.Bold().TextColor(p.text)
-					}
+					ui.Icon(icon).Style(style.Width(18), style.Height(18), style.TextColor(col))
+					ui.Text(label).Style(style.FontSize(13.5), style.FontWeight(weight), style.TextColor(col))
 				})
 			}
 
@@ -341,203 +465,218 @@ func (a *app) sidebar(c *ui.Context) {
 
 			// User's playlists
 			if len(a.libraryPlaylists) > 0 {
-				ui.Box(c).Height(10)
-				ui.Text(c, locales.MyPlaylists()).FontSize(11.5).Bold().TextColor(p.faint).Margin(0, 12, 6, 12)
+				ui.Box().Style(style.Height(10))
+				ui.Text(locales.MyPlaylists()).Style(style.FontSize(11.5), style.FontWeight(style.Bold), style.TextColor(p.faint), style.Margin(0, 12, 6, 12))
 				for _, pl := range a.libraryPlaylists {
 					item := pl
 					active := a.route.page == pagePlaylist && a.route.id == item.ID
-					bg := ui.Transparent
-					col := p.muted
+					bg, col := style.Transparent, p.muted
+					weight := style.Regular
 					if active {
-						bg = p.hover
-						col = p.text
+						bg, col, weight = p.hover, p.text, style.Bold
 					}
-					b := ui.Row(c.Key("side-pl-"+item.ID)).FillWidth().Height(34).Radius(6).Background(bg).AlignItems(ui.Center).Padding(0, 10).Gap(8).Cursor(ui.CursorPointer).ContextMenu(a.playlistCopyMenu(c, item.Title))
-					if b.Hovered() && !active {
-						b.Background(p.hover)
+					attrs := []style.Attr{
+						style.Width(style.Fill), style.Height(34), style.Radius(6),
+						style.Background(bg), style.Align(style.Center), style.Padding(0, 10),
+						style.Gap(8), style.Cursor(style.CursorPointer),
 					}
-					if b.Clicked() {
+					if !active {
+						attrs = append(attrs, style.Hover(style.Background(p.hover)))
+					}
+					b := ui.Row().Key("side-pl-" + item.ID).Style(attrs...).ContextMenu(a.playlistCopyMenu(item.Title))
+					b.OnClick(func() {
 						a.open(route{page: pagePlaylist, id: item.ID})
-					}
+						a.touch()
+					})
 					b.Children(func() {
-						ui.Icon(c, iconQueue).Size(15, 15).TextColor(col)
-						t := ui.Text(c, item.Title).FontSize(12.5).TextColor(col).SingleLine().Tooltip(item.Title)
-						if active {
-							t.Bold().TextColor(p.text)
-						}
+						ui.Icon(iconQueue).Style(style.Width(15), style.Height(15), style.TextColor(col))
+						ui.Text(item.Title).Style(style.FontSize(12.5), style.FontWeight(weight), style.TextColor(col), style.SingleLine(true)).Tooltip(item.Title)
 					})
 				}
 			} else if a.profile != nil && a.libraryLoading {
-				ui.Row(c).Padding(6, 12).AlignItems(ui.Center).Gap(8).Children(func() {
-					ui.Spinner(c)
-					ui.Text(c, locales.SyncingPlaylists()).FontSize(11).TextColor(p.muted)
+				ui.Row().Style(style.Padding(6, 12), style.Align(style.Center), style.Gap(8)).Children(func() {
+					ui.Spinner()
+					ui.Text(locales.SyncingPlaylists()).Style(style.FontSize(11), style.TextColor(p.muted))
 				})
 			}
 		})
 	})
 
 	// Foot of sidebar: clean, continuous sidebar without dividing line
-	ui.Column(c.Key("sidebar-foot")).FillWidth().Padding(0, 10, 6, 10).Gap(6).Justify(ui.End).Children(func() {
+	ui.Column().Key("sidebar-foot").Style(style.Width(style.Fill), style.Padding(0, 10, 6, 10), style.Gap(6), style.Justify(style.End)).Children(func() {
 		if v := a.offeredUpdate(); v != "" {
-			a.updateBadge(c, v)
+			a.updateBadge(v)
 		}
-		userRow := ui.Row(c.Key("sidebar-user-row")).FillWidth().Height(44).Radius(8).Padding(0, 8).AlignItems(ui.Center).Gap(10).Cursor(ui.CursorPointer)
-		if userRow.Hovered() {
-			userRow.Background(p.hover)
-		}
+		userRow := ui.Row().Key("sidebar-user-row").Style(style.Width(style.Fill), style.Height(44), style.Radius(8), style.Padding(0, 8), style.Align(style.Center), style.Gap(10), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)))
 
 		if a.profile == nil {
-			userRow.Label(locales.SignIn()).Children(func() {
-				ui.Box(c).Size(28, 28).Radius(14).Background(p.card).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-					ui.Icon(c, iconUser).Size(16, 16).TextColor(p.muted)
-				})
-				ui.Text(c, locales.SignInWithGoogle()).FontSize(13).TextColor(p.muted)
-			})
-			if userRow.Clicked() {
+			userRow.Label(locales.SignIn())
+			userRow.OnClick(func() {
 				a.openLogin()
-			}
-		} else {
-			userRow.Label(a.profile.Name).Children(func() {
-				if a.profile.Avatar != "" {
-					a.coverImage(c, a.profile.Avatar, 28, 14)
-				} else {
-					ui.Box(c).Size(28, 28).Radius(14).Background(p.card).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-						ui.Icon(c, iconUser).Size(16, 16).TextColor(p.accent)
-					})
-				}
-				ui.Column(c).Grow(1).Gap(2).Children(func() {
-					ui.Text(c, a.profile.Name).FontSize(13).Bold().TextColor(p.text).SingleLine().Tooltip(a.profile.Name)
-					if a.profile.Handle != "" {
-						ui.Text(c, a.profile.Handle).FontSize(11).TextColor(p.muted).SingleLine().Tooltip(a.profile.Handle)
-					}
-				})
+				a.touch()
 			})
-			if userRow.Clicked() {
-				a.openSettings()
-			}
+			userRow.Children(func() {
+				ui.Box().Style(style.Width(28), style.Height(28), style.Radius(14), style.Background(p.card), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					ui.Icon(iconUser).Style(style.Width(16), style.Height(16), style.TextColor(p.muted))
+				})
+				ui.Text(locales.SignInWithGoogle()).Style(style.FontSize(13), style.TextColor(p.muted))
+			})
+			return
 		}
+
+		userRow.Label(a.profile.Name)
+		userRow.OnClick(func() {
+			a.openSettings()
+			a.touch()
+		})
+		userRow.Children(func() {
+			if a.profile.Avatar != "" {
+				a.coverImage(a.profile.Avatar, 28, 14)
+			} else {
+				ui.Box().Style(style.Width(28), style.Height(28), style.Radius(14), style.Background(p.card), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					ui.Icon(iconUser).Style(style.Width(16), style.Height(16), style.TextColor(p.accent))
+				})
+			}
+			ui.Column().Style(style.Grow(1), style.Gap(2)).Children(func() {
+				ui.Text(a.profile.Name).Style(style.FontSize(13), style.FontWeight(style.Bold), style.TextColor(p.text), style.SingleLine(true)).Tooltip(a.profile.Name)
+				if a.profile.Handle != "" {
+					ui.Text(a.profile.Handle).Style(style.FontSize(11), style.TextColor(p.muted), style.SingleLine(true)).Tooltip(a.profile.Handle)
+				}
+			})
+		})
 	})
 }
 
 // updateBadge points at the version a background check found. Clicking it
 // opens the update window, which checks again and offers to install it.
-func (a *app) updateBadge(c *ui.Context, version string) {
+func (a *app) updateBadge(version string) {
 	p := a.pal
-	badge := ui.Row(c.Key("sidebar-update")).FillWidth().Height(28).Radius(8).Background(p.card).Padding(0, 10).AlignItems(ui.Center).Gap(7).Cursor(ui.CursorPointer).Tooltip(locales.UpdateBadgeTooltip())
-	if badge.Hovered() {
-		badge.Background(p.press)
-	}
-	if badge.Clicked() {
+	badge := ui.Row().Key("sidebar-update").Style(style.Width(style.Fill), style.Height(28), style.Radius(8), style.Background(p.card), style.Hover(style.Background(p.press)), style.Padding(0, 10), style.Align(style.Center), style.Gap(7), style.Cursor(style.CursorPointer)).Tooltip(locales.UpdateBadgeTooltip())
+	badge.OnClick(func() {
 		a.checkUpdates()
-	}
+		a.touch()
+	})
 	badge.Children(func() {
-		ui.Box(c).Size(6, 6).Radius(3).Background(p.accent)
-		ui.Text(c, locales.UpdateBadgePrefix()+version).FontSize(12).TextColor(p.accent).SingleLine()
+		ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(p.accent))
+		ui.Text(locales.UpdateBadgePrefix()+version).Style(style.FontSize(12), style.TextColor(p.accent), style.SingleLine(true))
 	})
 }
 
+// header is the window's top bar: the navigation controls the app's state
+// rebuilds, and the search box, which keeps its element as the page changes.
 func (a *app) header(c *ui.Context) {
-	p := a.pal
-
 	// A bare drag region: a click handler here would take the pointer and
 	// the window would never move (see the sidebar's drag region).
-	headerBar := ui.Row(c.Key("header-bar")).FillWidth().Height(headerHeight).Padding(0, 24).AlignItems(ui.Center).Gap(12).DragWindow()
+	headerBar := ui.Row().Key("header-bar").Style(style.Width(style.Fill), style.Height(headerHeight), style.Padding(0, 24), style.Align(style.Center), style.Gap(12)).DragWindow()
 	headerBar.Children(func() {
-		// History Back & Forward
-		backBtn := ui.Box(c.Key("nav-back")).Size(32, 32).Radius(16).AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer)
-		if len(a.history) == 0 {
-			backBtn.Opacity(0.3)
-		} else {
-			if backBtn.Hovered() {
-				backBtn.Background(p.hover)
-			}
-			if backBtn.Clicked() {
-				a.back()
-			}
-		}
-		backBtn.Children(func() {
-			ui.Icon(c, iconBack).Size(18, 18).TextColor(p.text)
+		ui.DynamicOn(a.regionKey(c), func(regionKey) {
+			a.navButtons()
 		})
-
-		fwdBtn := ui.Box(c.Key("nav-forward")).Size(32, 32).Radius(16).AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer)
-		if len(a.forwardHistory) == 0 {
-			fwdBtn.Opacity(0.3)
-		} else {
-			if fwdBtn.Hovered() {
-				fwdBtn.Background(p.hover)
-			}
-			if fwdBtn.Clicked() {
-				a.forward()
-			}
-		}
-		fwdBtn.Children(func() {
-			ui.Icon(c, iconForward).Size(18, 18).TextColor(p.text)
-		})
-
-		refreshing := a.isCurrentRouteRefreshing()
-		canRefresh := a.canRefreshCurrentRoute()
-		refreshBtn := ui.Box(c.Key("nav-refresh")).Label(locales.Refresh()).Size(32, 32).Radius(16).AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer)
-		if !canRefresh {
-			refreshBtn.Opacity(0.3)
-		} else {
-			refreshBtn.Tooltip(locales.Refresh())
-			if !refreshing && refreshBtn.Hovered() {
-				refreshBtn.Background(p.hover)
-			}
-			if refreshBtn.Clicked() {
-				a.refreshCurrentRoute()
-			}
-		}
-		refreshBtn.Children(func() {
-			if refreshing {
-				ui.Spinner(c)
-			} else {
-				ui.Icon(c, iconRefresh).Size(16, 16).TextColor(p.text)
-			}
-		})
-
-		// Search bar input
-		searchWrap := ui.Row(c.Key("search-bar")).Width(360).Height(36).Radius(18).Background(p.card).Padding(0, 14).AlignItems(ui.Center).Gap(8)
-		searchWrap.Children(func() {
-			ui.Icon(c, iconSearch).Size(16, 16).TextColor(p.muted)
-			input := ui.TextInput(c, &a.searchQuery).Bind(&a.searchBox).Grow(1).Placeholder(locales.SearchPlaceholder()).Background(ui.Transparent)
-			input.BorderWidth(0).TextColor(p.text).FontSize(13)
-			if input.Submitted() {
-				a.search(a.searchQuery)
-			}
-		})
-
-		ui.Spacer(c)
+		a.searchBar(c)
+		ui.Spacer()
 	})
 }
 
-func (a *app) content(c *ui.Context) {
+// navButtons are the history and refresh controls, drawn where the app's
+// history and the page's loading have them.
+func (a *app) navButtons() {
+	p := a.pal
+
+	backBtn := ui.Box().Key("nav-back").Style(style.Width(32), style.Height(32), style.Radius(16), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer))
+	if len(a.history) == 0 {
+		backBtn.Style(style.Opacity(0.3))
+	} else {
+		backBtn.Style(style.Hover(style.Background(p.hover)))
+		backBtn.OnClick(func() {
+			a.back()
+			a.touch()
+		})
+	}
+	backBtn.Children(func() {
+		ui.Icon(iconBack).Style(style.Width(18), style.Height(18), style.TextColor(p.text))
+	})
+
+	fwdBtn := ui.Box().Key("nav-forward").Style(style.Width(32), style.Height(32), style.Radius(16), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer))
+	if len(a.forwardHistory) == 0 {
+		fwdBtn.Style(style.Opacity(0.3))
+	} else {
+		fwdBtn.Style(style.Hover(style.Background(p.hover)))
+		fwdBtn.OnClick(func() {
+			a.forward()
+			a.touch()
+		})
+	}
+	fwdBtn.Children(func() {
+		ui.Icon(iconForward).Style(style.Width(18), style.Height(18), style.TextColor(p.text))
+	})
+
+	refreshing := a.isCurrentRouteRefreshing()
+	canRefresh := a.canRefreshCurrentRoute()
+	refreshBtn := ui.Box().Key("nav-refresh").Label(locales.Refresh()).Style(style.Width(32), style.Height(32), style.Radius(16), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer))
+	if !canRefresh {
+		refreshBtn.Style(style.Opacity(0.3))
+	} else {
+		refreshBtn.Tooltip(locales.Refresh())
+		if !refreshing {
+			refreshBtn.Style(style.Hover(style.Background(p.hover)))
+		}
+		refreshBtn.OnClick(func() {
+			a.refreshCurrentRoute()
+			a.touch()
+		})
+	}
+	refreshBtn.Children(func() {
+		if refreshing {
+			ui.Spinner()
+		} else {
+			ui.Icon(iconRefresh).Style(style.Width(16), style.Height(16), style.TextColor(p.text))
+		}
+	})
+}
+
+// searchBar is the search box: its text lives in the app's signal, so typing
+// follows no rebuild of the page behind it.
+func (a *app) searchBar(c *ui.Context) {
+	searchWrap := ui.Row().Key("search-bar").Style(style.Width(360), style.Height(36), style.Radius(18), liveBackground(c, func(p palette) style.Color { return p.card }), style.Padding(0, 14), style.Align(style.Center), style.Gap(8))
+	searchWrap.Children(func() {
+		ui.Icon(iconSearch).Style(style.Width(16), style.Height(16), liveTextColor(c, func(p palette) style.Color { return p.muted }))
+		input := ui.TextInput(a.searchQuery).Placeholder(locales.SearchPlaceholder())
+		input.Ref(&a.searchInput)
+		input.OnSubmit(func() {
+			a.search(a.searchQuery.Peek())
+			a.touch()
+		})
+		input.Style(style.Grow(1), style.FontSize(13), liveTextColor(c, func(p palette) style.Color { return p.text }), style.BorderWidth(0), style.Background(style.Transparent))
+	})
+}
+
+func (a *app) content() {
 	switch a.route.page {
 	case pageHome:
-		a.viewHome(c)
+		a.viewHome()
 	case pageExplore:
-		a.viewExplore(c)
+		a.viewExplore()
 	case pageLibrary:
-		a.viewLibrary(c)
+		a.viewLibrary()
 	case pageCharts:
-		a.viewCharts(c)
+		a.viewCharts()
 	case pageSearch:
-		a.viewSearch(c)
+		a.viewSearch()
 	case pagePlaylist:
-		a.viewPlaylist(c)
+		a.viewPlaylist()
 	case pageAlbum:
-		a.viewAlbum(c)
+		a.viewAlbum()
 	case pageArtist:
-		a.viewArtist(c)
+		a.viewArtist()
 	case pageArtistSongs:
-		a.viewArtistSongs(c)
+		a.viewArtistSongs()
 	case pageLiked:
-		a.viewLiked(c)
+		a.viewLiked()
 	case pageCategory:
-		a.viewCategory(c)
+		a.viewCategory()
 	case pageSection:
-		a.viewSection(c)
+		a.viewSection()
 	default:
-		a.viewHome(c)
+		a.viewHome()
 	}
 }

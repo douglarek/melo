@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/douglarek/melo/locales"
@@ -37,113 +38,108 @@ func (a *app) authAttemptIsCurrent(attempt uint64) bool {
 
 func (a *app) openLogin() {
 	a.accountModalOpen = true
+	a.touch()
 }
 
-func (a *app) accountModalView(c *ui.Context) {
+func (a *app) accountModalView() {
 	p := a.pal
 
 	// Backdrop modal
-	backdrop := ui.Box(c.Key("account-backdrop")).Absolute().Fill().Background(ui.RGBA(0, 0, 0, 0.65)).AlignItems(ui.Center).Justify(ui.Center)
-	if backdrop.Clicked() {
+	backdrop := ui.Box().Key("account-backdrop").Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGBA(0, 0, 0, 0.65)), s.Align(s.Center), s.Justify(s.Center))
+	backdrop.OnClick(func() {
 		a.accountModalOpen = false
-	}
+		a.touch()
+	})
 
 	backdrop.Children(func() {
 		// Dialog Card
-		dialog := ui.Column(c.Key("account-dialog")).Width(440).Radius(16).Background(p.sidebar).Border(1, p.hairline).Padding(24).Gap(20).Shadow(0, 16, 40, -8, ui.RGBA(0, 0, 0, 0.5))
-		if dialog.Clicked() {
+		dialog := ui.Column().Key("account-dialog").Style(s.Width(440), s.Radius(16), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline), s.Padding(24), s.Gap(20), s.Shadow(s.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: s.RGBA(0, 0, 0, 0.5)}))
+		dialog.OnClick(func() {
 			// Stop backdrop click propagation
-		}
+		})
 
 		dialog.Children(func() {
 			// Dialog Header
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 				title := locales.SignInToYouTubeMusic()
 				if a.profile != nil {
 					title = locales.MyAccount()
 				}
-				ui.Text(c, title).FontSize(18).Bold().TextColor(p.text)
-				ui.Spacer(c)
-				closeBtn := ui.Box(c.Key("acc-close")).Size(28, 28).Radius(14).AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer)
-				if closeBtn.Hovered() {
-					closeBtn.Background(p.hover)
-				}
-				if closeBtn.Clicked() {
+				ui.Text(title).Style(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(p.text))
+				ui.Spacer()
+				closeBtn := ui.Box().Key("acc-close").Style(s.Width(28), s.Height(28), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
+				closeBtn.OnClick(func() {
 					a.accountModalOpen = false
-				}
+					a.touch()
+				})
 				closeBtn.Children(func() {
-					ui.Icon(c, iconClose).Size(16, 16).TextColor(p.muted)
+					ui.Icon(iconClose).Style(s.Width(16), s.Height(16), s.TextColor(p.muted))
 				})
 			})
 
 			// Content based on whether user is logged in
 			if a.profile != nil {
 				// User Profile & Sign Out
-				ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(14).Margin(10, 0).Children(func() {
-					ui.Box(c).Size(72, 72).Radius(36).Background(p.card).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-						ui.Icon(c, iconUser).Size(36, 36).TextColor(p.accent)
+				ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(14), s.Margin(10, 0)).Children(func() {
+					ui.Box().Style(s.Width(72), s.Height(72), s.Radius(36), s.Background(p.card), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						ui.Icon(iconUser).Style(s.Width(36), s.Height(36), s.TextColor(p.accent))
 					})
-					ui.Text(c, a.profile.Name).FontSize(18).Bold().TextColor(p.text)
+					ui.Text(a.profile.Name).Style(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(p.text))
 					if a.profile.Handle != "" {
-						ui.Text(c, a.profile.Handle).FontSize(13).TextColor(p.muted)
+						ui.Text(a.profile.Handle).Style(s.FontSize(13), s.TextColor(p.muted))
 					}
-					ui.Text(c, locales.SignedIn()).FontSize(12).TextColor(p.faint)
+					ui.Text(locales.SignedIn()).Style(s.FontSize(12), s.TextColor(p.faint))
 
-					signOutBtn := ui.Row(c.Key("sign-out-btn")).Height(38).Radius(19).Background(p.card).Padding(0, 24).AlignItems(ui.Center).Cursor(ui.CursorPointer)
-					if signOutBtn.Hovered() {
-						signOutBtn.Background(p.press)
-					}
-					if signOutBtn.Clicked() {
+					signOutBtn := ui.Row().Key("sign-out-btn").Style(s.Height(38), s.Radius(19), s.Background(p.card), s.Padding(0, 24), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.press)))
+					signOutBtn.OnClick(func() {
 						a.signOut()
-					}
+					})
 					signOutBtn.Children(func() {
-						ui.Text(c, locales.SignOut()).FontSize(13).TextColor(p.accent)
+						ui.Text(locales.SignOut()).Style(s.FontSize(13), s.TextColor(p.accent))
 					})
 				})
 			} else {
-				a.renderWebLoginFlow(c)
+				a.renderWebLoginFlow()
 			}
 		})
 	})
 }
 
-func (a *app) renderWebLoginFlow(c *ui.Context) {
+func (a *app) renderWebLoginFlow() {
 	p := a.pal
 
-	ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(16).Padding(8, 0).Children(func() {
-		ui.Text(c, locales.SignInWindowHint()).FontSize(13).Bold().TextColor(p.text).TextAlign(ui.Center)
-		ui.Text(c, locales.SignInDialogDetail()).FontSize(12).TextColor(p.muted).TextAlign(ui.Center).LineHeight(1.4)
+	ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(16), s.Padding(8, 0)).Children(func() {
+		ui.Text(locales.SignInWindowHint()).Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(p.text), s.TextAlign(s.Center))
+		ui.Text(locales.SignInDialogDetail()).Style(s.FontSize(12), s.TextColor(p.muted), s.TextAlign(s.Center), s.LineHeight(1.4))
 
 		if a.loginWin != nil {
-			ui.Column(c).Height(120).AlignItems(ui.Center).Justify(ui.Center).Gap(12).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-					ui.Spinner(c)
-					ui.Text(c, locales.SignInWindowOpened()).FontSize(12.5).TextColor(p.text)
+			ui.Column().Style(s.Height(120), s.Align(s.Center), s.Justify(s.Center), s.Gap(12)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Spinner()
+					ui.Text(locales.SignInWindowOpened()).Style(s.FontSize(12.5), s.TextColor(p.text))
 				})
 
-				reopenBtn := ui.Row(c.Key("reopen-login-win")).Height(32).Radius(16).Background(p.card).Padding(0, 16).AlignItems(ui.Center).Cursor(ui.CursorPointer)
-				if reopenBtn.Clicked() {
+				reopenBtn := ui.Row().Key("reopen-login-win").Style(s.Height(32), s.Radius(16), s.Background(p.card), s.Padding(0, 16), s.Align(s.Center), s.Cursor(s.CursorPointer))
+				reopenBtn.OnClick(func() {
 					a.loginWin.Focus()
-				}
+				})
 				reopenBtn.Children(func() {
-					ui.Text(c, locales.SignInWindowOnTop()).FontSize(12).TextColor(p.muted)
+					ui.Text(locales.SignInWindowOnTop()).Style(s.FontSize(12), s.TextColor(p.muted))
 				})
 			})
 		} else {
-			ui.Column(c).Height(120).AlignItems(ui.Center).Justify(ui.Center).Gap(14).Children(func() {
-				loginBtn := ui.Row(c.Key("open-web-login-btn")).Height(44).Radius(22).Background(p.accent).Padding(0, 24).AlignItems(ui.Center).Gap(8).Cursor(ui.CursorPointer)
-				if loginBtn.Hovered() {
-					loginBtn.Opacity(0.9)
-				}
-				if loginBtn.Clicked() {
+			ui.Column().Style(s.Height(120), s.Align(s.Center), s.Justify(s.Center), s.Gap(14)).Children(func() {
+				loginBtn := ui.Row().Key("open-web-login-btn").Style(s.Height(44), s.Radius(22), s.Background(p.accent), s.Padding(0, 24), s.Align(s.Center), s.Gap(8), s.Cursor(s.CursorPointer), s.Hover(s.Opacity(0.9)))
+				loginBtn.OnClick(func() {
 					openWebLoginWindow(a)
-				}
+					a.touch()
+				})
 				loginBtn.Children(func() {
-					ui.Icon(c, iconExternal).Size(16, 16).TextColor(p.onAccent)
-					ui.Text(c, locales.SignInWindowOpen()).FontSize(14).Bold().TextColor(p.onAccent)
+					ui.Icon(iconExternal).Style(s.Width(16), s.Height(16), s.TextColor(p.onAccent))
+					ui.Text(locales.SignInWindowOpen()).Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(p.onAccent))
 				})
 
-				ui.Text(c, locales.SignInWindowDetail()).FontSize(11).TextColor(p.faint)
+				ui.Text(locales.SignInWindowDetail()).Style(s.FontSize(11), s.TextColor(p.faint))
 			})
 		}
 	})
@@ -381,7 +377,9 @@ func (a *app) signOut() {
 	a.chartsSections = nil
 	a.chartsLoading = false
 	a.chartCountries = nil
-	a.chartCountry = ""
+	if a.chartCountry != nil {
+		a.chartCountry.Set("")
+	}
 	a.chartsGen++
 	a.albums = map[string]*ytmusic.Album{}
 	a.albumLoading = map[string]bool{}
@@ -403,4 +401,5 @@ func (a *app) signOut() {
 	a.history = nil
 	a.forwardHistory = nil
 	a.loadCurrentRoute()
+	a.touch()
 }

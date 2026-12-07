@@ -15,44 +15,47 @@ func trackCopyText(t ytmusic.Track) string {
 	return t.Title
 }
 
-func (a *app) trackCopyMenu(c *ui.Context, t ytmusic.Track) func(*ui.Menu) {
+func (a *app) trackCopyMenu(t ytmusic.Track) func(*ui.Menu) {
+	c := ui.Current()
 	return func(m *ui.Menu) {
-		if m.Item(locales.CopySongName()).Chosen() {
-			c.WriteClipboard(t.Title)
-		}
+		m.Item(locales.CopySongName()).OnClick(func() {
+			c.Clipboard().SetText(t.Title)
+		})
 		if artists := t.ArtistNames(); artists != "" {
-			if m.Item(locales.CopyArtist()).Chosen() {
-				c.WriteClipboard(artists)
-			}
+			m.Item(locales.CopyArtist()).OnClick(func() {
+				c.Clipboard().SetText(artists)
+			})
 		}
 		m.Separator()
-		if m.Item(locales.CopySongInformation()).Chosen() {
-			c.WriteClipboard(trackCopyText(t))
-		}
+		m.Item(locales.CopySongInformation()).OnClick(func() {
+			c.Clipboard().SetText(trackCopyText(t))
+		})
 	}
 }
 
-func (a *app) cardCopyMenu(c *ui.Context, item ytmusic.CardItem) func(*ui.Menu) {
+func (a *app) cardCopyMenu(item ytmusic.CardItem) func(*ui.Menu) {
+	c := ui.Current()
 	return func(m *ui.Menu) {
-		if m.Item(locales.CopyTitle()).Chosen() {
-			c.WriteClipboard(item.Title)
-		}
+		m.Item(locales.CopyTitle()).OnClick(func() {
+			c.Clipboard().SetText(item.Title)
+		})
 		if item.Subtitle != "" {
-			if m.Item(locales.CopySubtitle()).Chosen() {
-				c.WriteClipboard(item.Subtitle)
-			}
+			m.Item(locales.CopySubtitle()).OnClick(func() {
+				c.Clipboard().SetText(item.Subtitle)
+			})
 			m.Separator()
-			if m.Item(locales.CopyInformation()).Chosen() {
-				c.WriteClipboard(item.Title + " - " + item.Subtitle)
-			}
+			m.Item(locales.CopyInformation()).OnClick(func() {
+				c.Clipboard().SetText(item.Title + " - " + item.Subtitle)
+			})
 		}
 	}
 }
 
-func (a *app) playlistCopyMenu(c *ui.Context, title string) func(*ui.Menu) {
+func (a *app) playlistCopyMenu(title string) func(*ui.Menu) {
+	c := ui.Current()
 	return func(m *ui.Menu) {
-		if m.Item(locales.CopyPlaylistName()).Chosen() {
-			c.WriteClipboard(title)
-		}
+		m.Item(locales.CopyPlaylistName()).OnClick(func() {
+			c.Clipboard().SetText(title)
+		})
 	}
 }

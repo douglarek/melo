@@ -4,8 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/douglarek/melo/internal/ytmusic"
 )
 
@@ -22,7 +20,7 @@ func (a *app) loadRelated() {
 	a.relatedSections = nil
 	a.relatedLoading = true
 	a.relatedLoaded = false
-	a.npRelatedScroll = ui.ScrollState{}
+	a.npRelatedScroll.ScrollTo(0, 0)
 
 	accGen, accCtx := a.currentAccount()
 	go func(videoID string) {

@@ -99,4 +99,5 @@ func (a *app) openSettings() {
 		a.pl.Cache.Refresh()
 	}
 	a.settingsModalOpen = true
+	a.touch()
 }

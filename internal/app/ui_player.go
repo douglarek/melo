@@ -1,8 +1,10 @@
 package app
 
 import (
+	"context"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/douglarek/melo/locales"
@@ -10,47 +12,110 @@ import (
 	"github.com/douglarek/melo/internal/player"
 )
 
-func (a *app) playerBar(c *ui.Context) {
+// playerBarKey is what the player bar draws besides the position it scrubs:
+// the bar is made anew as one of these changes, and its position and volume
+// follow the signals the player keeps in step.
+type playerBarKey struct {
+	Track    string
+	Artists  string
+	Cover    string
+	Active   bool
+	Loading  bool
+	Shuffle  bool
+	Repeat   player.RepeatMode
+	Liked    bool
+	Duration int64
+	CanSeek  bool
+	Podcast  bool
+	Open     bool
+	Pane     paneKind
+	Theme    regionKey
+}
+
+func (a *app) playerBarKey() playerBarKey {
+	cur := a.pl.Current()
+	k := playerBarKey{
+		Active:   a.pl.Active(),
+		Loading:  a.pl.Loading(),
+		Shuffle:  a.pl.Shuffle(),
+		Repeat:   a.pl.Repeat(),
+		CanSeek:  a.pl.CanSeek(),
+		Duration: int64(a.pl.Duration().Seconds()),
+		Open:     a.nowPlayingOpen,
+		Pane:     a.npPane,
+	}
+	if cur != nil {
+		k.Track = cur.Title
+		k.Artists = cur.ArtistNames()
+		k.Cover = cur.Thumbnail
+		k.Liked = a.isLiked(cur.ID)
+		k.Podcast = cur.Podcast
+	}
+	return k
+}
+
+// playerTickerLoop keeps the position and the volume the bar reads in step
+// with the player, as the frames of the immediate view did. A write that
+// changes nothing wakes no reader, so an idle player paints nothing.
+func (a *app) playerTickerLoop(ctx context.Context) {
+	t := time.NewTicker(250 * time.Millisecond)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			a.postQuiet(a.syncPlayerSignals)
+		}
+	}
+}
+
+// syncPlayerSignals writes where the player is into the signals the bar
+// binds, leaving the position alone while the pointer scrubs it.
+func (a *app) syncPlayerSignals() {
+	if a.pl == nil {
+		return
+	}
+	if !a.seekHeld {
+		a.posSig.Set(a.pl.Position().Seconds())
+	}
+	a.volSig.Set(a.pl.Volume())
+}
+
+func (a *app) playerBar() {
 	p := a.pal
 	cur := a.pl.Current()
 	loading := a.pl.Loading()
-	playing := a.pl.Playing()
 	active := a.pl.Active()
-
-	// Redraw while loading, and when the next second of the track begins.
-	if loading {
-		c.After(50 * time.Millisecond)
-	} else if playing {
-		pos := a.pl.Position()
-		rem := time.Second - (pos % time.Second)
-		if rem < 20*time.Millisecond {
-			rem = time.Second
-		}
-		c.After(rem)
+	durSec := a.pl.Duration().Seconds()
+	if durSec <= 0 {
+		durSec = 1
 	}
 
-	ui.Row(c).Fill().Padding(0, 16).AlignItems(ui.Center).Gap(12).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 16), s.Align(s.Center), s.Gap(12)).Children(func() {
 		// 1. Left: Track Info & Like button (flexible width, shrinks cleanly without pushing controls)
-		ui.Row(c).Grow(1).Basis(0).Shrink(1).MinWidth(0).AlignItems(ui.Center).Gap(10).Children(func() {
+		ui.Row().Style(s.Grow(1), s.Basis(0), s.Shrink(1), s.MinWidth(0), s.Align(s.Center), s.Gap(10)).Children(func() {
 			if cur != nil {
 				// Cover thumbnail
-				cover := ui.Box(c.Key("np-cover-thumb")).Size(42, 42).Radius(6).Cursor(ui.CursorPointer).Shrink(0)
-				if cover.Clicked() {
+				cover := ui.Box().Key("np-cover-thumb").Style(s.Width(42), s.Height(42), s.Radius(6), s.Cursor(s.CursorPointer), s.NoShrink(true))
+				cover.OnClick(func() {
 					a.nowPlayingOpen = !a.nowPlayingOpen
-				}
+					a.touch()
+				})
 				cover.Children(func() {
-					a.coverImage(c, cur.Thumbnail, 42, 6)
+					a.coverImage(cur.Thumbnail, 42, 6)
 				})
 
 				// Title & Artist
-				info := ui.Column(c).Shrink(1).MinWidth(0).Gap(2).ContextMenu(a.trackCopyMenu(c, *cur))
+				info := ui.Column().Style(s.Shrink(1), s.MinWidth(0), s.Gap(2)).ContextMenu(a.trackCopyMenu(*cur))
 				info.Children(func() {
-					titleText := ui.Text(c, cur.Title).FontSize(13).Bold().TextColor(p.text).Cursor(ui.CursorPointer).SingleLine().Tooltip(cur.Title)
-					if titleText.Clicked() {
+					titleText := ui.Text(cur.Title).Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(p.text), s.Cursor(s.CursorPointer), s.SingleLine(true)).Tooltip(cur.Title)
+					titleText.OnClick(func() {
 						a.nowPlayingOpen = !a.nowPlayingOpen
-					}
+						a.touch()
+					})
 
-					a.artistLinks(c, *cur, p.muted, p.text).SingleLine().Tooltip(cur.ArtistNames())
+					a.artistLinks(*cur, p.muted, p.text).Style(s.SingleLine(true)).Tooltip(cur.ArtistNames())
 				})
 
 				// Like button
@@ -59,56 +124,51 @@ func (a *app) playerBar(c *ui.Context) {
 				if liked {
 					likeLabel = locales.UnlikePrefix() + cur.Title
 				}
-				likeBtn := ui.Box(c.Key("player-like-btn")).Label(likeLabel).Size(28, 28).Radius(14).AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).Shrink(0)
-				if likeBtn.Hovered() {
-					likeBtn.Background(p.hover)
-				}
-				if likeBtn.Clicked() {
+				likeBtn := ui.Box().Key("player-like-btn").Label(likeLabel).Style(s.Width(28), s.Height(28), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.NoShrink(true), s.Hover(s.Background(p.hover)))
+				likeBtn.OnClick(func() {
 					a.toggleLike(*cur)
-					c.Invalidate()
-				}
+					a.touch()
+				})
 				likeBtn.Children(func() {
 					if liked {
-						ui.Icon(c, iconHeartFill).Size(16, 16).TextColor(p.accent)
+						ui.Icon(iconHeartFill).Style(s.Width(16), s.Height(16), s.TextColor(p.accent))
 					} else {
-						ui.Icon(c, iconHeart).Size(16, 16).TextColor(p.muted)
+						ui.Icon(iconHeart).Style(s.Width(16), s.Height(16), s.TextColor(p.muted))
 					}
 				})
 			} else {
-				ui.Box(c).Width(1)
+				ui.Box().Style(s.Width(1))
 			}
 		})
 
 		// 2. Center: Controls & Timeline Scrubbing (responsive width, adapts to window size)
-		ui.Column(c).Grow(2).Shrink(1).MinWidth(260).AlignItems(ui.Center).Gap(4).Children(func() {
+		ui.Column().Style(s.Grow(2), s.Shrink(1), s.MinWidth(260), s.Align(s.Center), s.Gap(4)).Children(func() {
 			// Buttons
-			ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
 				// Shuffle
-				shufBtn := ui.Box(c.Key("ctl-shuffle")).Size(26, 26).Radius(13).AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer)
-				if shufBtn.Hovered() {
-					shufBtn.Background(p.hover)
-				}
-				if shufBtn.Clicked() {
+				shufBtn := ui.Box().Key("ctl-shuffle").Style(s.Width(26), s.Height(26), s.Radius(13), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
+				shufBtn.Label(locales.Shuffle())
+				shufBtn.OnClick(func() {
 					a.pl.SetShuffle(!a.pl.Shuffle())
-				}
+					a.touch()
+				})
 				shufBtn.Children(func() {
 					col := p.muted
 					if a.pl.Shuffle() {
 						col = p.accent
 					}
-					ui.Icon(c, iconShuffle).Size(15, 15).TextColor(col)
+					ui.Icon(iconShuffle).Style(s.Width(15), s.Height(15), s.TextColor(col))
 				})
 
 				// Prev
-				prevBtn := ui.Box(c.Key("ctl-prev")).Size(28, 28).Radius(14).AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer)
-				if prevBtn.Hovered() {
-					prevBtn.Background(p.hover)
-				}
-				if prevBtn.Clicked() {
+				prevBtn := ui.Box().Key("ctl-prev").Style(s.Width(28), s.Height(28), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
+				prevBtn.Label(locales.Previous())
+				prevBtn.OnClick(func() {
 					a.pl.Prev()
-				}
+					a.touch()
+				})
 				prevBtn.Children(func() {
-					ui.Icon(c, iconPrev).Size(16, 16).TextColor(p.text)
+					ui.Icon(iconPrev).Style(s.Width(16), s.Height(16), s.TextColor(p.text))
 				})
 
 				// Play/Pause
@@ -116,42 +176,38 @@ func (a *app) playerBar(c *ui.Context) {
 				if active {
 					playLabel = locales.Pause()
 				}
-				playBtn := ui.Box(c.Key("ctl-play-pause")).Label(playLabel).Size(34, 34).Radius(17).Background(p.text).AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer)
-				if playBtn.Hovered() {
-					playBtn.Opacity(0.9)
-				}
-				if playBtn.Clicked() {
+				playBtn := ui.Box().Key("ctl-play-pause").Label(playLabel).Style(s.Width(34), s.Height(34), s.Radius(17), s.Background(p.text), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Opacity(0.9)))
+				playBtn.OnClick(func() {
 					a.pl.TogglePlay()
-				}
+					a.touch()
+				})
 				playBtn.Children(func() {
 					iconCol := p.sidebar
 					if active {
-						ui.Icon(c, iconPause).Size(16, 16).TextColor(iconCol)
+						ui.Icon(iconPause).Style(s.Width(16), s.Height(16), s.TextColor(iconCol))
 					} else {
-						ui.Icon(c, iconPlay).Size(16, 16).TextColor(iconCol)
+						ui.Icon(iconPlay).Style(s.Width(16), s.Height(16), s.TextColor(iconCol))
 					}
 				})
 
 				// Next
-				nextBtn := ui.Box(c.Key("ctl-next")).Size(28, 28).Radius(14).AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer)
-				if nextBtn.Hovered() {
-					nextBtn.Background(p.hover)
-				}
-				if nextBtn.Clicked() {
+				nextBtn := ui.Box().Key("ctl-next").Style(s.Width(28), s.Height(28), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
+				nextBtn.Label(locales.Next())
+				nextBtn.OnClick(func() {
 					a.pl.Next()
-				}
+					a.touch()
+				})
 				nextBtn.Children(func() {
-					ui.Icon(c, iconNext).Size(16, 16).TextColor(p.text)
+					ui.Icon(iconNext).Style(s.Width(16), s.Height(16), s.TextColor(p.text))
 				})
 
 				// Repeat
-				repBtn := ui.Box(c.Key("ctl-repeat")).Size(26, 26).Radius(13).AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer)
-				if repBtn.Hovered() {
-					repBtn.Background(p.hover)
-				}
-				if repBtn.Clicked() {
+				repBtn := ui.Box().Key("ctl-repeat").Style(s.Width(26), s.Height(26), s.Radius(13), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
+				repBtn.Label(locales.Repeat())
+				repBtn.OnClick(func() {
 					a.pl.ToggleRepeat()
-				}
+					a.touch()
+				})
 				repBtn.Children(func() {
 					col := p.muted
 					icon := iconRepeat
@@ -161,90 +217,94 @@ func (a *app) playerBar(c *ui.Context) {
 					} else if a.pl.Repeat() == player.RepeatAll {
 						col = p.accent
 					}
-					ui.Icon(c, icon).Size(15, 15).TextColor(col)
+					ui.Icon(icon).Style(s.Width(15), s.Height(15), s.TextColor(col))
 				})
 			})
 
 			// Progress bar row (FillWidth with MaxWidth 420, adapts to available space)
-			pos := a.pl.Position()
-			dur := a.pl.Duration()
-			posSec := pos.Seconds()
-			durSec := dur.Seconds()
-			if durSec <= 0 {
-				durSec = 1
-			}
-
-			ui.Row(c).FillWidth().MaxWidth(420).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, formatTime(pos)).FontSize(11).TextColor(p.muted).Width(36)
+			ui.Row().Style(s.Width(s.Fill), s.MaxWidth(420), s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Text(func() string { return formatTime(time.Duration(a.posSig.Get() * float64(time.Second))) }).Style(s.FontSize(11), s.TextColor(p.muted), s.Width(36))
 				if loading {
-					ui.Row(c).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {
-						ui.Spinner(c)
-						ui.Text(c, locales.Loading()).FontSize(11).TextColor(p.muted)
+					ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+						ui.Spinner()
+						ui.Text(locales.Loading()).Style(s.FontSize(11), s.TextColor(p.muted))
 					})
 				} else {
-					slider := ui.Slider(c, &posSec, 0, durSec).Grow(1)
-					if slider.Changed() && a.pl.CanSeek() {
-						a.pl.Seek(time.Duration(posSec * float64(time.Second)))
-					}
+					slider := ui.Slider(a.posSig, 0, durSec)
+					slider.OnPointer(func(ev ui.PointerEvent) {
+						switch ev.Kind {
+						case ui.PointerPress:
+							a.seekHeld = true
+						case ui.PointerRelease, ui.PointerCancel:
+							a.seekHeld = false
+							if a.pl.CanSeek() {
+								a.pl.Seek(time.Duration(a.posSig.Peek() * float64(time.Second)))
+							}
+						}
+					})
+					slider.Style(s.Grow(1))
 				}
-				ui.Text(c, formatTime(dur)).FontSize(11).TextColor(p.muted).Width(36)
+				ui.Text(formatTime(time.Duration(durSec*float64(time.Second)))).Style(s.FontSize(11), s.TextColor(p.muted), s.Width(36))
 			})
 		})
 
 		// 3. Right: Volume & Now Playing Buttons (Compact, Shrink(0), never cut off)
-		ui.Row(c).Width(196).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Gap(6).Children(func() {
-			vol := a.pl.Volume()
-			volIcon := iconVolume
-			if vol == 0 {
-				volIcon = iconMute
-			} else if vol < 0.5 {
-				volIcon = iconVolumeLow
-			}
-			ui.Icon(c, volIcon).Size(16, 16).TextColor(p.muted).Shrink(0)
+		ui.Row().Style(s.Width(196), s.NoShrink(true), s.Justify(s.End), s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.DynamicOn(func() int {
+				switch v := a.volSig.Get(); {
+				case v == 0:
+					return 0
+				case v < 0.5:
+					return 1
+				default:
+					return 2
+				}
+			}, func(level int) {
+				icon := iconVolume
+				switch level {
+				case 0:
+					icon = iconMute
+				case 1:
+					icon = iconVolumeLow
+				}
+				ui.Icon(icon).Style(s.Width(16), s.Height(16), s.TextColor(p.muted), s.NoShrink(true))
+			})
 
-			volSlider := ui.Slider(c, &vol, 0, 1.0).Width(64).Shrink(0)
-			if volSlider.Changed() {
-				a.pl.SetVolume(vol)
-			}
+			volSlider := ui.Slider(a.volSig, 0, 1.0)
+			volSlider.OnChange(func() {
+				a.pl.SetVolume(a.volSig.Peek())
+			})
+			volSlider.Style(s.Width(64), s.NoShrink(true))
 
 			// Queue Button
-			queueBtn := ui.Box(c.Key("ctl-queue-btn")).Label(locales.OpenTheQueue()).Size(28, 28).Radius(14).
-				AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).Shrink(0)
-			if queueBtn.Hovered() || (a.nowPlayingOpen && a.npPane == paneQueue) {
-				queueBtn.Background(p.hover)
-			}
-			if queueBtn.Clicked() {
+			queueBtn := ui.Box().Key("ctl-queue-btn").Label(locales.OpenTheQueue()).Style(s.Width(28), s.Height(28), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.NoShrink(true), s.Hover(s.Background(p.hover)))
+			queueBtn.OnClick(func() {
 				a.choosePane(paneQueue)
 				a.nowPlayingOpen = true
-			}
+				a.touch()
+			})
 			queueBtn.Children(func() {
 				col := p.muted
 				if a.nowPlayingOpen && a.npPane == paneQueue {
 					col = p.accent
 				}
-				ui.Icon(c, iconQueue).Size(16, 16).TextColor(col)
+				ui.Icon(iconQueue).Style(s.Width(16), s.Height(16), s.TextColor(col))
 			})
 
 			// Lyrics / Now Playing Button, which a podcast has no lyrics for.
 			if cur == nil || !cur.Podcast {
-				npBtn := ui.Box(c.Key("ctl-lyrics-btn")).Label(locales.OpenTheLyrics()).Size(28, 28).Radius(14).
-					AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).Shrink(0)
-				if a.nowPlayingOpen && a.showingPane() == paneLyrics {
-					npBtn.Background(p.hover)
-				}
-				if npBtn.Hovered() {
-					npBtn.Background(p.hover)
-				}
-				if npBtn.Clicked() {
+				npBtn := ui.Box().Key("ctl-lyrics-btn").Label(locales.OpenTheLyrics()).Style(s.Width(28), s.Height(28), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.NoShrink(true), s.Hover(s.Background(p.hover)))
+				npBtn.OnClick(func() {
 					a.choosePane(paneLyrics)
 					a.nowPlayingOpen = true
-				}
+					a.touch()
+				})
 				npBtn.Children(func() {
 					col := p.muted
 					if a.nowPlayingOpen && a.showingPane() == paneLyrics {
 						col = p.accent
 					}
-					ui.Icon(c, iconLyrics).Size(16, 16).TextColor(col)
+					ui.Icon(iconLyrics).Style(s.Width(16), s.Height(16), s.TextColor(col))
 				})
 			}
 		})

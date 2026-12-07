@@ -128,17 +128,20 @@ func (a *app) toggleWindow() {
 func (a *app) togglePlayback() {
 	if a.pl != nil {
 		a.pl.TogglePlay()
+		a.touch()
 	}
 }
 
 func (a *app) playerNext() {
 	if a.pl != nil {
 		a.pl.Next()
+		a.touch()
 	}
 }
 
 func (a *app) playerPrev() {
 	if a.pl != nil {
 		a.pl.Prev()
+		a.touch()
 	}
 }

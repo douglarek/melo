@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/douglarek/melo/locales"
@@ -48,14 +49,6 @@ const (
 	paneRelated
 )
 
-// scrubState is the progress bar's own position: what it drags, and whether
-// the pointer holds it, which outranks where playback is until it is let go.
-type scrubState struct {
-	v    float64
-	held bool
-	drag bool
-}
-
 type route struct {
 	page   pageKind
 	id     string
@@ -64,10 +57,28 @@ type route struct {
 	kind   ytmusic.SearchType
 }
 
+// listPager is what a song list gives the app: where it shows its rows, and
+// how to scroll them.
+type listPager interface {
+	ScrollTo(i int, align style.Alignment, a ...ui.Animation)
+	ScrollToEnd()
+	Visible() (first, last int)
+}
+
 type app struct {
-	mu       sync.Mutex
-	win      *mygo.Window
-	postFn   func(func())
+	mu     sync.Mutex
+	win    *mygo.Window
+	postFn func(func())
+	// gen versions what the window shows: the regions the view builds inside
+	// ui.DynamicOn read it, and are made anew when touch bumps it. The model
+	// stays in the plain fields below, as the immediate view read it.
+	gen      *ui.Signal[uint64]
+	listEl   listPager
+	posSig   *ui.Signal[float64]
+	volSig   *ui.Signal[float64]
+	seekHeld bool
+	shelfEls []ui.Element
+	pageEl   ui.Element
 	pl       *player.Player
 	art      *artCache
 	artPins  map[string]bool
@@ -108,7 +119,9 @@ type app struct {
 
 	// Settings modal
 	settingsModalOpen bool
-	settingsScroll    ui.ScrollState
+	settingsScroll    *ui.ScrollState
+	trackNotifSig     *ui.Signal[bool]
+	checkUpdatesSig   *ui.Signal[bool]
 
 	// Content data
 	homeSections    []ytmusic.Section
@@ -118,7 +131,7 @@ type app struct {
 	chartsSections  []ytmusic.Section
 	chartsLoading   bool
 	chartCountries  []ytmusic.ChartCountry
-	chartCountry    string
+	chartCountry    *ui.Signal[string]
 	chartsGen       int
 
 	playlists       map[string]*ytmusic.Playlist
@@ -132,11 +145,10 @@ type app struct {
 	categoryLoading map[string]bool
 	more            map[string]ytmusic.Section
 	scrolled        map[string]*ui.ScrollState
-	trackLists      map[string]*ui.ListState
 	listScrolls     map[string]*ui.ScrollState
 	moodPages       map[string]int
 	loadingMore     map[string]bool
-	contentScroll   ui.ScrollState
+	contentScroll   *ui.ScrollState
 
 	pullRaw        float32
 	pullAt         time.Time
@@ -150,12 +162,7 @@ type app struct {
 	navDX, navDY float32
 	navAt        time.Time
 	navFired     bool
-	shelfRects   []ui.Rect
-	pageRect     ui.Rect
-	// navDir is the last navigation's direction: -1 back, 1 forward or into
-	// a page.
-	navDir int
-	liked  []ytmusic.Track
+	liked        []ytmusic.Track
 	// likedLoading says the liked songs are being fetched, so a page
 	// waiting for them shows a spinner rather than an empty list.
 	likedLoading bool
@@ -173,8 +180,8 @@ type app struct {
 	libraryFilter      string
 
 	// Search UI
-	searchBox       ui.Handle
-	searchQuery     string
+	searchInput     ui.Element
+	searchQuery     *ui.Signal[string]
 	searchFilter    ytmusic.SearchType
 	suggestions     []string
 	showSuggestions bool
@@ -184,22 +191,19 @@ type app struct {
 	lyrics            *ytmusic.Lyrics
 	lyricsLoading     bool
 	lyricsLastVideoID string
-	npLyricScroll     ui.ScrollState
-	npQueueScroll     ui.ScrollState
-	npRelatedScroll   ui.ScrollState
+	npLyricScroll     *ui.ScrollState
+	npQueueScroll     *ui.ScrollState
+	npRelatedScroll   *ui.ScrollState
 	npLyricsManual    bool
 	npPane            paneKind
 	npOpen            bool
 	npRest            bool
 	npChangedAt       time.Time
 	npQueueJump       bool
-	npScrub           scrubState
 	relatedVideoID    string
 	relatedSections   []ytmusic.Section
 	relatedLoading    bool
 	relatedLoaded     bool
-	npTargetY         float32
-	npCurrentY        float32
 	npButtonTheme     mygo.ThemeSource
 	mediaTrackID      string
 	mediaArtwork      string
@@ -262,6 +266,46 @@ func (a *app) isPlaylistGenCurrent(key string, gen uint64) bool {
 }
 
 func (a *app) post(fn func()) {
+	wrapped := func() {
+		fn()
+		a.touch()
+	}
+	if a.postFn != nil {
+		a.postFn(wrapped)
+		return
+	}
+	if a.win == nil {
+		return
+	}
+	a.win.Update(wrapped)
+}
+
+// initView makes the state the window's regions read: the version they follow,
+// the player's position, and the choices its widgets bind.
+func (a *app) initView() {
+	a.gen = ui.NewSignal(uint64(0))
+	a.posSig = ui.NewSignal(float64(0))
+	a.volSig = ui.NewSignal(float64(0))
+	a.chartCountry = ui.NewSignal("")
+	a.searchQuery = ui.NewSignal("")
+	a.trackNotifSig = ui.NewSignal(a.settings.TrackNotifications)
+	a.checkUpdatesSig = ui.NewSignal(a.settings.CheckUpdates)
+	a.contentScroll = ui.NewScrollState()
+	a.settingsScroll = ui.NewScrollState()
+	a.npLyricScroll = ui.NewScrollState()
+	a.npQueueScroll = ui.NewScrollState()
+	a.npRelatedScroll = ui.NewScrollState()
+	if a.scrolled == nil {
+		a.scrolled = map[string]*ui.ScrollState{}
+	}
+	if a.listScrolls == nil {
+		a.listScrolls = map[string]*ui.ScrollState{}
+	}
+}
+
+// postQuiet runs fn on the window's thread, without marking what it shows
+// out of date: for what a signal carries on its own.
+func (a *app) postQuiet(fn func()) {
 	if a.postFn != nil {
 		a.postFn(fn)
 		return
@@ -270,6 +314,17 @@ func (a *app) post(fn func()) {
 		return
 	}
 	a.win.Update(fn)
+}
+
+// touch makes the regions the window builds anew: they read gen, so the next
+// frame rebuilds them. It runs on the window's thread.
+func (a *app) touch() {
+	if a.gen == nil {
+		a.initView()
+	}
+	a.syncNowPlayingWindowButtons()
+	a.syncMediaArtwork()
+	a.gen.Update(func(n uint64) uint64 { return n + 1 })
 }
 
 // Run boots the application and launches the main window.
@@ -283,9 +338,9 @@ func Run() error {
 	mygo.Bind(&Pot{client: newPotClient()})
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &app{
-		ctx:         ctx,
-		cancel:      cancel,
-		updateWake:  make(chan struct{}, 1),
+		ctx:             ctx,
+		cancel:          cancel,
+		updateWake:      make(chan struct{}, 1),
 		playlists:       map[string]*ytmusic.Playlist{},
 		albums:          map[string]*ytmusic.Album{},
 		albumLoading:    map[string]bool{},
@@ -297,12 +352,12 @@ func Run() error {
 		categoryLoading: map[string]bool{},
 		more:            map[string]ytmusic.Section{},
 		scrolled:        map[string]*ui.ScrollState{},
-		trackLists:      map[string]*ui.ListState{},
 		listScrolls:     map[string]*ui.ScrollState{},
 		moodPages:       map[string]int{},
 		loadingMore:     map[string]bool{},
-		route:       route{page: pageHome},
+		route:           route{page: pageHome},
 	}
+	a.initView()
 
 	// runs on the main thread inside WithActivationToken, so raising here
 	// keeps the launcher's Wayland focus token
@@ -442,6 +497,7 @@ func Run() error {
 		})
 		a.restorePlayerSession()
 		a.boot()
+		go a.playerTickerLoop(a.ctx)
 		go a.maintenanceLoop(a.ctx)
 		go a.updateLoop(a.ctx)
 	})
@@ -559,13 +615,11 @@ func (a *app) open(r route) {
 	if a.route == r {
 		return
 	}
-	a.navDir = 1
 	a.history = append(a.history, a.route)
 	a.forwardHistory = nil
 	a.route = r
 	a.resetPull()
-	a.contentScroll.Y = 0
-	a.contentScroll.MaxY = 0
+	a.contentScroll.ScrollTo(0, 0)
 	a.loadCurrentRoute()
 	a.releaseMemorySoon()
 }
@@ -574,14 +628,12 @@ func (a *app) back() {
 	if len(a.history) == 0 {
 		return
 	}
-	a.navDir = -1
 	prev := a.history[len(a.history)-1]
 	a.history = a.history[:len(a.history)-1]
 	a.forwardHistory = append(a.forwardHistory, a.route)
 	a.route = prev
 	a.resetPull()
-	a.contentScroll.Y = 0
-	a.contentScroll.MaxY = 0
+	a.contentScroll.ScrollTo(0, 0)
 	a.loadCurrentRoute()
 	a.releaseMemorySoon()
 }
@@ -590,14 +642,12 @@ func (a *app) forward() {
 	if len(a.forwardHistory) == 0 {
 		return
 	}
-	a.navDir = 1
 	next := a.forwardHistory[len(a.forwardHistory)-1]
 	a.forwardHistory = a.forwardHistory[:len(a.forwardHistory)-1]
 	a.history = append(a.history, a.route)
 	a.route = next
 	a.resetPull()
-	a.contentScroll.Y = 0
-	a.contentScroll.MaxY = 0
+	a.contentScroll.ScrollTo(0, 0)
 	a.loadCurrentRoute()
 	a.releaseMemorySoon()
 }
@@ -786,7 +836,7 @@ func (a *app) loadRoute(force bool) {
 		if (force || len(a.chartsSections) == 0) && !a.chartsLoading {
 			country := ""
 			if force {
-				country = a.chartCountry
+				country = a.chartCountry.Peek()
 			}
 			chartsGen := a.chartsGen
 			a.chartsLoading = true
@@ -799,7 +849,7 @@ func (a *app) loadRoute(force bool) {
 					if page != nil {
 						a.chartsSections = page.Sections
 						a.chartCountries = page.Countries
-						a.chartCountry = page.Selected
+						a.chartCountry.Set(page.Selected)
 					}
 					a.chartsLoading = false
 				})
@@ -1021,7 +1071,7 @@ func (a *app) search(query string) {
 	if query == "" {
 		return
 	}
-	a.searchQuery = query
+	a.searchQuery.Set(query)
 	a.showSuggestions = false
 	// Add to history
 	if !slices.Contains(a.settings.SearchHistory, query) {
@@ -1036,6 +1086,7 @@ func (a *app) search(query string) {
 		query: query,
 		kind:  a.searchFilter,
 	})
+	a.touch()
 }
 
 func (a *app) syncNowPlayingLyrics() {
@@ -1048,13 +1099,10 @@ func (a *app) syncNowPlayingLyrics() {
 	// A podcast episode has no lyrics, and no page to ask for them: skip the
 	// search rather than spend a request per episode on finding none.
 	a.lyricsLoading = !cur.Podcast
-	a.npLyricScroll = ui.ScrollState{}
-	a.npQueueScroll = ui.ScrollState{}
+	a.npLyricScroll.ScrollTo(0, 0)
+	a.npQueueScroll.ScrollTo(0, 0)
 	a.npLyricsManual = false
-	a.npTargetY = 0
-	a.npCurrentY = 0
-	a.npRelatedScroll = ui.ScrollState{}
-	a.npScrub = scrubState{}
+	a.npRelatedScroll.ScrollTo(0, 0)
 	a.relatedVideoID = ""
 	a.relatedSections = nil
 	a.relatedLoading = false
@@ -1202,21 +1250,27 @@ func (a *app) likedTracks() []ytmusic.Track {
 	return a.liked
 }
 
-func (a *app) maybeLoadMorePlaylist(c *ui.Context) {
-	key := a.route.id
+// pagingListKey is the cached playlist the current page pages through, empty
+// when it shows none.
+func (a *app) pagingListKey() string {
 	switch a.route.page {
 	case pagePlaylist:
-		if isLikedPlaylistID(key) {
-			key = "LM"
-		}
+		return playlistKey(a.route.id)
 	case pageLiked:
-		key = "LM"
+		return "LM"
 	case pageArtistSongs:
-		key = artistSongsKey(a.route.id)
-	default:
+		return artistSongsKey(a.route.id)
+	}
+	return ""
+}
+
+// loadMoreCurrentList asks for the next page of the list the current page
+// shows, once its rows reach the end.
+func (a *app) loadMoreCurrentList() {
+	key := a.pagingListKey()
+	if key == "" {
 		return
 	}
-
 	pl := a.playlists[key]
 	if pl == nil || pl.Continuation == "" || a.loadingMore[key] || a.playlistFilling[key] {
 		return
@@ -1230,24 +1284,11 @@ func (a *app) maybeLoadMorePlaylist(c *ui.Context) {
 		return
 	}
 
-	if a.pageUsesTrackList() {
-		state := a.currentTrackListState()
-		if state == nil {
-			return
-		}
-		_, last := state.Visible()
-		if last < 0 || last < loaded-2 {
-			return
-		}
-	} else if a.contentScroll.MaxY <= 0 || a.contentScroll.Y < a.contentScroll.MaxY-300 {
-		return
-	}
-
 	token := pl.Continuation
 	accGen, accCtx := a.currentAccount()
 	plGen := a.currentPlaylistGen(key)
 	a.loadingMore[key] = true
-	c.Invalidate()
+	a.touch()
 
 	go func() {
 		tracks, next, err := ytmusic.DefaultClient.PlaylistTracks(accCtx, token)
@@ -1328,7 +1369,7 @@ func appendUniqueTracks(dst, src []ytmusic.Track) []ytmusic.Track {
 
 // playAllPlaylist starts playing the first page immediately and feeds
 // further pages to the player as the queue nears its end.
-func (a *app) playAllPlaylist(c *ui.Context, key string, tracks []ytmusic.Track) {
+func (a *app) playAllPlaylist(key string, tracks []ytmusic.Track) {
 	a.playListAt(key, tracks, 0)
 }
 
