@@ -1006,6 +1006,30 @@ func (msgs Messages) Minimize() string {
 	return Catalog.Format(msgs.locale, "minimize", nil)
 }
 
+// Maximize says "最大化"
+// in the language the app shows.
+func Maximize() string {
+	return i18n.Say(func(l string) string { return In(l).Maximize() })
+}
+
+// Maximize says "最大化"
+// in the language of msgs.
+func (msgs Messages) Maximize() string {
+	return Catalog.Format(msgs.locale, "maximize", nil)
+}
+
+// RestoreWindow says "还原窗口"
+// in the language the app shows.
+func RestoreWindow() string {
+	return i18n.Say(func(l string) string { return In(l).RestoreWindow() })
+}
+
+// RestoreWindow says "还原窗口"
+// in the language of msgs.
+func (msgs Messages) RestoreWindow() string {
+	return Catalog.Format(msgs.locale, "restoreWindow", nil)
+}
+
 // More says "更多"
 // in the language the app shows.
 func More() string {

@@ -584,13 +584,19 @@ func (a *app) updateBadge(version string) {
 func (a *app) header(c *ui.Context) {
 	// A bare drag region: a click handler here would take the pointer and
 	// the window would never move (see the sidebar's drag region).
-	headerBar := ui.Row().Key("header-bar").Style(style.Width(style.Fill), style.Height(headerHeight), style.Padding(0, 24), style.Align(style.Center), style.Gap(12)).DragWindow()
+	headerBar := ui.Row().Key("header-bar").Style(style.Width(style.Fill), style.Height(headerHeight), style.Padding(0, 12, 0, 24), style.Align(style.Center), style.Gap(12)).DragWindow()
 	headerBar.Children(func() {
 		ui.DynamicOn(a.regionKey(c), func(regionKey) {
 			a.navButtons()
 		})
 		a.searchBar(c)
 		ui.Spacer()
+		if ownWindowButtons() {
+			// The buttons follow the window's state as the region rebuilds.
+			ui.DynamicOn(a.regionKey(c), func(regionKey) {
+				a.windowButtons()
+			})
+		}
 	})
 }
 

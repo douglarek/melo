@@ -469,14 +469,17 @@ func Run() error {
 		}
 
 		a.win = mygo.NewWindow(mygo.WindowOptions{
-			Title:                "Melo",
-			Width:                1200,
-			Height:               800,
-			MinWidth:             920,
-			MinHeight:            620,
-			StateKey:             "main",
-			TitleBarStyle:        mygo.TitleBarHidden,
-			TitleBarHeight:       52,
+			Title:          "Melo",
+			Width:          1200,
+			Height:         800,
+			MinWidth:       920,
+			MinHeight:      620,
+			StateKey:       "main",
+			TitleBarStyle:  mygo.TitleBarHidden,
+			TitleBarHeight: 52,
+			// The desktop's own buttons come from another icon theme than
+			// the rest of COSMIC here, so the header draws one set itself.
+			HideWindowButtons:    ownWindowButtons(),
 			TrafficLightPosition: &mygo.Point{X: 18, Y: 18},
 			Vibrancy:             mygo.VibrancySidebar,
 			BackgroundColor:      "light-dark(#ffffff, #030303)",
@@ -489,6 +492,10 @@ func Run() error {
 		a.setMenu()
 		a.setupMediaKeys()
 		a.setupTray()
+		// The drawn buttons show the window's state: redraw them when it
+		// changes by another way, as a double click or the menu.
+		a.win.OnMaximize(func() { a.post(func() {}) })
+		a.win.OnUnmaximize(func() { a.post(func() {}) })
 		a.win.OnClose(func(e *mygo.CloseEvent) {
 			if a.settings.CloseToTray && a.tray != nil && !a.quitting {
 				e.PreventDefault()
