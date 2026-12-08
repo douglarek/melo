@@ -24,9 +24,10 @@ func sidebarTopInset(bar ui.TitleBar) float32 {
 	return (headerHeight - navRowHeight) / 2
 }
 
-// paletteOf reads the window's theme as the palette of its colors.
+// paletteOf reads the window's theme as the palette of its colors; the
+// DynamicOn regions key on Theme.Dark and rebuild when it changes.
 func (a *app) paletteOf(c *ui.Context) palette {
-	return paletteFor(c.Theme())
+	return paletteFor(ui.Untrack(c.Theme))
 }
 
 // liveBackground and liveTextColor follow the theme on the elements the shell
