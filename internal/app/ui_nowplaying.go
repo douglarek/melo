@@ -141,6 +141,11 @@ func (a *app) setNowPlaying(open bool) {
 	if a.npShown != nil {
 		a.npShown.Set(open)
 	}
+	// The bar lights the queue and the lyrics for the view that shows: it
+	// follows the chrome's signal, so opening or closing redraws it alone.
+	if a.chromeSig != nil {
+		a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
+	}
 	if !open && a.pageSig != nil && a.gen != nil {
 		// What the layer covered catches up with the rebuilds it missed.
 		a.pageSig.Set(a.gen.Peek())

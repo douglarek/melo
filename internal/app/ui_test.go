@@ -2429,3 +2429,26 @@ func TestNavigatingAfterNowPlayingCloses(t *testing.T) {
 		t.Fatalf("route = %v after back, want home", a.route.page)
 	}
 }
+
+// TestPlayerBarRedrawsForNowPlaying: the bar lights the queue or the lyrics
+// for the view that shows, so opening and closing it redraws the bar even
+// though nothing else about the bar changed.
+func TestPlayerBarRedrawsForNowPlaying(t *testing.T) {
+	a := newTestApp(t)
+	a.pl.SetQueue([]ytmusic.Track{{ID: "track1", Title: "晴天", DurationMs: 269000}}, 0)
+
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+
+	for _, open := range []bool{true, false} {
+		before := tt.Stats()
+		a.setNowPlaying(open)
+		tt.Frame()
+		if made := tt.Stats().Made; made == before.Made {
+			t.Fatalf("setNowPlaying(%v) left the bar drawing the state it had", open)
+		}
+	}
+	if a.nowPlayingOpen {
+		t.Fatal("the view should be closed")
+	}
+}
