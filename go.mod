@@ -5,7 +5,7 @@ go 1.27.3
 tool github.com/egoist/mygo/cmd/mygo
 
 require (
-	github.com/egoist/mygo v1.0.0-beta.10
+	github.com/egoist/mygo v1.0.0-beta.11
 	github.com/tphakala/go-aac v0.7.2
 	github.com/tphakala/go-m4a v0.9.0
 	github.com/tphakala/go-mp3 v0.5.0
