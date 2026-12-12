@@ -11,6 +11,7 @@ import (
 
 	"github.com/douglarek/melo/internal/player"
 	"github.com/douglarek/melo/internal/ytmusic"
+	"github.com/douglarek/melo/locales"
 )
 
 func TestCloseToTraySetting(t *testing.T) {
@@ -182,5 +183,59 @@ func TestOpenSettingsCountsTheWholeCache(t *testing.T) {
 	}
 	if got, want := cache.Size(), int64(26); got != want {
 		t.Fatalf("the cache reports %d bytes, want %d", got, want)
+	}
+}
+
+// TestBootTakesSavedSettings: the window's signals start from the file, not
+// from the defaults they would hold if they were made before it is read.
+func TestBootTakesSavedSettings(t *testing.T) {
+	dir := t.TempDir()
+	oldUserDataDir := userDataDir
+	userDataDir = func() (string, error) { return dir, nil }
+	t.Cleanup(func() { userDataDir = oldUserDataDir })
+
+	saved := defaultSettings()
+	saved.TrackNotifications = true
+	saved.CheckUpdates = true
+	saved.Language = "en"
+	saved.save()
+
+	a := newApp(t.Context(), func() {})
+	if !a.trackNotifSig.Peek() {
+		t.Fatal("the notification checkbox started off over a setting that is on")
+	}
+	if !a.checkUpdatesSig.Peek() {
+		t.Fatal("the update checkbox started off over a setting that is on")
+	}
+	if a.settings.Language != "en" {
+		t.Fatalf("language = %q, want the saved one", a.settings.Language)
+	}
+}
+
+// TestNotificationCheckboxSavesChoice: toggling the checkbox keeps the
+// choice in the file the next launch reads.
+func TestNotificationCheckboxSavesChoice(t *testing.T) {
+	a := newTestApp(t)
+	a.settings.TrackNotifications = true
+	a.trackNotifSig.Set(true)
+
+	tt := ui.NewTester(a.view, 1200, 800)
+	for range 3 {
+		tt.Frame()
+	}
+	a.openSettings()
+	for range 3 {
+		tt.Frame()
+	}
+	if err := tt.Click(locales.NotificationsToggle()); err != nil {
+		t.Fatalf("click the notification checkbox: %v", err)
+	}
+	tt.Frame()
+	if a.settings.TrackNotifications {
+		t.Fatal("the checkbox did not turn the setting off")
+	}
+	saved := loadSettings()
+	if saved.TrackNotifications {
+		t.Fatal("the choice did not reach the file")
 	}
 }

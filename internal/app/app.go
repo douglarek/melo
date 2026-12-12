@@ -400,16 +400,10 @@ func (a *app) touch() {
 	}
 }
 
-// Run boots the application and launches the main window.
-func Run() error {
-	// claim the lock before initialising plugins, services or UI so a second
-	// launch hands over and exits fast
-	if !mygo.App.RequestSingleInstanceLock() {
-		return nil
-	}
-	useUpdatePlugin()
-	mygo.Bind(&Pot{client: newPotClient()})
-	ctx, cancel := context.WithCancel(context.Background())
+// newApp makes the app, and reads the settings before the window's signals
+// take their values from them: a signal made first would say the defaults,
+// as the notification checkbox did over a setting that was already on.
+func newApp(ctx context.Context, cancel context.CancelFunc) *app {
 	a := &app{
 		ctx:             ctx,
 		cancel:          cancel,
@@ -430,7 +424,22 @@ func Run() error {
 		loadingMore:     map[string]bool{},
 		route:           route{page: pageHome},
 	}
+	a.settings = loadSettings()
 	a.initView()
+	return a
+}
+
+// Run boots the application and launches the main window.
+func Run() error {
+	// claim the lock before initialising plugins, services or UI so a second
+	// launch hands over and exits fast
+	if !mygo.App.RequestSingleInstanceLock() {
+		return nil
+	}
+	useUpdatePlugin()
+	mygo.Bind(&Pot{client: newPotClient()})
+	ctx, cancel := context.WithCancel(context.Background())
+	a := newApp(ctx, cancel)
 
 	// runs on the main thread inside WithActivationToken, so raising here
 	// keeps the launcher's Wayland focus token
@@ -452,7 +461,6 @@ func Run() error {
 				markWebViewCleared()
 			}()
 		}
-		a.settings = loadSettings()
 		a.applyLanguage()
 		a.settings.applyAppearance()
 
