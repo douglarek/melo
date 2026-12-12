@@ -644,7 +644,13 @@ func (p *Player) playCurrent() {
 		})
 		out = audio.NewPlayer(dec)
 		out.OnEnd(func() {
+			// A stream that breaks ends as a track that played out does:
+			// tell the difference before the queue moves on.
+			err := out.Err()
 			p.post(func() {
+				if err != nil && p.cutShort(out) && p.Error != nil {
+					p.Error(track.ID, err)
+				}
 				p.onTrackEnd(out)
 			})
 		})
@@ -821,6 +827,13 @@ func (p *Player) DetachRadio() {
 	p.feeding = false
 	p.radioGen++
 	p.mu.Unlock()
+}
+
+// cutShort reports whether an output stopped before its track did, so a
+// stream that broke in the middle is not taken for the end of the song.
+func (p *Player) cutShort(out *audio.Player) bool {
+	dur := p.Duration()
+	return dur <= 0 || out.Position() < dur-2*time.Second
 }
 
 // onTrackEnd advances the queue when the current output reaches its end.

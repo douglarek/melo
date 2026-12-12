@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image/png"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/douglarek/melo/internal/player"
 	"github.com/douglarek/melo/internal/ytmusic"
+	"github.com/douglarek/melo/locales"
 )
 
 func TestNavGestureLeavesShelvesAlone(t *testing.T) {
@@ -2450,5 +2452,123 @@ func TestPlayerBarRedrawsForNowPlaying(t *testing.T) {
 	}
 	if a.nowPlayingOpen {
 		t.Fatal("the view should be closed")
+	}
+}
+
+// TestPlaybackErrorShowsWhy: a track that does not play says so, and the bar
+// leaves the state the load put it in instead of keeping it.
+func TestPlaybackErrorShowsWhy(t *testing.T) {
+	a := newTestApp(t)
+	uiQ := queueOnTest(t, a)
+	a.pl.Resolve = func(ctx context.Context, tr ytmusic.Track) (*ytmusic.StreamInfo, error) {
+		return nil, ytmusic.ErrUnavailable
+	}
+
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+
+	a.pl.SetQueue([]ytmusic.Track{{ID: "track1", Title: "晴天", DurationMs: 269000}}, 0)
+	waitOnTest(t, uiQ, "the failed load", func() bool { return !a.pl.Loading() })
+	tt.Frame()
+	if !tt.HasText(locales.PlaybackUnavailable()) {
+		t.Fatal("the window did not say why the track did not play")
+	}
+}
+
+// TestPlayerBarLeavesLoading: a load that ends while the player stays paused
+// changes neither the track nor the play button, and the bar still has to
+// drop the "loading" line it drew.
+func TestPlayerBarLeavesLoading(t *testing.T) {
+	a := newTestApp(t)
+	uiQ := queueOnTest(t, a)
+	release := make(chan struct{})
+	a.pl.Resolve = func(ctx context.Context, tr ytmusic.Track) (*ytmusic.StreamInfo, error) {
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+		return nil, errors.New("offline")
+	}
+	// A failure redraws the bar on its own: leave it out, so only the
+	// loading state is left to carry the end of the load.
+	a.pl.Error = nil
+	a.pl.SetQueue([]ytmusic.Track{{ID: "track1", Title: "晴天", DurationMs: 269000}}, 0)
+	a.pl.Pause()
+	drainOnTest(t, uiQ)
+
+	before := a.chromeSig.Peek()
+	close(release)
+	waitOnTest(t, uiQ, "the end of the load", func() bool {
+		return !a.pl.Loading() && a.chromeSig.Peek() != before
+	})
+}
+
+// TestPlayerBarFollowsLoading: the bar draws "loading" from the player, and
+// follows it through the chrome's signal as the load starts and ends.
+func TestPlayerBarFollowsLoading(t *testing.T) {
+	a := newTestApp(t)
+	uiQ := queueOnTest(t, a)
+	release := make(chan struct{})
+	a.pl.Resolve = func(ctx context.Context, tr ytmusic.Track) (*ytmusic.StreamInfo, error) {
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+		return nil, errors.New("offline")
+	}
+	defer close(release)
+
+	// SetQueue starts the track at once: the load begins before the bar has
+	// drawn anything, so the signal it follows has to carry it.
+	before := a.chromeSig.Peek()
+	a.pl.SetQueue([]ytmusic.Track{{ID: "track1", Title: "晴天", DurationMs: 269000}}, 0)
+	waitOnTest(t, uiQ, "the loading state", func() bool {
+		return a.chromeSig.Peek() != before
+	})
+}
+
+// queueOnTest makes the app's posted work wait for the test's own goroutine,
+// as the window's thread runs it: a load's callback and a frame never race.
+func queueOnTest(t *testing.T, a *app) chan func() {
+	t.Helper()
+	uiQ := make(chan func(), 256)
+	a.postFn = func(fn func()) {
+		select {
+		case uiQ <- fn:
+		default:
+			t.Error("posted work overflowed")
+		}
+	}
+	return uiQ
+}
+
+// drainOnTest runs what the app posted, and reports whether it ran anything.
+func drainOnTest(t *testing.T, uiQ chan func()) bool {
+	t.Helper()
+	ran := false
+	for {
+		select {
+		case fn := <-uiQ:
+			fn()
+			ran = true
+		default:
+			return ran
+		}
+	}
+}
+
+// waitOnTest runs what the app posted until the test's condition holds.
+func waitOnTest(t *testing.T, uiQ chan func(), desc string, done func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		drainOnTest(t, uiQ)
+		if done() {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", desc)
+		}
+		time.Sleep(time.Millisecond)
 	}
 }

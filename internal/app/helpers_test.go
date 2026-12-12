@@ -45,6 +45,16 @@ func newTestAppAt(t *testing.T, dataDir string) *app {
 		return nil, errors.New("test mock offline")
 	}
 	a.pl = pl
+	a.bindPlayer()
+	t.Cleanup(func() {
+		// A save the player scheduled outlives the test otherwise: it reads
+		// the folder the cleanup above puts back.
+		a.saveMu.Lock()
+		if a.saveTimer != nil {
+			a.saveTimer.Stop()
+		}
+		a.saveMu.Unlock()
+	})
 	a.art = newArtCache(func(fn func()) {}, t.TempDir())
 
 	// Populate mock catalog data for testing

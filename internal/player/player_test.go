@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -807,5 +810,38 @@ func TestSeekClampsANegativePosition(t *testing.T) {
 	p.Seek(-5 * time.Second)
 	if got := p.Position(); got < 0 {
 		t.Fatalf("position = %v after a negative seek", got)
+	}
+}
+
+// TestStreamBrokenMidTrackIsReported: a stream that stops before its track
+// ends is reported, not taken for the end of the song and skipped quietly.
+func TestStreamBrokenMidTrackIsReported(t *testing.T) {
+	data := silentHeadMP3(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "audio/mpeg")
+		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		_, _ = w.Write(data[:len(data)/2])
+		w.(http.Flusher).Flush()
+		panic(http.ErrAbortHandler)
+	}))
+	t.Cleanup(srv.Close)
+
+	p := newTestPlayer(t)
+	p.Resolve = func(ctx context.Context, track ytmusic.Track) (*ytmusic.StreamInfo, error) {
+		return &ytmusic.StreamInfo{VideoID: track.ID, Format: "mp3", DirectURL: srv.URL, DurationMs: track.DurationMs}, nil
+	}
+	reported := make(chan error, 1)
+	p.Error = func(id string, err error) { reported <- err }
+
+	p.SetQueue([]ytmusic.Track{{ID: "t1", Title: "Song", DurationMs: 3000}}, 0)
+	p.Play()
+
+	select {
+	case err := <-reported:
+		if err == nil {
+			t.Fatal("reported a nil error")
+		}
+	case <-time.After(6 * time.Second):
+		t.Fatal("the stream broke and nothing said so")
 	}
 }

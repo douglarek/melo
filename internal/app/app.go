@@ -211,6 +211,7 @@ type app struct {
 	lastPlayedTrackID string
 	chromeSig         *ui.Signal[uint64]
 	uiActive          bool
+	uiLoading         bool
 	uiTrackID         string
 	uiQueueKey        uint64
 	memoryTimer       *time.Timer
@@ -267,6 +268,65 @@ func (a *app) currentPlaylistGen(key string) uint64 {
 
 func (a *app) isPlaylistGenCurrent(key string, gen uint64) bool {
 	return a.playlistGen[key] == gen
+}
+
+// bindPlayer wires the player to the app: a change of what it plays or of the
+// sound, a move of the sound alone, a failure, and a duration it resolved.
+func (a *app) bindPlayer() {
+	a.pl.Changed = func() {
+		cur := a.pl.Current()
+		active := a.pl.Active()
+		loading := a.pl.Loading()
+		trackID := ""
+		if cur != nil {
+			trackID = cur.ID
+		}
+		qk := queueKey(a.pl.Queue())
+		a.postQuiet(func() {
+			if active != a.uiActive || loading != a.uiLoading {
+				// The bar draws its play button and its loading line from
+				// these, so it redraws alone when either moves.
+				a.uiActive, a.uiLoading = active, loading
+				a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
+			}
+			a.syncPlayerSignals()
+			a.publishNowPlaying()
+			if trackID == a.uiTrackID && qk == a.uiQueueKey {
+				// A track that started, ended or failed to load moved the
+				// sound, not the layout: the bar follows its signal.
+				return
+			}
+			a.uiTrackID, a.uiQueueKey = trackID, qk
+			a.maybeNotifyTrack(cur)
+			a.syncNowPlayingLyrics()
+			a.touch()
+		})
+		a.scheduleSavePlayerSession()
+	}
+	a.pl.Progress = func() {
+		// A seek or a volume moves the sound alone: no layout follows it.
+		a.postQuiet(func() {
+			a.syncPlayerSignals()
+			a.publishNowPlaying()
+		})
+	}
+	a.pl.Error = func(id string, err error) {
+		// Posted, so the bar leaves the state the load put it in and the
+		// window shows why the track did not play.
+		a.post(func() {
+			log.Printf("playback %s: %v", id, err)
+			if errors.Is(err, ytmusic.ErrUnavailable) {
+				a.playbackErr = locales.PlaybackUnavailable()
+			} else {
+				a.playbackErr = locales.PlaybackFailed()
+			}
+		})
+	}
+	a.pl.DurationResolved = func(id string, durationMs int64) {
+		a.post(func() {
+			a.applyResolvedDuration(id, durationMs)
+		})
+	}
 }
 
 func (a *app) post(fn func()) {
@@ -420,53 +480,7 @@ func Run() error {
 		a.pl = player.New(a.post)
 		a.pl.SetContext(a.ctx)
 		a.pl.Cache = songCache
-		a.pl.Changed = func() {
-			cur := a.pl.Current()
-			active := a.pl.Active()
-			trackID := ""
-			if cur != nil {
-				trackID = cur.ID
-			}
-			qk := queueKey(a.pl.Queue())
-			a.postQuiet(func() {
-				if active != a.uiActive {
-					a.uiActive = active
-					a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
-				}
-				a.syncPlayerSignals()
-				a.publishNowPlaying()
-				if trackID == a.uiTrackID && qk == a.uiQueueKey {
-					// Playing, pausing or loading moved the sound, not the
-					// layout: the bar and the buttons follow their signals.
-					return
-				}
-				a.uiTrackID, a.uiQueueKey = trackID, qk
-				a.maybeNotifyTrack(cur)
-				a.syncNowPlayingLyrics()
-				a.touch()
-			})
-			a.scheduleSavePlayerSession()
-		}
-		a.pl.Progress = func() {
-			// A seek or a volume moves the sound alone: no layout follows it.
-			a.postQuiet(func() {
-				a.syncPlayerSignals()
-				a.publishNowPlaying()
-			})
-		}
-		a.pl.Error = func(id string, err error) {
-			log.Printf("playback %s: %v", id, err)
-			if errors.Is(err, ytmusic.ErrUnavailable) {
-				a.playbackErr = locales.PlaybackUnavailable()
-			} else {
-				a.playbackErr = locales.PlaybackFailed()
-			}
-		}
-		a.pl.DurationResolved = func(id string, durationMs int64) {
-			a.post(func() {
-				a.applyResolvedDuration(id, durationMs)
-			})
-		}
+		a.bindPlayer()
 
 		a.win = mygo.NewWindow(mygo.WindowOptions{
 			Title:          "Melo",

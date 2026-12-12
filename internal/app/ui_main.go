@@ -144,6 +144,9 @@ func (a *app) view() {
 		})
 
 		ui.DynamicOn(rk, func(regionKey) {
+			// The window builds once, so the toasts an error leaves for it
+			// are raised by a region that rebuilds, not by the view itself.
+			a.raiseToasts(c)
 			a.overlays(c)
 		})
 
@@ -152,7 +155,11 @@ func (a *app) view() {
 		// under it never restarts its slide.
 		a.nowPlayingLayer(c)
 	})
+}
 
+// raiseToasts shows what went wrong since the last build: signing in or out,
+// or a track that did not play.
+func (a *app) raiseToasts(c *ui.Context) {
 	if a.authErr != "" {
 		c.Toast(a.authErr)
 		a.authErr = ""
