@@ -23,7 +23,6 @@ func newTestAppAt(t *testing.T, dataDir string) *app {
 
 	oldUserDataDir := userDataDir
 	userDataDir = func() (string, error) { return dataDir, nil }
-	t.Cleanup(func() { userDataDir = oldUserDataDir })
 
 	a := &app{
 		playlists:   map[string]*ytmusic.Playlist{},
@@ -47,13 +46,16 @@ func newTestAppAt(t *testing.T, dataDir string) *app {
 	a.pl = pl
 	a.bindPlayer()
 	t.Cleanup(func() {
-		// A save the player scheduled outlives the test otherwise: it reads
-		// the folder the cleanup above puts back.
+		// Stop the player, then the save it may have scheduled: a save runs
+		// under the same lock, and reads the folder this puts back.
+		_ = pl.Close()
 		a.saveMu.Lock()
+		defer a.saveMu.Unlock()
 		if a.saveTimer != nil {
 			a.saveTimer.Stop()
+			a.saveTimer = nil
 		}
-		a.saveMu.Unlock()
+		userDataDir = oldUserDataDir
 	})
 	a.art = newArtCache(func(fn func()) {}, t.TempDir())
 

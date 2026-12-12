@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -2570,5 +2571,68 @@ func waitOnTest(t *testing.T, uiQ chan func(), desc string, done func() bool) {
 			t.Fatalf("timed out waiting for %s", desc)
 		}
 		time.Sleep(time.Millisecond)
+	}
+}
+
+// queueOf makes tracks titled in order, to tell which rows a pane built.
+func queueOf(n int) []ytmusic.Track {
+	tracks := make([]ytmusic.Track, n)
+	for i := range tracks {
+		tracks[i] = ytmusic.Track{
+			ID:         fmt.Sprintf("queue-%d", i),
+			Title:      fmt.Sprintf("歌曲 %d", i),
+			Artists:    []ytmusic.ArtistRef{{Name: "歌手"}},
+			DurationMs: 180000,
+		}
+	}
+	return tracks
+}
+
+// TestQueuePaneBuildsOnlyVisibleRows: the queue shows the rows in view, not
+// every song after them.
+func TestQueuePaneBuildsOnlyVisibleRows(t *testing.T) {
+	a := newTestApp(t)
+	a.pl.SetQueue(queueOf(200), 0)
+	a.npPane = paneQueue
+	a.setNowPlaying(true)
+
+	tt := ui.NewTester(a.view, 1200, 800)
+	for range 5 {
+		tt.Frame()
+	}
+	if !tt.HasText("歌曲 0") {
+		t.Fatal("the first row of the queue did not show")
+	}
+	if tt.HasText("歌曲 150") {
+		t.Fatal("the pane built rows far below what it shows")
+	}
+	built := 0
+	for _, text := range tt.Texts() {
+		if strings.HasPrefix(text, "歌曲 ") {
+			built++
+		}
+	}
+	if built > 30 {
+		t.Fatalf("the pane built %d rows for the few it shows", built)
+	}
+}
+
+// TestQueuePaneOpensAtWhatPlays: opening the queue from a song deep in it
+// starts the list where that song is, not at the top.
+func TestQueuePaneOpensAtWhatPlays(t *testing.T) {
+	a := newTestApp(t)
+	a.pl.SetQueue(queueOf(200), 120)
+	a.choosePane(paneQueue)
+	a.setNowPlaying(true)
+
+	tt := ui.NewTester(a.view, 1200, 800)
+	for range 5 {
+		tt.Frame()
+	}
+	if !tt.HasText("歌曲 120") {
+		t.Fatal("the queue did not scroll to what plays")
+	}
+	if tt.HasText("歌曲 0") {
+		t.Fatal("the queue stayed at its top")
 	}
 }

@@ -125,6 +125,10 @@ func (a *app) npLyricLine(i int, synced bool, curLine int) ui.Element {
 
 // npQueuePane lists the whole queue in play order, the track playing marked
 // among the others: a click plays one there.
+// npQueueRowHeight is the room the queue gives each row: the row and the
+// small gap between rows.
+const npQueueRowHeight = 58
+
 func (a *app) npQueuePane() {
 	tracks, at := a.pl.QueueView()
 	if len(tracks) == 0 {
@@ -134,20 +138,18 @@ func (a *app) npQueuePane() {
 	if a.npQueueJump {
 		a.npQueueJump = false
 		if at > 0 {
-			a.npQueueScroll.ScrollTo(a.npQueueScroll.X(), float32(at)*58)
+			a.npQueueScroll.ScrollTo(a.npQueueScroll.X(), float32(at)*npQueueRowHeight)
 		}
 	}
-	ui.ScrollView().Key("np-queue-scroll").TrackScroll(a.npQueueScroll).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(2), s.Padding(0, 0, 24, 0)).Children(func() {
-			for i := range tracks {
-				idx := i
-				t := tracks[i]
-				a.npTrackRow(fmt.Sprintf("np-queue-%d", idx), t, idx == at, func() {
-					a.pl.PlayAt(idx)
-				})
-			}
+	// A list builds the rows that show, so a queue of hundreds of songs
+	// costs what a pane of them costs: the old column built every row.
+	list := ui.List(indexTracks(tracks), func(it indexedTrack) int { return it.i }, func(it indexedTrack, _ ui.ListRow) {
+		a.npTrackRow(fmt.Sprintf("np-queue-%d", it.i), it.t, it.i == at, func() {
+			a.pl.PlayAt(it.i)
 		})
 	})
+	list.RowHeight(npQueueRowHeight)
+	list.TrackScroll(a.npQueueScroll).Style(s.Width(s.Fill), s.Height(s.Fill))
 }
 
 // npTrackRow is a row of a pane's list: its cover, what it is, and how long
