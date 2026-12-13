@@ -170,6 +170,33 @@ func (a *app) raiseToasts(c *ui.Context) {
 	}
 }
 
+// sidebarPlaylist is one entry under 我的歌单: its page opens on a click.
+func (a *app) sidebarPlaylist(key, label string, active bool, open func()) {
+	p := a.pal
+	bg, col := style.Transparent, p.muted
+	weight := style.Regular
+	if active {
+		bg, col, weight = p.hover, p.text, style.Bold
+	}
+	attrs := []style.Attr{
+		style.Width(style.Fill), style.Height(34), style.Radius(6),
+		style.Background(bg), style.Align(style.Center), style.Padding(0, 10),
+		style.Gap(8), style.Cursor(style.CursorPointer),
+	}
+	if !active {
+		attrs = append(attrs, style.Hover(style.Background(p.hover)))
+	}
+	b := ui.Row().Key(key).Style(attrs...).ContextMenu(a.playlistCopyMenu(label))
+	b.OnClick(func() {
+		open()
+		a.touch()
+	})
+	b.Children(func() {
+		ui.Icon(iconQueue).Style(style.Width(15), style.Height(15), style.TextColor(col))
+		ui.Text(label).Style(style.FontSize(12.5), style.FontWeight(weight), style.TextColor(col), style.SingleLine(true)).Tooltip(label)
+	})
+}
+
 // togglePlay starts or stops playback, unless an overlay holds the keys.
 func (a *app) togglePlay() {
 	if a.nowPlayingOpen || a.settingsModalOpen || a.accountModalOpen {
@@ -487,41 +514,32 @@ func (a *app) sidebar(c *ui.Context) {
 			navItem(locales.Explore(), iconExplore, pageExplore)
 			navItem(locales.Library(), iconLibrary, pageLibrary)
 
-			// User's playlists
-			if len(a.libraryPlaylists) > 0 {
+			// User's playlists, and the liked songs with them: an account
+			// that syncs none of its own still has those, as the web app
+			// shows them for a listener without a subscription.
+			if len(a.libraryPlaylists) > 0 || a.profile != nil {
 				ui.Box().Style(style.Height(10))
 				ui.Text(locales.MyPlaylists()).Style(style.FontSize(11.5), style.FontWeight(style.Bold), style.TextColor(p.faint), style.Margin(0, 12, 6, 12))
-				for _, pl := range a.libraryPlaylists {
-					item := pl
-					active := a.route.page == pagePlaylist && a.route.id == item.ID
-					bg, col := style.Transparent, p.muted
-					weight := style.Regular
-					if active {
-						bg, col, weight = p.hover, p.text, style.Bold
-					}
-					attrs := []style.Attr{
-						style.Width(style.Fill), style.Height(34), style.Radius(6),
-						style.Background(bg), style.Align(style.Center), style.Padding(0, 10),
-						style.Gap(8), style.Cursor(style.CursorPointer),
-					}
-					if !active {
-						attrs = append(attrs, style.Hover(style.Background(p.hover)))
-					}
-					b := ui.Row().Key("side-pl-" + item.ID).Style(attrs...).ContextMenu(a.playlistCopyMenu(item.Title))
-					b.OnClick(func() {
-						a.open(route{page: pagePlaylist, id: item.ID})
-						a.touch()
-					})
-					b.Children(func() {
-						ui.Icon(iconQueue).Style(style.Width(15), style.Height(15), style.TextColor(col))
-						ui.Text(item.Title).Style(style.FontSize(12.5), style.FontWeight(weight), style.TextColor(col), style.SingleLine(true)).Tooltip(item.Title)
+				if a.profile != nil {
+					a.sidebarPlaylist("side-liked", locales.LikedMusicCached(), a.route.page == pageLiked, func() {
+						a.open(route{page: pageLiked})
 					})
 				}
-			} else if a.profile != nil && a.libraryLoading {
-				ui.Row().Style(style.Padding(6, 12), style.Align(style.Center), style.Gap(8)).Children(func() {
-					ui.Spinner()
-					ui.Text(locales.SyncingPlaylists()).Style(style.FontSize(11), style.TextColor(p.muted))
-				})
+				for _, pl := range a.libraryPlaylists {
+					item := pl
+					if isLikedPlaylistID(item.ID) {
+						continue
+					}
+					a.sidebarPlaylist("side-pl-"+item.ID, item.Title, a.route.page == pagePlaylist && a.route.id == item.ID, func() {
+						a.open(route{page: pagePlaylist, id: item.ID})
+					})
+				}
+				if a.libraryLoading {
+					ui.Row().Style(style.Padding(6, 12), style.Align(style.Center), style.Gap(8)).Children(func() {
+						ui.Spinner()
+						ui.Text(locales.SyncingPlaylists()).Style(style.FontSize(11), style.TextColor(p.muted))
+					})
+				}
 			}
 		})
 	})

@@ -166,9 +166,13 @@ type app struct {
 	// likedLoading says the liked songs are being fetched, so a page
 	// waiting for them shows a spinner rather than an empty list.
 	likedLoading bool
-	tray         *mygo.Tray
-	trayErr      error
-	quitting     bool
+	// The loads count themselves, so a callback of an account that moved on
+	// clears the flag it set without touching a newer load's.
+	libraryLoad uint64
+	likedLoad   uint64
+	tray        *mygo.Tray
+	trayErr     error
+	quitting    bool
 
 	libraryPlaylists   []ytmusic.PlaylistItem
 	playlistRefreshing map[string]bool
@@ -636,25 +640,45 @@ func (a *app) boot() {
 	}()
 }
 
+// The library's fetches, seams the tests stub.
+var (
+	browseLibraryPlaylists = func(ctx context.Context) ([]ytmusic.PlaylistItem, error) {
+		return ytmusic.DefaultClient.BrowseLibraryPlaylists(ctx)
+	}
+	browseLibraryItems = func(ctx context.Context) ([]ytmusic.CardItem, error) {
+		return ytmusic.DefaultClient.BrowseLibrary(ctx)
+	}
+	browseLikedPlaylist = func(ctx context.Context) (*ytmusic.Playlist, error) {
+		return ytmusic.DefaultClient.BrowseLikedSongs(ctx)
+	}
+)
+
 func (a *app) loadLibrary() {
 	if a.profile == nil || a.libraryLoading {
 		return
 	}
 	gen, acctCtx := a.currentAccount()
 	a.libraryLoading = true
+	a.libraryLoad++
+	load := a.libraryLoad
 	go func() {
 		ctx, cancel := context.WithTimeout(acctCtx, 15*time.Second)
 		defer cancel()
 
-		playlists, _ := ytmusic.DefaultClient.BrowseLibraryPlaylists(ctx)
-		items, _ := ytmusic.DefaultClient.BrowseLibrary(ctx)
-		liked, _ := ytmusic.DefaultClient.BrowseLikedSongs(ctx)
+		playlists, _ := browseLibraryPlaylists(ctx)
+		items, _ := browseLibraryItems(ctx)
+		liked, _ := browseLikedPlaylist(ctx)
 
 		a.post(func() {
+			// The load that set the flag clears it, even when the account
+			// moved on meanwhile: a sign-in during the sync must not leave
+			// the sidebar saying it syncs for good.
+			if a.libraryLoad == load {
+				a.libraryLoading = false
+			}
 			if !a.isAccountCurrent(gen) || a.profile == nil {
 				return
 			}
-			a.libraryLoading = false
 			updated := false
 			if len(playlists) > 0 {
 				a.libraryPlaylists = playlists
@@ -1527,15 +1551,19 @@ func (a *app) fetchLiked(force bool) {
 	}
 	accGen, accCtx := a.currentAccount()
 	a.likedLoading = true
+	a.likedLoad++
+	load := a.likedLoad
 	go func() {
 		ctx, cancel := context.WithTimeout(accCtx, 15*time.Second)
 		defer cancel()
 		liked, _ := browseLikedSongs(ctx)
 		a.post(func() {
+			if a.likedLoad == load {
+				a.likedLoading = false
+			}
 			if !a.isAccountCurrent(accGen) || a.profile == nil {
 				return
 			}
-			a.likedLoading = false
 			if liked == nil {
 				return
 			}

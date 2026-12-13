@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -237,5 +238,85 @@ func TestNotificationCheckboxSavesChoice(t *testing.T) {
 	saved := loadSettings()
 	if saved.TrackNotifications {
 		t.Fatal("the choice did not reach the file")
+	}
+}
+
+// TestSidebarShowsLikedSongsWithoutPlaylists: an account that syncs no
+// playlists of its own still has the liked songs the web app shows.
+func TestSidebarShowsLikedSongsWithoutPlaylists(t *testing.T) {
+	old := browseLikedSongs
+	browseLikedSongs = func(ctx context.Context) (*ytmusic.Playlist, error) {
+		return &ytmusic.Playlist{ID: "LM", Title: "赞过的音乐"}, nil
+	}
+	t.Cleanup(func() { browseLikedSongs = old })
+
+	a := newTestApp(t)
+	a.profile = &ytmusic.Profile{Name: "xin"}
+	a.libraryPlaylists = nil
+
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	if err := tt.Click(locales.LikedMusicCached()); err != nil {
+		t.Fatalf("click the liked songs: %v", err)
+	}
+	tt.Frame()
+	if a.route.page != pageLiked {
+		t.Fatalf("route = %+v, want the liked songs page", a.route)
+	}
+}
+
+// TestSignInDoesNotWaitOnTheAccountBeforesLoad: a library load in flight
+// when another account signs in neither leaves the sidebar syncing nor
+// replaces what the new account loaded.
+func TestSignInDoesNotWaitOnTheAccountBeforesLoad(t *testing.T) {
+	firstStarted := make(chan struct{})
+	release := make(chan struct{})
+	var calls int
+
+	oldPlaylists, oldItems, oldLiked := browseLibraryPlaylists, browseLibraryItems, browseLikedPlaylist
+	t.Cleanup(func() {
+		browseLibraryPlaylists, browseLibraryItems, browseLikedPlaylist = oldPlaylists, oldItems, oldLiked
+	})
+	browseLibraryPlaylists = func(ctx context.Context) ([]ytmusic.PlaylistItem, error) {
+		calls++
+		if calls == 1 {
+			close(firstStarted)
+			<-release
+			return []ytmusic.PlaylistItem{{ID: "old", Title: "旧账号"}}, nil
+		}
+		return []ytmusic.PlaylistItem{{ID: "new", Title: "新账号"}}, nil
+	}
+	browseLibraryItems = func(ctx context.Context) ([]ytmusic.CardItem, error) { return nil, nil }
+	browseLikedPlaylist = func(ctx context.Context) (*ytmusic.Playlist, error) { return nil, nil }
+
+	a := newTestApp(t)
+	uiQ := queueOnTest(t, a)
+	a.profile = &ytmusic.Profile{Name: "old"}
+	a.loadLibrary()
+	<-firstStarted
+
+	// The user signs in as another account while the first load is out.
+	a.advanceAccount()
+	a.libraryLoading = false
+	a.likedLoading = false
+	a.profile = &ytmusic.Profile{Name: "new"}
+	a.loadLibrary()
+
+	waitOnTest(t, uiQ, "the new account's library", func() bool {
+		return !a.libraryLoading && len(a.libraryPlaylists) == 1 && a.libraryPlaylists[0].ID == "new"
+	})
+
+	// The stale load comes back: it must leave the new one alone.
+	close(release)
+	deadline := time.Now().Add(2 * time.Second)
+	for len(uiQ) == 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	drainOnTest(t, uiQ)
+	if got := a.libraryPlaylists[0].ID; got != "new" {
+		t.Fatalf("the account before replaced the library: %q", got)
+	}
+	if a.libraryLoading {
+		t.Fatal("the sidebar keeps syncing")
 	}
 }

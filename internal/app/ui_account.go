@@ -314,6 +314,10 @@ func (a *app) saveCookieSession(cookie string, attempt uint64) {
 				return
 			}
 			a.advanceAccount()
+			// What the account before was loading is stale now, and the
+			// new account's own load must not wait behind its flag.
+			a.libraryLoading = false
+			a.likedLoading = false
 			a.profile = prof
 			a.accountModalOpen = false
 			a.clearDefaultBrowserData()
