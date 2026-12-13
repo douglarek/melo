@@ -2636,3 +2636,100 @@ func TestQueuePaneOpensAtWhatPlays(t *testing.T) {
 		t.Fatal("the queue stayed at its top")
 	}
 }
+
+// frames lays out and paints what the app made since the last frame.
+func frames(tt *ui.Tester, n int) {
+	for range n {
+		tt.Frame()
+	}
+}
+
+// madeSince counts the nodes the app built anew since it had made n
+// remakes: the ones that replaced what showed, not the first of a dynamic.
+func madeSince(tt *ui.Tester, n int) int {
+	made := 0
+	for _, r := range tt.Remakes()[n:] {
+		if r.Remade() {
+			made += r.Made
+		}
+	}
+	return made
+}
+
+// TestQuietUpdatesRemakeNothing: a volume move or a seek moves the sound
+// alone. The bar and the buttons follow their signals, and nothing is built
+// anew on the way.
+func TestQuietUpdatesRemakeNothing(t *testing.T) {
+	a := newTestApp(t)
+	uiQ := queueOnTest(t, a)
+	a.pl.SetQueue([]ytmusic.Track{{ID: "track1", Title: "晴天", DurationMs: 269000}}, 0)
+
+	tt := ui.NewTester(a.view, 1200, 800)
+	drainOnTest(t, uiQ)
+	frames(tt, 3)
+	if tt.Remakes() == nil {
+		t.Skip("the build has no inspector to count remakes")
+	}
+
+	for _, step := range []struct {
+		name string
+		do   func()
+		// budget is the one node the volume icon takes when its level
+		// changes, and nothing else.
+		budget int
+	}{
+		{"a volume move", func() { a.pl.SetVolume(0.35) }, 1},
+		{"a seek", func() { a.pl.Seek(30 * time.Second) }, 0},
+	} {
+		n := len(tt.Remakes())
+		step.do()
+		drainOnTest(t, uiQ)
+		frames(tt, 3)
+		if made := madeSince(tt, n); made > step.budget {
+			t.Errorf("%s built %d nodes anew, budget %d", step.name, made, step.budget)
+			for _, r := range tt.Remakes()[n:] {
+				if r.Remade() {
+					t.Logf("  %d at %s", r.Made, r.At)
+				}
+			}
+		}
+	}
+}
+
+// TestNowPlayingToggleRemakesOnlyTheChrome: opening or closing Now Playing
+// redraws the bar and its buttons, not the page the layer covers.
+func TestNowPlayingToggleRemakesOnlyTheChrome(t *testing.T) {
+	a := newTestApp(t)
+	uiQ := queueOnTest(t, a)
+	a.pl.SetQueue([]ytmusic.Track{{ID: "track1", Title: "晴天", DurationMs: 269000}}, 0)
+
+	tt := ui.NewTester(a.view, 1200, 800)
+	drainOnTest(t, uiQ)
+	frames(tt, 3)
+	if tt.Remakes() == nil {
+		t.Skip("the build has no inspector to count remakes")
+	}
+
+	// A full refresh is what a toggle has to stay well under: it rebuilds
+	// the sidebar, the page, the bar and the layer's buttons.
+	n := len(tt.Remakes())
+	a.touch()
+	frames(tt, 3)
+	full := madeSince(tt, n)
+	if full == 0 {
+		t.Fatal("a refresh built nothing, so nothing can be measured")
+	}
+
+	for _, open := range []bool{true, false} {
+		n := len(tt.Remakes())
+		a.setNowPlaying(open)
+		frames(tt, 3)
+		made := madeSince(tt, n)
+		if made == 0 {
+			t.Fatalf("setNowPlaying(%v) never redrew the bar", open)
+		}
+		if made >= full/2 {
+			t.Fatalf("setNowPlaying(%v) built %d nodes, a full refresh builds %d", open, made, full)
+		}
+	}
+}
