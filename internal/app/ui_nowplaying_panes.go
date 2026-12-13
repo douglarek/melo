@@ -172,11 +172,20 @@ func (a *app) npTrackRow(key string, t ytmusic.Track, playing bool, onClick func
 		a.coverImageTinted(t.Thumbnail, 44, 7, true, npCard, npWhite.Alpha(0.35))
 		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(3)).Children(func() {
 			title := ui.Text(t.Title).Style(s.FontSize(14), s.TextColor(npWhite.Alpha(0.88)), s.SingleLine(true)).Tooltip(t.Title)
-			artists := ui.Text(t.ArtistNames()).Style(s.FontSize(12), s.TextColor(npWhite.Alpha(0.45)), s.SingleLine(true)).Tooltip(t.ArtistNames())
+			col := npWhite.Alpha(0.45)
 			if playing {
 				title.Style(s.FontWeight(600), s.TextColor(npWhite))
-				artists.Style(s.TextColor(npWhite.Alpha(0.6)))
+				col = npWhite.Alpha(0.6)
 			}
+			fallback := ytmusic.SearchArtists
+			if t.Podcast {
+				fallback = ytmusic.SearchPodcasts
+			}
+			byline := a.artistByline(key+"-artists", t.Artists, 12, fallback, col, npWhite)
+			if len(t.Artists) == 0 {
+				byline = ui.Text(t.ArtistNames()).Style(s.FontSize(12), s.TextColor(col), s.SingleLine(true))
+			}
+			byline.Style(s.NoWrap(true), s.SingleLine(true)).Tooltip(t.ArtistNames())
 		})
 		if playing {
 			ui.Icon(iconVolume).Style(s.Width(14), s.Height(14), s.TextColor(npWhite.Alpha(0.75)))

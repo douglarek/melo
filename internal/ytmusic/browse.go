@@ -382,6 +382,13 @@ func parseTwoRowItem(t map[string]any) CardItem {
 		id = videoID
 	}
 
+	// The subtitle names what the card points at: an artist, an author, a
+	// year; the runs tell which of them a page backs.
+	artists := extractArtistsFromRuns(navSlice(t, "subtitle", "runs"))
+	if len(artists) == 0 {
+		artists = artistsFromSubtitle(subtitle)
+	}
+
 	var track *Track
 	switch {
 	case itemType == "track" && videoID != "":
@@ -391,7 +398,7 @@ func parseTwoRowItem(t map[string]any) CardItem {
 			DurationMs: durationFromSubtitle(subtitle),
 			Thumbnail:  thumbURL,
 			Thumbnails: thumbs,
-			Artists:    []ArtistRef{{Name: subtitle}},
+			Artists:    artists,
 			Video:      itemHasMusicVideo(t),
 			Podcast:    itemHasPodcastEpisode(t),
 		}
@@ -413,6 +420,7 @@ func parseTwoRowItem(t map[string]any) CardItem {
 		Thumbnail: thumbURL,
 		Type:      itemType,
 		Track:     track,
+		Artists:   artists,
 	}
 }
 
@@ -1167,6 +1175,7 @@ func (c *Client) BrowseArtist(ctx context.Context, artistID string) (*Artist, er
 						Year:      ci.Subtitle,
 						Type:      ci.Type,
 						Track:     ci.Track,
+						Artists:   []ArtistRef{{ID: art.ID, Name: art.Name}},
 					}
 					switch ai.Type {
 					case "album", "artist", "playlist", "track", "podcast":
@@ -1531,6 +1540,7 @@ func (c *Client) BrowseLibraryPlaylists(ctx context.Context) ([]PlaylistItem, er
 												Author:     ci.Subtitle,
 												Thumbnail:  ci.Thumbnail,
 												TrackCount: ci.Subtitle,
+												Artists:    ci.Artists,
 											})
 										}
 									}

@@ -1091,7 +1091,7 @@ func TestPodcastHostOpensItsChannel(t *testing.T) {
 
 	tt := ui.NewTester(a.view, 1200, 900)
 	tt.Frame()
-	if err := tt.Click("主播：德云茶舍"); err != nil {
+	if err := tt.Click("德云茶舍"); err != nil {
 		t.Fatalf("click the host: %v", err)
 	}
 	tt.Frame()
@@ -2784,5 +2784,33 @@ func TestCardSubtitleLinksTheArtist(t *testing.T) {
 	tt.Frame()
 	if a.route.page != pagePlaylist || a.route.id != "VLmature" {
 		t.Fatalf("route = %+v, want the playlist", a.route)
+	}
+}
+
+// TestNowPlayingRowLinksTheArtist: a row of the queue or the related shelf
+// says the artist under the title, and the name opens the artist's page.
+func TestNowPlayingRowLinksTheArtist(t *testing.T) {
+	a := newTestApp(t)
+	tracks := []ytmusic.Track{{
+		ID:         "track1",
+		Title:      "晴天",
+		Artists:    []ytmusic.ArtistRef{{ID: "UCjay", Name: "周杰伦"}},
+		DurationMs: 269000,
+	}}
+	a.pl.SetQueue(tracks, 0)
+	a.npPane = paneQueue
+	a.setNowPlaying(true)
+
+	tt := ui.NewTester(a.view, 1200, 800)
+	frames(tt, 5)
+	if err := tt.Click("周杰伦"); err != nil {
+		t.Fatalf("click the artist under a queue row: %v", err)
+	}
+	tt.Frame()
+	if a.route.page != pageArtist || a.route.id != "UCjay" {
+		t.Fatalf("route = %+v, want the artist's page", a.route)
+	}
+	if a.nowPlayingOpen {
+		t.Fatal("the layer stayed over the page it opened")
 	}
 }

@@ -710,3 +710,31 @@ func TestParseResponsiveCardKeepsLinkedArtists(t *testing.T) {
 		t.Fatalf("artists = %+v, want the linked name", item.Artists)
 	}
 }
+
+// TestParseTwoRowItemKeepsLinkedArtist: a two-row card (an artist's albums,
+// a library shelf) names the artist its subtitle links.
+func TestParseTwoRowItemKeepsLinkedArtist(t *testing.T) {
+	r := map[string]any{
+		"title": map[string]any{"runs": []any{map[string]any{"text": "叶惠美"}}},
+		"subtitle": map[string]any{"runs": []any{
+			map[string]any{
+				"text": "周杰伦",
+				"navigationEndpoint": map[string]any{
+					"browseEndpoint": map[string]any{"browseId": "UCjay"},
+				},
+			},
+			map[string]any{"text": " • "},
+			map[string]any{"text": "2003"},
+		}},
+		"navigationEndpoint": map[string]any{
+			"browseEndpoint": map[string]any{"browseId": "MPREb_yehuimei"},
+		},
+	}
+	item := parseTwoRowItem(r)
+	if item.Type != "album" || item.ID != "MPREb_yehuimei" {
+		t.Fatalf("item = %+v, want the album", item)
+	}
+	if len(item.Artists) != 1 || item.Artists[0].ID != "UCjay" || item.Artists[0].Name != "周杰伦" {
+		t.Fatalf("artists = %+v, want the linked name", item.Artists)
+	}
+}

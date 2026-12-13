@@ -414,6 +414,7 @@ func (a *app) libraryFilterItems() []ytmusic.CardItem {
 			Subtitle:  subtitle,
 			Thumbnail: pl.Thumbnail,
 			Type:      "playlist",
+			Artists:   pl.Artists,
 		})
 	}
 	return items
@@ -886,13 +887,15 @@ func (a *app) playlistHeader(pl *ytmusic.Playlist, tracks []ytmusic.Track) {
 				ui.Text(kind).Style(style.FontSize(12), style.FontWeight(style.Bold), style.TextColor(p.accent))
 				ui.Text(pl.Title).Style(style.FontSize(28), style.FontWeight(style.Bold), style.TextColor(p.text))
 				if pl.Author != "" {
-					name := byline + pl.Author
-					if pl.Podcast && pl.AuthorID != "" {
-						// The host's channel: the page the show's episodes
-						// come from.
-						a.link(name, 13, p.muted, p.text, route{page: pageArtist, id: pl.AuthorID})
+					if pl.AuthorID != "" {
+						// The author's channel, or the host's: a page to open.
+						r := artistRoute(ytmusic.ArtistRef{ID: pl.AuthorID, Name: pl.Author}, ytmusic.SearchArtists)
+						ui.Row().Style(style.Align(style.Center)).Children(func() {
+							ui.Text(byline).Style(style.FontSize(13), style.TextColor(p.muted))
+							a.link(pl.Author, 13, p.muted, p.text, r)
+						})
 					} else {
-						ui.Text(name).Style(style.FontSize(13), style.TextColor(p.muted))
+						ui.Text(byline+pl.Author).Style(style.FontSize(13), style.TextColor(p.muted))
 					}
 				}
 				if pl.Description != "" {
