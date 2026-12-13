@@ -298,7 +298,7 @@ func (a *app) npRelatedCard(key string, item ytmusic.CardItem, width float32) {
 		a.coverImageTinted(item.Thumbnail, width, 10, true, npCard, npWhite.Alpha(0.35))
 		ui.Text(item.Title).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(npWhite.Alpha(0.9)), s.MaxLines(2)).Tooltip(item.Title)
 		if item.Subtitle != "" {
-			ui.Text(item.Subtitle).Style(s.FontSize(11.5), s.TextColor(npWhite.Alpha(0.45)), s.SingleLine(true)).Tooltip(item.Subtitle)
+			a.cardSubtitle(item, 11.5, npWhite.Alpha(0.45), npWhite)
 		}
 	})
 }

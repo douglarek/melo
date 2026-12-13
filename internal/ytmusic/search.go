@@ -284,9 +284,9 @@ func parseResponsiveListItem(r map[string]any, res *SearchResult) {
 	case strings.HasPrefix(browseID, "UC") || pageType == "MUSIC_PAGE_TYPE_ARTIST":
 		res.Artists = append(res.Artists, ArtistRef{ID: browseID, Name: title, Thumbnail: thumbURL})
 	case strings.HasPrefix(browseID, "MPREb_") || pageType == "MUSIC_PAGE_TYPE_ALBUM":
-		res.Albums = append(res.Albums, AlbumItem{ID: browseID, Title: title, Artist: subtitle, Thumbnail: thumbURL})
+		res.Albums = append(res.Albums, AlbumItem{ID: browseID, Title: title, Artist: subtitle, Thumbnail: thumbURL, Artists: extractArtistsFromRuns(col1Runs)})
 	case strings.HasPrefix(browseID, "VL") || strings.HasPrefix(browseID, "PL") || pageType == "MUSIC_PAGE_TYPE_PLAYLIST":
-		res.Playlists = append(res.Playlists, PlaylistItem{ID: browseID, Title: title, Author: subtitle, Thumbnail: thumbURL})
+		res.Playlists = append(res.Playlists, PlaylistItem{ID: browseID, Title: title, Author: subtitle, Thumbnail: thumbURL, Artists: extractArtistsFromRuns(col1Runs)})
 	case IsPodcastShowID(browseID) || pageType == "MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE":
 		res.Podcasts = append(res.Podcasts, CardItem{ID: browseID, Title: title, Subtitle: subtitle, Thumbnail: thumbURL, Type: "podcast"})
 	case videoID != "":
@@ -303,9 +303,9 @@ func parseResponsiveListItem(r map[string]any, res *SearchResult) {
 	case strings.Contains(subtitle, "音乐人") || strings.Contains(subtitle, "Artist"):
 		res.Artists = append(res.Artists, ArtistRef{ID: browseID, Name: title, Thumbnail: thumbURL})
 	case strings.Contains(subtitle, "专辑") || strings.Contains(subtitle, "EP") || strings.Contains(subtitle, "Single"):
-		res.Albums = append(res.Albums, AlbumItem{ID: browseID, Title: title, Artist: subtitle, Thumbnail: thumbURL})
+		res.Albums = append(res.Albums, AlbumItem{ID: browseID, Title: title, Artist: subtitle, Thumbnail: thumbURL, Artists: extractArtistsFromRuns(col1Runs)})
 	case strings.Contains(subtitle, "歌单") || strings.Contains(subtitle, "播放列表"):
-		res.Playlists = append(res.Playlists, PlaylistItem{ID: browseID, Title: title, Author: subtitle, Thumbnail: thumbURL})
+		res.Playlists = append(res.Playlists, PlaylistItem{ID: browseID, Title: title, Author: subtitle, Thumbnail: thumbURL, Artists: extractArtistsFromRuns(col1Runs)})
 	}
 }
 

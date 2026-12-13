@@ -148,6 +148,9 @@ type CardItem struct {
 	Color     uint32 `json:"color,omitempty"`
 	Icon      string `json:"icon,omitempty"`
 	Track     *Track `json:"track,omitempty"`
+	// Artists are the names the subtitle links, as "Artist • Views" makes
+	// them, so a shelf card opens a page by clicking the name.
+	Artists []ArtistRef `json:"artists,omitempty"`
 }
 
 // Section is a group of items on Home, Explore, or Charts.
@@ -184,6 +187,8 @@ type PlaylistItem struct {
 	Author     string `json:"author"`
 	Thumbnail  string `json:"thumbnail"`
 	TrackCount string `json:"trackCount"`
+	// Artists are the linked names of the author line, where it has them.
+	Artists []ArtistRef `json:"artists,omitempty"`
 }
 
 // Playlist represents a full playlist with tracks.
@@ -211,6 +216,8 @@ type AlbumItem struct {
 	Thumbnail string `json:"thumbnail"`
 	Type      string `json:"type"` // "album", "artist", "playlist", or "track"
 	Track     *Track `json:"track,omitempty"`
+	// Artists are the linked names of the artist line, where it has them.
+	Artists []ArtistRef `json:"artists,omitempty"`
 }
 
 // Album represents a full album with tracks.

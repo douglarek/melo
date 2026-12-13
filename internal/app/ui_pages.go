@@ -740,7 +740,61 @@ func (a *app) renderCardWithArt(item ytmusic.CardItem, loadArt bool) {
 		// Titles
 		ui.Text(item.Title).Style(style.FontSize(13), style.FontWeight(style.Bold), style.TextColor(p.text), style.MaxLines(2)).Tooltip(item.Title)
 		if item.Subtitle != "" {
-			ui.Text(item.Subtitle).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true)).Tooltip(item.Subtitle)
+			a.cardSubtitle(item, 12, p.muted, p.text)
+		}
+	})
+}
+
+// cardSubtitle shows a card's subtitle with the artist its names link: a
+// shelf says "Artist • 28万次观看", and clicking the name opens the artist
+// while the rest of the line stays as it was.
+func (a *app) cardSubtitle(item ytmusic.CardItem, size float32, color, hover style.Color) {
+	linked := map[string]ytmusic.ArtistRef{}
+	for _, ar := range item.Artists {
+		if ar.ID == "" {
+			continue
+		}
+		linked[ytmusic.CleanArtistName(ar.Name)] = ar
+	}
+	// A name no page backs is no link: the line keeps the text it had.
+	var parts []string
+	for _, part := range strings.Split(item.Subtitle, "•") {
+		if text := strings.TrimSpace(part); text != "" {
+			parts = append(parts, text)
+		}
+	}
+	if len(linked) == 0 || len(parts) == 0 {
+		ui.Text(item.Subtitle).Style(style.FontSize(size), style.TextColor(color), style.SingleLine(true)).Tooltip(item.Subtitle)
+		return
+	}
+	// The last part takes the room left, and the ellipsis with it.
+	sizing := func(last bool) []style.Attr {
+		if last {
+			return []style.Attr{style.Grow(1), style.MinWidth(0), style.SingleLine(true)}
+		}
+		return []style.Attr{style.NoShrink(true), style.SingleLine(true)}
+	}
+	row := ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Overflow(style.Clip)).Tooltip(item.Subtitle)
+	row.Children(func() {
+		for i, text := range parts {
+			if i > 0 {
+				ui.Text(" • ").Style(style.FontSize(size), style.TextColor(color), style.NoShrink(true))
+			}
+			last := i == len(parts)-1
+			attrs := append([]style.Attr{style.FontSize(size), style.TextColor(color)}, sizing(last)...)
+			if ar, ok := linked[text]; ok {
+				link := ui.Row().Style(append([]style.Attr{style.Align(style.Center), style.Cursor(style.CursorPointer)}, sizing(last)...)...)
+				link.OnClick(func() {
+					a.setNowPlaying(false)
+					a.open(artistRoute(ar, ytmusic.SearchArtists))
+					a.touch()
+				})
+				link.Children(func() {
+					ui.Text(text).Style(append(attrs, style.Hover(style.TextColor(hover), style.Underline(true)))...)
+				})
+				continue
+			}
+			ui.Text(text).Style(attrs...)
 		}
 	})
 }

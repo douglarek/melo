@@ -531,6 +531,7 @@ func parseResponsiveAsCard(r map[string]any) CardItem {
 		Thumbnail: thumbURL,
 		Type:      itemType,
 		Track:     track,
+		Artists:   artists,
 	}
 }
 

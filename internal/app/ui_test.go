@@ -2733,3 +2733,56 @@ func TestNowPlayingToggleRemakesOnlyTheChrome(t *testing.T) {
 		}
 	}
 }
+
+// TestCardSubtitleLinksTheArtist: a shelf card says "Artist • Views", and
+// clicking the name opens the artist instead of the card's own page.
+func TestCardSubtitleLinksTheArtist(t *testing.T) {
+	a := newTestApp(t)
+	a.homeSections = []ytmusic.Section{{
+		Title: "再听一遍",
+		Items: []ytmusic.CardItem{{
+			ID:       "VLmature",
+			Title:    "成熟味歌单",
+			Subtitle: "HaHa Lin • 播放次数: 1853万",
+			Type:     "playlist",
+			Artists:  []ytmusic.ArtistRef{{ID: "UCartist1", Name: "HaHa Lin"}},
+		}},
+	}}
+
+	tt := ui.NewTester(a.view, 1200, 800)
+	for range 3 {
+		tt.Frame()
+	}
+	name, ok := tt.Find("HaHa Lin")
+	if !ok {
+		t.Fatal("the card did not show the artist's name")
+	}
+	tail, ok := tt.Find("播放次数: 1853万")
+	if !ok {
+		t.Fatal("the card did not show the rest of the subtitle")
+	}
+	if tail.X+tail.W > name.X+150+1 {
+		t.Fatalf("the subtitle runs past the card: %v past %v", tail, name)
+	}
+	if err := tt.Click("HaHa Lin"); err != nil {
+		t.Fatalf("click the artist in the subtitle: %v", err)
+	}
+	tt.Frame()
+	if a.route.page != pageArtist || a.route.id != "UCartist1" {
+		t.Fatalf("route = %+v, want the artist's page", a.route)
+	}
+
+	// The rest of the card still opens what it names.
+	a.route = route{page: pageHome}
+	a.touch()
+	for range 3 {
+		tt.Frame()
+	}
+	if err := tt.Click("成熟味歌单"); err != nil {
+		t.Fatalf("click the card: %v", err)
+	}
+	tt.Frame()
+	if a.route.page != pagePlaylist || a.route.id != "VLmature" {
+		t.Fatalf("route = %+v, want the playlist", a.route)
+	}
+}

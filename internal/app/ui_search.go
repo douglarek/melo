@@ -166,6 +166,7 @@ func (a *app) viewSearch() {
 					Subtitle:  al.Artist,
 					Thumbnail: al.Thumbnail,
 					Type:      "album",
+					Artists:   al.Artists,
 				}
 			}
 			a.renderSection(searchKey+"-albums", ytmusic.Section{Title: locales.Albums(), Items: items})
@@ -181,6 +182,7 @@ func (a *app) viewSearch() {
 					Subtitle:  pl.Author,
 					Thumbnail: pl.Thumbnail,
 					Type:      "playlist",
+					Artists:   pl.Artists,
 				}
 			}
 			a.renderSection(searchKey+"-playlists", ytmusic.Section{Title: locales.Playlists(), Items: items})

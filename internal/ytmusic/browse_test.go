@@ -682,3 +682,31 @@ func TestBrowseGuideSkipsUpgradeAndNavEntries(t *testing.T) {
 		}
 	}
 }
+
+// TestParseResponsiveCardKeepsLinkedArtists: a shelf card carries the artist
+// names its subtitle links, so clicking the name can open the artist.
+func TestParseResponsiveCardKeepsLinkedArtists(t *testing.T) {
+	runOf := func(text string, browseID string) map[string]any {
+		m := map[string]any{"text": text}
+		if browseID != "" {
+			m["navigationEndpoint"] = map[string]any{"browseEndpoint": map[string]any{"browseId": browseID}}
+		}
+		return m
+	}
+	r := map[string]any{
+		"flexColumns": []any{
+			map[string]any{"musicResponsiveListItemFlexColumnRenderer": map[string]any{"text": map[string]any{"runs": []any{runOf("成熟味歌单", "")}}}},
+			map[string]any{"musicResponsiveListItemFlexColumnRenderer": map[string]any{"text": map[string]any{"runs": []any{
+				runOf("HaHa Lin", "UChahalin"), runOf(" • ", ""), runOf("28万次观看", ""),
+			}}}},
+		},
+		"navigationEndpoint": map[string]any{"browseEndpoint": map[string]any{"browseId": "VLmature"}},
+	}
+	item := parseResponsiveAsCard(r)
+	if item.Subtitle != "HaHa Lin • 28万次观看" {
+		t.Fatalf("subtitle = %q", item.Subtitle)
+	}
+	if len(item.Artists) != 1 || item.Artists[0].ID != "UChahalin" || item.Artists[0].Name != "HaHa Lin" {
+		t.Fatalf("artists = %+v, want the linked name", item.Artists)
+	}
+}
