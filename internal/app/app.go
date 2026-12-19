@@ -661,13 +661,16 @@ func (a *app) loadLibrary() {
 	a.libraryLoading = true
 	a.libraryLoad++
 	load := a.libraryLoad
+	// Read the fetches before the goroutine starts: a test that puts them
+	// back when the test ends must not race the load it started.
+	playlistsFn, itemsFn, likedFn := browseLibraryPlaylists, browseLibraryItems, browseLikedPlaylist
 	go func() {
 		ctx, cancel := context.WithTimeout(acctCtx, 15*time.Second)
 		defer cancel()
 
-		playlists, _ := browseLibraryPlaylists(ctx)
-		items, _ := browseLibraryItems(ctx)
-		liked, _ := browseLikedPlaylist(ctx)
+		playlists, _ := playlistsFn(ctx)
+		items, _ := itemsFn(ctx)
+		liked, _ := likedFn(ctx)
 
 		a.post(func() {
 			// The load that set the flag clears it, even when the account
@@ -1553,10 +1556,11 @@ func (a *app) fetchLiked(force bool) {
 	a.likedLoading = true
 	a.likedLoad++
 	load := a.likedLoad
+	fetch := browseLikedSongs
 	go func() {
 		ctx, cancel := context.WithTimeout(accCtx, 15*time.Second)
 		defer cancel()
-		liked, _ := browseLikedSongs(ctx)
+		liked, _ := fetch(ctx)
 		a.post(func() {
 			if a.likedLoad == load {
 				a.likedLoading = false
