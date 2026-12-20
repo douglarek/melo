@@ -1,11 +1,15 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
+
+	"github.com/douglarek/melo/internal/webcookies"
 )
 
 // secureUserDataDir tightens the permissions of data written by MyGo and
@@ -43,13 +47,20 @@ func secureUserDataDirAt(dir string) {
 }
 
 // clearDefaultBrowserData removes what the login window stored in the
-// default WebView session. New logins use an ephemeral session; this also
-// cleans up cookies left by older builds.
+// default WebView session. Desktop logins use an ephemeral session; on
+// Android the login window shares the WebView's one cookie jar, so this
+// clears what it left there too.
 func (a *app) clearDefaultBrowserData() {
 	if a.win == nil {
 		return
 	}
 	go func() {
+		if webcookies.Available() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = webcookies.Clear(ctx)
+			return
+		}
 		_ = mygo.DefaultSession().ClearData(mygo.SiteDataAll)
 	}()
 }

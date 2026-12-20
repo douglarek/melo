@@ -1,0 +1,9 @@
+{
+  "mobile": {
+    "id": "webcookies",
+    "android": {
+      "sources": ["android/*.kt"],
+      "class": "WebCookiesPlugin"
+    }
+  }
+}

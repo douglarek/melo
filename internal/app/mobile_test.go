@@ -127,3 +127,25 @@ func TestMobileModalsCloseOnBack(t *testing.T) {
 		}
 	})
 }
+
+func TestLoginCookiesComplete(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		cookie string
+		want   bool
+	}{
+		{"sapisid and sid", "SAPISID=token; SID=session", true},
+		{"secure sapisid and login info", "__Secure-3PAPISID=token; LOGIN_INFO=session", true},
+		{"secure sid", "SAPISID=token; __Secure-3PSID=session", true},
+		{"sapisid only", "SAPISID=token; PREF=lang=en", false},
+		{"session only", "SID=session; PREF=lang=en", false},
+		{"empty values", "SAPISID=; SID=", false},
+		{"none", "PREF=lang=en", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := loginCookiesComplete(tt.cookie); got != tt.want {
+				t.Fatalf("loginCookiesComplete(%q) = %v, want %v", tt.cookie, got, tt.want)
+			}
+		})
+	}
+}

@@ -2,7 +2,7 @@ package app
 
 import (
 	"context"
-	"fmt"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +13,7 @@ import (
 
 	"github.com/douglarek/melo/locales"
 
+	"github.com/douglarek/melo/internal/webcookies"
 	"github.com/douglarek/melo/internal/ytmusic"
 )
 
@@ -169,10 +170,22 @@ func (a *app) openWebLogin() {
 	loginURL := "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F"
 	ua := "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
 
-	// Keep Google's login cookies in memory instead of the persistent
-	// WebKit cookie database.
-	loginSession := mygo.NewEphemeralSession()
-	a.loginSession = loginSession
+	usePlugin := webcookies.Available()
+	var loginSession *mygo.Session
+	if runtime.GOOS != "android" && runtime.GOOS != "ios" {
+		// Keep Google's login cookies in memory instead of the persistent
+		// WebKit cookie database. Phones have neither the sessions this needs
+		// nor the cookie API, so Android reads its WebView's one cookie jar
+		// through internal/webcookies instead.
+		loginSession = mygo.NewEphemeralSession()
+		a.loginSession = loginSession
+	} else {
+		a.loginSession = nil
+	}
+	page := mygo.PageOptions{UserAgent: ua}
+	if loginSession != nil {
+		page.Session = loginSession
+	}
 
 	win := mygo.NewWindow(mygo.WindowOptions{
 		Title:     locales.SignInToYouTubeMusic(),
@@ -181,11 +194,9 @@ func (a *app) openWebLogin() {
 		MinWidth:  400,
 		MinHeight: 500,
 		URL:       loginURL,
-		Page:      mygo.PageOptions{Session: loginSession},
+		Page:      page,
 	})
 	a.loginWin = win
-
-	win.Page().SetUserAgent(ua)
 
 	checkCookies := func() bool {
 		select {
@@ -196,50 +207,49 @@ func (a *app) openWebLogin() {
 		if !a.authAttemptIsCurrent(attempt) {
 			return true
 		}
-		cookies, err := loginSession.Cookies.List(mygo.CookieFilter{URL: "https://music.youtube.com"})
-		if err != nil || len(cookies) == 0 {
+
+		var cookieStr string
+		switch {
+		case usePlugin:
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			cookies, err := webcookies.Cookies(ctx, "https://music.youtube.com/")
+			cancel()
+			if err != nil || cookies == "" {
+				return false
+			}
+			cookieStr = cookies
+		case loginSession != nil:
+			cookies, err := loginSession.Cookies.List(mygo.CookieFilter{URL: "https://music.youtube.com"})
+			if err != nil || len(cookies) == 0 {
+				return false
+			}
+			parts := make([]string, 0, len(cookies))
+			for _, c := range cookies {
+				parts = append(parts, c.Name+"="+c.Value)
+			}
+			cookieStr = strings.Join(parts, "; ")
+		default:
 			return false
 		}
-		hasSAPISID := false
-		hasSession := false
-		var parts []string
-		for _, c := range cookies {
-			parts = append(parts, fmt.Sprintf("%s=%s", c.Name, c.Value))
-			if c.Name == "SAPISID" || c.Name == "__Secure-3PAPISID" {
-				hasSAPISID = true
-			}
-			if c.Name == "SID" || c.Name == "LOGIN_INFO" || c.Name == "__Secure-3PSID" {
-				hasSession = true
-			}
+		if !loginCookiesComplete(cookieStr) {
+			return false
 		}
-
-		if hasSAPISID && hasSession {
-			cookieStr := strings.Join(parts, "; ")
-			stop()
-			a.post(func() {
-				if !a.authAttemptIsCurrent(attempt) {
-					return
-				}
-				if a.loginWin == win {
-					a.loginWin.Close()
-					a.loginWin = nil
-				}
-				if a.loginSession == loginSession {
-					a.loginSession = nil
-				}
-				a.saveCookieSession(cookieStr, attempt)
-			})
-			return true
-		}
-		return false
+		stop()
+		a.post(func() {
+			if !a.authAttemptIsCurrent(attempt) {
+				return
+			}
+			if a.loginWin == win {
+				a.loginWin.Close()
+				a.loginWin = nil
+			}
+			if a.loginSession == loginSession {
+				a.loginSession = nil
+			}
+			a.saveCookieSession(cookieStr, attempt)
+		})
+		return true
 	}
-
-	win.Page().OnDidNavigate(func(navURL string) {
-		if strings.Contains(navURL, "music.youtube.com") {
-			time.Sleep(600 * time.Millisecond)
-			checkCookies()
-		}
-	})
 
 	go func() {
 		ticker := time.NewTicker(1500 * time.Millisecond)
@@ -270,6 +280,25 @@ func (a *app) openWebLogin() {
 			}
 		})
 	})
+}
+
+// loginCookiesComplete reports whether a Cookie header carries the Google
+// sign-in cookies the app signs its requests with.
+func loginCookiesComplete(cookie string) bool {
+	var hasSAPISID, hasSession bool
+	for part := range strings.SplitSeq(cookie, ";") {
+		name, value, ok := strings.Cut(strings.TrimSpace(part), "=")
+		if !ok || value == "" {
+			continue
+		}
+		switch name {
+		case "SAPISID", "__Secure-3PAPISID":
+			hasSAPISID = true
+		case "SID", "LOGIN_INFO", "__Secure-3PSID":
+			hasSession = true
+		}
+	}
+	return hasSAPISID && hasSession
 }
 
 func (a *app) saveCookieSession(cookie string, attempt uint64) {
