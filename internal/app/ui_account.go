@@ -21,6 +21,16 @@ var (
 	openWebLoginWindow = func(a *app) { a.openWebLogin() }
 )
 
+const (
+	googleLoginURL = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F"
+	// The YouTube Music login flow. The template and the redirect through
+	// YouTube's signin handler are what the YouTube Music web client uses;
+	// the generic ServiceLogin flow does not reliably complete in a phone
+	// WebView.
+	googleLoginURLMobile = "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F"
+	googleLoginUA        = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
+)
+
 func (a *app) beginAuthAttempt() uint64 {
 	a.authMu.Lock()
 	defer a.authMu.Unlock()
@@ -167,8 +177,15 @@ func (a *app) openWebLogin() {
 	var doneOnce sync.Once
 	stop := func() { doneOnce.Do(func() { close(done) }) }
 
-	loginURL := "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F"
-	ua := "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
+	loginURL := googleLoginURL
+	ua := googleLoginUA
+	if runtime.GOOS == "android" || runtime.GOOS == "ios" {
+		// Phones use the WebView's own UA; Google's sign-in page behaves
+		// differently when a desktop Safari UA is presented by a phone
+		// WebView.
+		loginURL = googleLoginURLMobile
+		ua = ""
+	}
 
 	usePlugin := webcookies.Available()
 	var loginSession *mygo.Session
