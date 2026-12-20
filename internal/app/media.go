@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+
+	"github.com/douglarek/melo/internal/mediasession"
 )
 
 // mediaCommands are what the media keys and the system's media controls may
@@ -14,7 +16,11 @@ const mediaCommands = mygo.MediaPlay | mygo.MediaPause | mygo.MediaStop |
 // setupMediaKeys has the media keys of keyboards and headsets, and the
 // system's own media controls, drive the player.
 func (a *app) setupMediaKeys() {
-	mygo.NowPlaying.OnCommand(a.handleMediaCommand)
+	if mediasession.Available() {
+		mediasession.OnCommand(a.handleMediaCommand)
+	} else {
+		mygo.NowPlaying.OnCommand(a.handleMediaCommand)
+	}
 }
 
 func (a *app) handleMediaCommand(cmd mygo.MediaCommand, pos time.Duration) {
@@ -39,7 +45,11 @@ func (a *app) handleMediaCommand(cmd mygo.MediaCommand, pos time.Duration) {
 func (a *app) publishNowPlaying() {
 	cur := a.pl.Current()
 	if cur == nil {
-		mygo.NowPlaying.Clear()
+		if mediasession.Available() {
+			_ = mediasession.Clear()
+		} else {
+			mygo.NowPlaying.Clear()
+		}
 		a.mediaTrackID, a.mediaArtwork, a.mediaDuration = "", "", 0
 		return
 	}
@@ -60,21 +70,37 @@ func (a *app) publishNowPlaying() {
 		artURL = cur.Thumbnail
 	}
 	if a.mediaTrackID == cur.ID && a.mediaArtwork == artURL && a.mediaDuration == dur {
-		mygo.NowPlaying.SetPlayback(state, pos)
+		if mediasession.Available() {
+			_ = mediasession.SetPlayback(a.pl.Playing(), pos)
+		} else {
+			mygo.NowPlaying.SetPlayback(state, pos)
+		}
 		return
 	}
 
 	a.mediaTrackID, a.mediaArtwork, a.mediaDuration = cur.ID, artURL, dur
-	mygo.NowPlaying.Set(mygo.NowPlayingInfo{
-		Title:    cur.Title,
-		Artist:   cur.ArtistNames(),
-		Album:    cur.Album.Name,
-		Artwork:  art,
-		Duration: dur,
-		Position: pos,
-		State:    state,
-		Commands: mediaCommands,
-	})
+	if mediasession.Available() {
+		_ = mediasession.Set(mediasession.Info{
+			Title:    cur.Title,
+			Artist:   cur.ArtistNames(),
+			Album:    cur.Album.Name,
+			Artwork:  art,
+			Duration: dur,
+			Position: pos,
+			Playing:  a.pl.Playing(),
+		})
+	} else {
+		mygo.NowPlaying.Set(mygo.NowPlayingInfo{
+			Title:    cur.Title,
+			Artist:   cur.ArtistNames(),
+			Album:    cur.Album.Name,
+			Artwork:  art,
+			Duration: dur,
+			Position: pos,
+			State:    state,
+			Commands: mediaCommands,
+		})
+	}
 }
 
 // syncMediaArtwork shows the artwork of what plays once it is loaded, which
