@@ -162,16 +162,18 @@ const npSlide = 450 * time.Millisecond
 // over the page under it. The page under it is not built again while it
 // slides: only the layer's pose moves.
 func (a *app) nowPlayingLayer(c *ui.Context) {
-	ui.Show(a.npShown, func() {
-		layer := ui.Box().Key("now-playing-layer").Style(
-			style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
-			ui.Animate(&ui.Transition{Animation: npSpring, Pose: true, Opacity: true}),
-			style.Enter(style.Y(npLift), style.Opacity(0)),
-			style.Exit(style.Y(npLift), style.Opacity(0)),
-		)
-		layer.Children(func() {
-			ui.DynamicOn(a.regionKey(c), func(regionKey) {
-				a.nowPlayingView()
+	ui.Overlay(func() {
+		ui.Show(a.npShown, func() {
+			layer := ui.Box().Key("now-playing-layer").Style(
+				style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+				ui.Animate(&ui.Transition{Animation: npSpring, Pose: true, Opacity: true}),
+				style.Enter(style.Y(npLift), style.Opacity(0)),
+				style.Exit(style.Y(npLift), style.Opacity(0)),
+			)
+			layer.Children(func() {
+				ui.DynamicOn(a.regionKey(c), func(regionKey) {
+					a.nowPlayingView()
+				})
 			})
 		})
 	})
@@ -187,6 +189,11 @@ var npSpring = ui.Animation{Spring: ui.SpringOptions{Duration: npSlide, Bounce: 
 // syncNowPlayingWindowButtons lights the window's buttons for the dark view
 // while it shows, and back for the appearance's own once it is gone.
 func (a *app) syncNowPlayingWindowButtons() {
+	if a.nowPlayingOpen {
+		mygo.SystemBars.SetStyle(mygo.BarStyleLight)
+	} else {
+		mygo.SystemBars.SetStyle(mygo.BarStyleAuto)
+	}
 	if a.win == nil {
 		return
 	}
@@ -266,9 +273,16 @@ func (a *app) nowPlayingView() {
 		)
 		overlay.Children(func() {
 			a.npBackdrop(tint, w)
-			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-				a.npTopBar()
-				a.npBody(cur, w, h)
+			// The backdrop fills the window, under the status bar as well;
+			// the controls stay out of what covers its edges.
+			ui.DynamicOn(c.SafeArea().Get, func(safe ui.Insets) {
+				ui.Column().Style(
+					style.Width(style.Fill), style.Height(style.Fill),
+					style.Padding(safe.Top, safe.Right, safe.Bottom, safe.Left),
+				).Children(func() {
+					a.npTopBar()
+					a.npBody(cur, w, h)
+				})
 			})
 		})
 	})
