@@ -9,6 +9,15 @@ import (
 
 func (a *app) settingsModalView() {
 	p := a.pal
+	c := ui.Current()
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		a.settingsModalOpen = false
+		a.touch()
+	})
+	dialogWidth := float32(460)
+	if a.narrow(c) {
+		dialogWidth = max(float32(280), c.Size().Get().Width-32)
+	}
 
 	backdrop := ui.Box().Key("settings-backdrop").Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGBA(0, 0, 0, 0.65)), s.Align(s.Center), s.Justify(s.Center))
 	backdrop.OnClick(func() {
@@ -17,7 +26,7 @@ func (a *app) settingsModalView() {
 	})
 
 	backdrop.Children(func() {
-		dialog := ui.Column().Key("settings-dialog").Style(s.Width(460), s.MaxHeight(s.Percent(94)), s.Radius(16), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline), s.Padding(20), s.Gap(18), s.Shadow(s.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: s.RGBA(0, 0, 0, 0.5)}))
+		dialog := ui.Column().Key("settings-dialog").Style(s.Width(dialogWidth), s.MaxHeight(s.Percent(94)), s.Radius(16), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline), s.Padding(20), s.Gap(18), s.Shadow(s.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: s.RGBA(0, 0, 0, 0.5)}))
 		dialog.OnClick(func() {
 			// Prevent event propagation to backdrop
 		})

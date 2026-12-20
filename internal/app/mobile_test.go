@@ -1,0 +1,129 @@
+package app
+
+import (
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/douglarek/melo/internal/ytmusic"
+	"github.com/douglarek/melo/locales"
+)
+
+func TestMobileNavigationDrawer(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+
+	if _, ok := tt.Find(locales.SignInWithGoogle()); ok {
+		t.Fatal("the desktop sidebar is showing on a phone")
+	}
+	if err := tt.Click(locales.Navigation()); err != nil {
+		t.Fatalf("open the navigation drawer: %v", err)
+	}
+	tt.Advance(500 * time.Millisecond)
+	if _, ok := tt.Find(locales.SignInWithGoogle()); !ok {
+		t.Fatal("the navigation drawer did not open")
+	}
+	if err := tt.Click(locales.Explore()); err != nil {
+		t.Fatalf("open Explore from the drawer: %v", err)
+	}
+	tt.Frame()
+	if a.route.page != pageExplore {
+		t.Fatalf("route = %v, want Explore", a.route.page)
+	}
+	if a.mobileMenuShown.Peek() {
+		t.Fatal("the navigation drawer stayed open after navigating")
+	}
+
+	tt.Resize(1200, 800)
+	if _, ok := tt.Find(locales.Navigation()); ok {
+		t.Fatal("the phone navigation button is showing on the desktop layout")
+	}
+	if _, ok := tt.Find(locales.SignInWithGoogle()); !ok {
+		t.Fatal("the desktop sidebar did not come back after resizing")
+	}
+}
+
+func TestMobileBackButton(t *testing.T) {
+	a := newTestApp(t)
+	a.route = route{page: pageExplore}
+	a.history = []route{{page: pageHome}}
+
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+	if err := tt.Click(locales.Back()); err != nil {
+		t.Fatalf("click back: %v", err)
+	}
+	if a.route.page != pageHome {
+		t.Fatalf("route = %v, want Home", a.route.page)
+	}
+}
+
+func TestMobileDrawerClosesOnBack(t *testing.T) {
+	a := newTestApp(t)
+	a.mobileMenuShown.Set(true)
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Advance(500 * time.Millisecond)
+	if _, ok := tt.Find(locales.SignInWithGoogle()); !ok {
+		t.Fatal("the navigation drawer did not open")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if a.mobileMenuShown.Peek() {
+		t.Fatal("Escape did not close the navigation drawer")
+	}
+}
+
+func TestMobileNowPlayingLayout(t *testing.T) {
+	a := newTestApp(t)
+	a.pl.SetQueue([]ytmusic.Track{{
+		ID:         "track1",
+		Title:      "晴天",
+		Artists:    []ytmusic.ArtistRef{{Name: "周杰伦"}},
+		DurationMs: 269000,
+	}}, 0)
+
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+	if _, ok := tt.Find(locales.Volume()); ok {
+		t.Fatal("the phone player bar shows the desktop volume control")
+	}
+
+	a.setNowPlaying(true)
+	tt.Advance(700 * time.Millisecond)
+	if _, ok := tt.Find(locales.Volume()); ok {
+		t.Fatal("the phone Now Playing view shows the desktop volume control")
+	}
+	if _, ok := tt.Find(locales.Lyrics()); !ok {
+		t.Fatal("the phone Now Playing view has no Lyrics tab")
+	}
+
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if a.nowPlayingOpen {
+		t.Fatal("Escape did not close Now Playing")
+	}
+}
+
+func TestMobileModalsCloseOnBack(t *testing.T) {
+	t.Run("settings", func(t *testing.T) {
+		a := newTestApp(t)
+		a.openSettings()
+		tt := ui.NewTester(a.view, 390, 844)
+		tt.Frame()
+		tt.Key(0, ui.KeyEscape)
+		if a.settingsModalOpen {
+			t.Fatal("Escape did not close Settings")
+		}
+	})
+	t.Run("account", func(t *testing.T) {
+		a := newTestApp(t)
+		a.openLogin()
+		tt := ui.NewTester(a.view, 390, 844)
+		tt.Frame()
+		tt.Key(0, ui.KeyEscape)
+		if a.accountModalOpen {
+			t.Fatal("Escape did not close the account dialog")
+		}
+	})
+}

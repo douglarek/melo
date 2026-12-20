@@ -37,12 +37,22 @@ func (a *app) authAttemptIsCurrent(attempt uint64) bool {
 }
 
 func (a *app) openLogin() {
+	a.closeMobileMenu()
 	a.accountModalOpen = true
 	a.touch()
 }
 
 func (a *app) accountModalView() {
 	p := a.pal
+	c := ui.Current()
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		a.accountModalOpen = false
+		a.touch()
+	})
+	dialogWidth := float32(440)
+	if a.narrow(c) {
+		dialogWidth = max(float32(280), c.Size().Get().Width-32)
+	}
 
 	// Backdrop modal
 	backdrop := ui.Box().Key("account-backdrop").Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGBA(0, 0, 0, 0.65)), s.Align(s.Center), s.Justify(s.Center))
@@ -53,7 +63,7 @@ func (a *app) accountModalView() {
 
 	backdrop.Children(func() {
 		// Dialog Card
-		dialog := ui.Column().Key("account-dialog").Style(s.Width(440), s.Radius(16), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline), s.Padding(24), s.Gap(20), s.Shadow(s.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: s.RGBA(0, 0, 0, 0.5)}))
+		dialog := ui.Column().Key("account-dialog").Style(s.Width(dialogWidth), s.MaxHeight(s.Percent(94)), s.Radius(16), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline), s.Padding(24), s.Gap(20), s.Shadow(s.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: s.RGBA(0, 0, 0, 0.5)}))
 		dialog.OnClick(func() {
 			// Stop backdrop click propagation
 		})

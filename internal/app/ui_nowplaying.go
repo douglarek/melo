@@ -420,6 +420,15 @@ func npMetrics(w, h float32) npLayout {
 }
 
 func (a *app) npBody(cur *ytmusic.Track, w, h float32) {
+	if w < mobileBreakpoint {
+		if h < 560 && w >= 560 {
+			a.npWideShortBody(cur, w, h)
+			return
+		}
+		a.npMobileBody(cur, w, h)
+		return
+	}
+
 	m := npMetrics(w, h)
 
 	ui.Row().Key("np-body").Style(style.Grow(1), style.Width(style.Fill), style.Padding(0, m.inset, npBottomPadding, m.inset), style.Gap(npSideGap), style.Align(style.Stretch)).Children(func() {
@@ -438,6 +447,57 @@ func (a *app) npBody(cur *ytmusic.Track, w, h float32) {
 			}
 			a.npTabs()
 			a.npPaneContent(cur, m.paneW, m.rowH-m.paneTop-npTabsHeight)
+		})
+	})
+}
+
+// npWideShortBody is Now Playing on a phone turned sideways: there is too
+// little height for the cover and controls above the pane, so the cover and
+// controls keep a column on the start side and the pane takes the rest.
+func (a *app) npWideShortBody(cur *ytmusic.Track, w, h float32) {
+	const inset, gap = float32(24), float32(24)
+	sideW := min(max(w*0.32, 252), 320)
+	cover := min(sideW-40, max(float32(84), h*0.28))
+	paneW := w - 2*inset - sideW - gap
+	rowH := h - npTopBarHeight - 12
+	ui.Row().Key("np-body").Style(style.Grow(1), style.Width(style.Fill), style.Padding(0, inset, 12, inset), style.Gap(gap), style.Align(style.Stretch)).Children(func() {
+		ui.Column().Key("np-side").Style(style.Width(sideW), style.Height(style.Fill), style.Justify(style.Center)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
+				a.npCover(cur, cover)
+			})
+			a.npInfo(cur)
+			a.npScrubber()
+			a.npTimes()
+			a.npTransport()
+		})
+		ui.Column().Key("np-pane").Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Height(style.Fill)).Children(func() {
+			a.npTabs()
+			ui.Box().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
+				a.npPaneContent(cur, paneW, rowH-npTabsHeight)
+			})
+		})
+	})
+}
+
+// npMobileBody is Now Playing on a phone: the cover and controls run down the
+// window, with the tabs and their pane taking the room that is left. The
+// volume slider is a desktop gesture; phones have their own volume keys.
+func (a *app) npMobileBody(cur *ytmusic.Track, w, h float32) {
+	const inset = float32(16)
+	cover := min(w-2*inset, max(float32(120), h*0.24))
+	ui.Column().Key("np-body").Style(style.Grow(1), style.Width(style.Fill), style.Padding(0, inset, 12, inset), style.Gap(6), style.MinHeight(0)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
+			a.npCover(cur, cover)
+		})
+		a.npInfo(cur)
+		a.npScrubber()
+		a.npTimes()
+		a.npTransport()
+		ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
+			a.npTabs()
+			ui.Box().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
+				a.npPaneContent(cur, w-2*inset, 0)
+			})
 		})
 	})
 }
@@ -476,9 +536,14 @@ func (a *app) npCover(cur *ytmusic.Track, size float32) {
 }
 
 func (a *app) npInfo(cur *ytmusic.Track) {
-	ui.Column().Style(style.Width(style.Fill), style.Margin(26, 0, 0, 0), style.Gap(6)).Children(func() {
+	narrow := a.narrow(ui.Current())
+	top, titleSize := float32(26), float32(22)
+	if narrow {
+		top, titleSize = 10, 19
+	}
+	ui.Column().Style(style.Width(style.Fill), style.Margin(top, 0, 0, 0), style.Gap(6)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(2)).Children(func() {
-			ui.Text(cur.Title).Style(style.FontSize(22), style.FontWeight(700), style.LetterSpacing(-0.3), style.TextColor(npWhite), style.SingleLine(true), style.Grow(1), style.MinWidth(0)).Tooltip(cur.Title)
+			ui.Text(cur.Title).Style(style.FontSize(titleSize), style.FontWeight(700), style.LetterSpacing(-0.3), style.TextColor(npWhite), style.SingleLine(true), style.Grow(1), style.MinWidth(0)).Tooltip(cur.Title)
 			a.npLikeButton(*cur)
 			a.npMoreButton(*cur)
 		})
@@ -585,7 +650,11 @@ func (a *app) npScrubber() {
 		durSec = 1
 	}
 	hot := ui.NewSignal(false)
-	s := ui.SliderBase(a.posSig, 0, durSec).Key("np-scrub").Style(style.Height(18), style.Padding(0, 7, 0, 7), style.Margin(20, 0, 0, 0), style.Cursor(style.CursorPointer)).FocusRing(false).Label(locales.PlaybackPosition())
+	top := float32(20)
+	if a.narrow(ui.Current()) {
+		top = 10
+	}
+	s := ui.SliderBase(a.posSig, 0, durSec).Key("np-scrub").Style(style.Height(18), style.Padding(0, 7, 0, 7), style.Margin(top, 0, 0, 0), style.Cursor(style.CursorPointer)).FocusRing(false).Label(locales.PlaybackPosition())
 	// The press and its release come to the bar wherever the pointer is, and
 	// go on to the slider, which follows it: the position holds where the
 	// pointer put it, seeking there as it lets go.
@@ -662,7 +731,12 @@ func (a *app) npTimes() {
 }
 
 func (a *app) npTransport() {
-	ui.Row().Style(style.Width(style.Fill), style.Margin(16, 0, 0, 0), style.Height(56), style.Align(style.Center), style.Justify(style.Center), style.Gap(10)).Children(func() {
+	narrow := a.narrow(ui.Current())
+	top, height, gap := float32(16), float32(56), float32(10)
+	if narrow {
+		top, height, gap = 6, 48, 4
+	}
+	ui.Row().Style(style.Width(style.Fill), style.Margin(top, 0, 0, 0), style.Height(height), style.Align(style.Center), style.Justify(style.Center), style.Gap(gap)).Children(func() {
 		a.npIconButton("np-shuffle", iconShuffle, 18, locales.Shuffle(), a.pl.Shuffle(), func() {
 			a.pl.SetShuffle(!a.pl.Shuffle())
 		})
@@ -678,8 +752,12 @@ func (a *app) npTransport() {
 }
 
 func (a *app) npIconButton(key string, icon *ui.SVG, size float32, label string, on bool, onClick func()) {
+	buttonSize := float32(40)
+	if a.narrow(ui.Current()) {
+		buttonSize = 36
+	}
 	btn := ui.Box().Key(key).Label(label).Style(
-		style.Width(40), style.Height(40), style.Radius(20), style.Align(style.Center), style.Justify(style.Center),
+		style.Width(buttonSize), style.Height(buttonSize), style.Radius(buttonSize/2), style.Align(style.Center), style.Justify(style.Center),
 		style.Cursor(style.CursorPointer), style.NoShrink(true),
 		style.Hover(style.Background(style.RGBA(255, 255, 255, 0.08))),
 	)
@@ -703,8 +781,12 @@ func (a *app) npPlayButton() {
 		if active {
 			label = locales.Pause()
 		}
+		size, iconSize := float32(56), float32(36)
+		if a.narrow(ui.Current()) {
+			size, iconSize = 48, 30
+		}
 		btn := ui.Box().Key("np-play").Label(label).Style(
-			style.Width(56), style.Height(56), style.Radius(28), style.Align(style.Center), style.Justify(style.Center),
+			style.Width(size), style.Height(size), style.Radius(size/2), style.Align(style.Center), style.Justify(style.Center),
 			style.Cursor(style.CursorPointer),
 			style.Hover(style.Background(style.RGBA(255, 255, 255, 0.08))),
 		)
@@ -717,7 +799,7 @@ func (a *app) npPlayButton() {
 			if active {
 				icon = iconPause
 			}
-			ui.Icon(icon).Style(style.Width(36), style.Height(36), style.TextColor(npWhite))
+			ui.Icon(icon).Style(style.Width(iconSize), style.Height(iconSize), style.TextColor(npWhite))
 		})
 	})
 }

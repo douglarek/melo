@@ -214,6 +214,7 @@ type app struct {
 	mediaDuration     time.Duration
 	lastPlayedTrackID string
 	chromeSig         *ui.Signal[uint64]
+	mobileMenuShown   *ui.Signal[bool]
 	uiActive          bool
 	uiLoading         bool
 	uiTrackID         string
@@ -358,6 +359,7 @@ func (a *app) initView() {
 	a.lyricSig = ui.NewSignal(uint64(0))
 	a.chromeSig = ui.NewSignal(uint64(0))
 	a.volSig = ui.NewSignal(float64(0))
+	a.mobileMenuShown = ui.NewSignal(false)
 	a.chartCountry = ui.NewSignal("")
 	a.searchQuery = ui.NewSignal("")
 	a.trackNotifSig = ui.NewSignal(a.settings.TrackNotifications)
@@ -707,6 +709,7 @@ func (a *app) loadLibrary() {
 }
 
 func (a *app) open(r route) {
+	a.closeMobileMenu()
 	if a.route == r {
 		return
 	}
@@ -720,6 +723,7 @@ func (a *app) open(r route) {
 }
 
 func (a *app) back() {
+	a.closeMobileMenu()
 	if len(a.history) == 0 {
 		return
 	}
@@ -734,6 +738,7 @@ func (a *app) back() {
 }
 
 func (a *app) forward() {
+	a.closeMobileMenu()
 	if len(a.forwardHistory) == 0 {
 		return
 	}
@@ -745,6 +750,14 @@ func (a *app) forward() {
 	a.contentScroll.ScrollTo(0, 0)
 	a.loadCurrentRoute()
 	a.releaseMemorySoon()
+}
+
+// closeMobileMenu hides the navigation drawer. The drawer's own controls and
+// Android's back close it too; navigating away cannot leave it over the page.
+func (a *app) closeMobileMenu() {
+	if a.mobileMenuShown != nil {
+		a.mobileMenuShown.Set(false)
+	}
 }
 
 // routeKey identifies a page for its enter and exit transition.

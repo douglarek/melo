@@ -281,6 +281,7 @@ func (a *app) viewLibrary() {
 
 func (a *app) libraryFilters() {
 	p := a.pal
+	narrow := a.narrow(ui.Current())
 	filters := []struct {
 		key   string
 		label string
@@ -294,14 +295,22 @@ func (a *app) libraryFilters() {
 		{"podcasts", locales.Podcasts()},
 	}
 
-	ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10)).Children(func() {
+	row := ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10))
+	if narrow {
+		row.Style(style.Wrap(true))
+	}
+	row.Children(func() {
+		height := float32(30)
+		if narrow {
+			height = 34
+		}
 		for _, f := range filters {
 			active := a.libraryFilter == f.key
 			bg, col := p.card, p.text
 			if active {
 				bg, col = p.text, p.sidebar
 			}
-			pill := ui.Row().Key("lib-filter-"+f.key).Style(style.Height(30), style.Radius(15), style.Background(bg), style.Padding(0, 14), style.Align(style.Center), style.Cursor(style.CursorPointer))
+			pill := ui.Row().Key("lib-filter-"+f.key).Style(style.Height(height), style.Radius(15), style.Background(bg), style.Padding(0, 14), style.Align(style.Center), style.Cursor(style.CursorPointer))
 			pill.OnClick(func() {
 				a.libraryFilter = f.key
 				a.touch()
@@ -309,6 +318,9 @@ func (a *app) libraryFilters() {
 			pill.Children(func() {
 				ui.Text(f.label).Style(style.FontSize(12.5), style.TextColor(col))
 			})
+		}
+		if narrow {
+			return
 		}
 		ui.Spacer()
 		sort := ui.Row().Key("lib-sort").Style(style.Height(30), style.Radius(15), style.Background(p.card), style.Padding(0, 12), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorPointer))
@@ -541,6 +553,7 @@ func (a *app) sectionScroll(key string) *ui.ScrollState {
 
 func (a *app) sectionHeader(key, title string, prevOn, nextOn func() bool, prev, next, more func()) {
 	p := a.pal
+	narrow := a.narrow(ui.Current())
 
 	ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
 		ui.Text(title).Style(style.FontSize(20), style.FontWeight(style.Bold), style.TextColor(p.text))
@@ -572,8 +585,10 @@ func (a *app) sectionHeader(key, title string, prevOn, nextOn func() bool, prev,
 				ui.Icon(icon).Style(style.Width(14), style.Height(14), style.TextColor(p.text))
 			})
 		}
-		arrow(locales.PreviousPage(), "prev", iconBack, prevOn, prev)
-		arrow(locales.NextPage(), "next", iconForward, nextOn, next)
+		if !narrow {
+			arrow(locales.PreviousPage(), "prev", iconBack, prevOn, prev)
+			arrow(locales.NextPage(), "next", iconForward, nextOn, next)
+		}
 	})
 }
 
@@ -642,7 +657,10 @@ func (a *app) viewSection() {
 func (a *app) renderMoodGrid(items []ytmusic.CardItem, limit int) {
 	c := ui.Current()
 	p := a.pal
-	const cols = 6
+	cols := 6
+	if a.narrow(ui.Current()) {
+		cols = 2
+	}
 	if limit > 0 && len(items) > limit {
 		items = items[:limit]
 	}
@@ -875,17 +893,22 @@ func (a *app) trackList(tracks []ytmusic.Track, key string, cur *ytmusic.Track) 
 
 func (a *app) playlistHeader(pl *ytmusic.Playlist, tracks []ytmusic.Track) {
 	p := a.pal
+	narrow := a.narrow(ui.Current())
+	coverSize, gap, titleSize := float32(160), float32(24), float32(28)
+	if narrow {
+		coverSize, gap, titleSize = 112, 16, 22
+	}
 	// A show's page lists episodes, not songs: name it and count them so.
 	kind, byline, playAll := locales.Playlists(), locales.CreatedByPrefix(), locales.PlayAllCount()
 	if pl.Podcast {
 		kind, byline, playAll = locales.Podcasts(), locales.HostedByPrefix(), locales.PlayAllEpisodes()
 	}
 	ui.Column().Style(style.Width(style.Fill), style.Padding(0, 0, 24, 0)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.Gap(24), style.Align(style.End)).Children(func() {
-			a.playlistCover(pl, 160, 12)
+		ui.Row().Style(style.Width(style.Fill), style.Gap(gap), style.Align(style.End)).Children(func() {
+			a.playlistCover(pl, coverSize, 12)
 			ui.Column().Style(style.Grow(1), style.Gap(8)).Children(func() {
 				ui.Text(kind).Style(style.FontSize(12), style.FontWeight(style.Bold), style.TextColor(p.accent))
-				ui.Text(pl.Title).Style(style.FontSize(28), style.FontWeight(style.Bold), style.TextColor(p.text))
+				ui.Text(pl.Title).Style(style.FontSize(titleSize), style.FontWeight(style.Bold), style.TextColor(p.text))
 				if pl.Author != "" {
 					if pl.AuthorID != "" {
 						// The author's channel, or the host's: a page to open.
@@ -968,12 +991,17 @@ func (a *app) viewAlbum() {
 
 func (a *app) albumHeader(al *ytmusic.Album) {
 	p := a.pal
+	narrow := a.narrow(ui.Current())
+	coverSize, gap, titleSize := float32(160), float32(24), float32(28)
+	if narrow {
+		coverSize, gap, titleSize = 112, 16, 22
+	}
 	ui.Column().Style(style.Width(style.Fill), style.Padding(0, 0, 24, 0)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.Gap(24), style.Align(style.End)).Children(func() {
-			a.coverImage(al.Thumbnail, 160, 12)
+		ui.Row().Style(style.Width(style.Fill), style.Gap(gap), style.Align(style.End)).Children(func() {
+			a.coverImage(al.Thumbnail, coverSize, 12)
 			ui.Column().Style(style.Grow(1), style.Gap(8)).Children(func() {
 				ui.Text(locales.Albums()).Style(style.FontSize(12), style.FontWeight(style.Bold), style.TextColor(p.accent))
-				ui.Text(al.Title).Style(style.FontSize(28), style.FontWeight(style.Bold), style.TextColor(p.text))
+				ui.Text(al.Title).Style(style.FontSize(titleSize), style.FontWeight(style.Bold), style.TextColor(p.text))
 				if len(al.Artists) > 0 {
 					// The byline links like the artist line of every track
 					// below it, opening the artist rather than dead-ending.
@@ -1035,11 +1063,16 @@ func (a *app) viewArtist() {
 
 func (a *app) artistHeader(art *ytmusic.Artist) {
 	p := a.pal
+	narrow := a.narrow(ui.Current())
+	coverSize, coverRadius, gap, titleSize := float32(120), float32(60), float32(24), float32(32)
+	if narrow {
+		coverSize, coverRadius, gap, titleSize = 88, 44, 16, 26
+	}
 	ui.Column().Style(style.Width(style.Fill), style.Gap(24), style.Padding(0, 0, 20, 0)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.Gap(24), style.Align(style.Center)).Children(func() {
-			a.coverImage(art.Thumbnail, 120, 60)
+		ui.Row().Style(style.Width(style.Fill), style.Gap(gap), style.Align(style.Center)).Children(func() {
+			a.coverImage(art.Thumbnail, coverSize, coverRadius)
 			ui.Column().Style(style.Grow(1), style.Gap(8)).Children(func() {
-				ui.Text(art.Name).Style(style.FontSize(32), style.FontWeight(style.Bold), style.TextColor(p.text))
+				ui.Text(art.Name).Style(style.FontSize(titleSize), style.FontWeight(style.Bold), style.TextColor(p.text))
 				if art.Subscribers != "" {
 					ui.Text(art.Subscribers+locales.SubscribersSuffix()).Style(style.FontSize(13), style.TextColor(p.muted))
 				}
@@ -1138,6 +1171,11 @@ func (a *app) viewArtistSongs() {
 
 func (a *app) artistSongsHeader(artistID, key string, pl *ytmusic.Playlist, tracks []ytmusic.Track) {
 	p := a.pal
+	narrow := a.narrow(ui.Current())
+	coverSize, gap, titleSize := float32(160), float32(24), float32(28)
+	if narrow {
+		coverSize, gap, titleSize = 112, 16, 22
+	}
 	name, cover := pl.Title, ""
 	if art := a.artists[artistID]; art != nil {
 		name, cover = art.Name, art.Thumbnail
@@ -1147,11 +1185,11 @@ func (a *app) artistSongsHeader(artistID, key string, pl *ytmusic.Playlist, trac
 	}
 
 	ui.Column().Style(style.Width(style.Fill), style.Padding(0, 0, 24, 0)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.Gap(24), style.Align(style.End)).Children(func() {
-			a.coverImage(cover, 160, 12)
+		ui.Row().Style(style.Width(style.Fill), style.Gap(gap), style.Align(style.End)).Children(func() {
+			a.coverImage(cover, coverSize, 12)
 			ui.Column().Style(style.Grow(1), style.Gap(8)).Children(func() {
 				ui.Text(locales.Artists()).Style(style.FontSize(12), style.FontWeight(style.Bold), style.TextColor(p.accent))
-				ui.Text(name).Style(style.FontSize(28), style.FontWeight(style.Bold), style.TextColor(p.text))
+				ui.Text(name).Style(style.FontSize(titleSize), style.FontWeight(style.Bold), style.TextColor(p.text))
 				ui.Text(artistSongsCount(len(tracks), pl.Continuation != "")).Style(style.FontSize(13), style.TextColor(p.muted))
 				playAllBtn := ui.Row().Key("artist-songs-play-all").Style(style.AlignSelf(style.Start), style.Height(36), style.Radius(18), style.Background(p.accent), style.Padding(0, 18), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorPointer))
 				playAllBtn.OnClick(func() {
@@ -1210,13 +1248,18 @@ func (a *app) viewLiked() {
 
 func (a *app) likedHeader(likedPlaylist *ytmusic.Playlist, tracks []ytmusic.Track, total int) {
 	p := a.pal
+	narrow := a.narrow(ui.Current())
+	coverSize, gap, titleSize, iconSize := float32(120), float32(20), float32(28), float32(48)
+	if narrow {
+		coverSize, gap, titleSize, iconSize = 96, 14, 24, 38
+	}
 	ui.Column().Style(style.Width(style.Fill), style.Padding(0, 0, 24, 0)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.Gap(20), style.Align(style.Center)).Children(func() {
-			ui.Box().Style(style.Width(120), style.Height(120), style.Radius(12), style.Background(p.accent), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-				ui.Icon(iconHeartFill).Style(style.Width(48), style.Height(48), style.TextColor(p.onAccent))
+		ui.Row().Style(style.Width(style.Fill), style.Gap(gap), style.Align(style.Center)).Children(func() {
+			ui.Box().Style(style.Width(coverSize), style.Height(coverSize), style.Radius(12), style.Background(p.accent), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				ui.Icon(iconHeartFill).Style(style.Width(iconSize), style.Height(iconSize), style.TextColor(p.onAccent))
 			})
 			ui.Column().Style(style.Gap(6)).Children(func() {
-				ui.Text(locales.LikedMusic()).Style(style.FontSize(28), style.FontWeight(style.Bold), style.TextColor(p.text))
+				ui.Text(locales.LikedMusic()).Style(style.FontSize(titleSize), style.FontWeight(style.Bold), style.TextColor(p.text))
 				ui.Textf(locales.SongCount(), total).Style(style.FontSize(13), style.TextColor(p.muted))
 				if len(tracks) > 0 {
 					playAllBtn := ui.Row().Key("liked-play-all").Style(style.AlignSelf(style.Start), style.Height(34), style.Radius(17), style.Background(p.accent), style.Padding(0, 16), style.Align(style.Center), style.Gap(6), style.Cursor(style.CursorPointer))

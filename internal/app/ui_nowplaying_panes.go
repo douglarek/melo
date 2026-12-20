@@ -15,6 +15,7 @@ import (
 // npLyricsPane shows the lyrics of what plays, following the line sung.
 func (a *app) npLyricsPane() {
 	c := ui.Current()
+	narrow := a.narrow(c)
 	if a.lyricsLoading {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(12)).Children(func() {
 			ui.Spinner()
@@ -64,7 +65,11 @@ func (a *app) npLyricsPane() {
 				})
 				var activeEl ui.Element
 				scroll.Children(func() {
-					ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(0, 0, 220, 12)).Children(func() {
+					bottom := float32(220)
+					if narrow {
+						bottom = 80
+					}
+					ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(0, 0, bottom, 12)).Children(func() {
 						for i := range a.lyrics.Lines {
 							el := a.npLyricLine(i, synced, curLine)
 							if synced && i == curLine {
@@ -94,6 +99,11 @@ func (a *app) npLyricsPane() {
 func (a *app) npLyricLine(i int, synced bool, curLine int) ui.Element {
 	line := a.lyrics.Lines[i]
 	active := synced && i == curLine
+	narrow := a.narrow(ui.Current())
+	activeSize, syncedSize, plainSize := float32(27), float32(19), float32(17)
+	if narrow {
+		activeSize, syncedSize, plainSize = 22, 16, 15
+	}
 	row := ui.Row().Key(fmt.Sprintf("lyric-row-%d", i)).Style(s.Width(s.Fill), s.Radius(10), s.Padding(6, 10))
 	if synced {
 		row.Style(s.Cursor(s.CursorPointer))
@@ -113,11 +123,11 @@ func (a *app) npLyricLine(i int, synced bool, curLine int) ui.Element {
 		text := ui.Text(line.Text)
 		switch {
 		case active:
-			text.Style(s.FontSize(27), s.FontWeight(700), s.LetterSpacing(-0.3), s.TextColor(npWhite))
+			text.Style(s.FontSize(activeSize), s.FontWeight(700), s.LetterSpacing(-0.3), s.TextColor(npWhite))
 		case synced:
-			text.Style(s.FontSize(19), s.FontWeight(500), s.TextColor(npWhite.Alpha(0.36)), s.Hover(s.TextColor(npWhite.Alpha(0.62))))
+			text.Style(s.FontSize(syncedSize), s.FontWeight(500), s.TextColor(npWhite.Alpha(0.36)), s.Hover(s.TextColor(npWhite.Alpha(0.62))))
 		default:
-			text.Style(s.FontSize(17), s.TextColor(npWhite.Alpha(0.72)))
+			text.Style(s.FontSize(plainSize), s.TextColor(npWhite.Alpha(0.72)))
 		}
 	})
 	return row
