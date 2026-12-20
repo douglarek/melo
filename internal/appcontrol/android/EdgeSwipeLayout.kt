@@ -27,7 +27,7 @@ import kotlin.math.roundToInt
  * Material DrawerLayout does; when another screen owns Back it is not.
  */
 internal class EdgeSwipeLayout(context: Context) : FrameLayout(context) {
-    var enabled = false
+    var swipeEnabled = false
         set(value) {
             field = value
             updateGestureExclusion()
@@ -45,7 +45,7 @@ internal class EdgeSwipeLayout(context: Context) : FrameLayout(context) {
     private var intercepting = false
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (!enabled) {
+        if (!swipeEnabled) {
             reset()
             return super.dispatchTouchEvent(ev)
         }
@@ -121,7 +121,7 @@ internal class EdgeSwipeLayout(context: Context) : FrameLayout(context) {
 
     private fun updateGestureExclusion() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
-        if (!enabled || !isAttachedToWindow || width <= 0 || height <= 0) {
+        if (!swipeEnabled || !isAttachedToWindow || width <= 0 || height <= 0) {
             clearGestureExclusion()
             return
         }
@@ -145,13 +145,13 @@ internal object EdgeSwipe {
         val root = HostImpl.root
         val existing = root.parent as? EdgeSwipeLayout
         if (existing != null) {
-            existing.enabled = enabled
+            existing.swipeEnabled = enabled
             return true
         }
         if (!enabled) return true
         val parent = root.parent as? ViewGroup ?: return false
         val edge = EdgeSwipeLayout(activity).apply {
-            this.enabled = enabled
+            swipeEnabled = enabled
             onSwipe = { PluginHost.emit(PLUGIN, "drawerOpen", null) }
         }
         val params = root.layoutParams ?: ViewGroup.LayoutParams(
