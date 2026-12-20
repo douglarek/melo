@@ -12,6 +12,10 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -79,6 +83,7 @@ internal object MediaPlayback {
     private var askedNotifications = false
     private var focusRequest: AudioFocusRequest? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var smallIcon: Icon? = null
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
         if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
@@ -354,9 +359,8 @@ internal object MediaPlayback {
             nm.createNotificationChannel(channel)
         }
         val s = session ?: return null
-        val small = ctx.applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_media_play
         val b = Notification.Builder(ctx, CHANNEL)
-            .setSmallIcon(small)
+            .setSmallIcon(notificationSmallIcon(ctx))
             .setContentTitle(title)
             .setContentText(artist)
             .setSubText(album)
@@ -397,6 +401,35 @@ internal object MediaPlayback {
             ).build(),
         )
         return b.build()
+    }
+
+    /**
+     * Android renders a notification's small icon as a monochrome mask, so
+     * the launcher icon (a filled squircle) becomes a white square. Draw
+     * the white ring and play of Melo's logo on transparency instead.
+     */
+    private fun notificationSmallIcon(ctx: Context): Icon {
+        smallIcon?.let { return it }
+        val size = maxOf(96, (ctx.resources.displayMetrics.density * 48).toInt())
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+        }
+        val cx = size / 2f
+        val cy = size / 2f
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = size * 0.075f
+        canvas.drawCircle(cx, cy, size * 0.325f, paint)
+        paint.style = Paint.Style.FILL
+        val play = Path().apply {
+            moveTo(cx - size * 0.115f, cy - size * 0.16f)
+            lineTo(cx - size * 0.115f, cy + size * 0.16f)
+            lineTo(cx + size * 0.175f, cy)
+            close()
+        }
+        canvas.drawPath(play, paint)
+        return Icon.createWithBitmap(bitmap).also { smallIcon = it }
     }
 
     private fun openAppIntent(ctx: Context): PendingIntent {
