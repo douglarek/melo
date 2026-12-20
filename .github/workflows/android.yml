@@ -49,6 +49,15 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('go.sum') }}
           restore-keys: gradle-${{ runner.os }}-
 
+      # Gradle signs a debug build with ~/.android/debug.keystore, which it
+      # makes anew on every runner. Keep it so later APKs update the installed
+      # app in place, without uninstalling its data and sessions.
+      - name: Keep the debug signing key
+        uses: actions/cache@v5
+        with:
+          path: ~/.android/debug.keystore
+          key: melo-android-debug-keystore-v1
+
       - name: Build Android APK
         run: go tool mygo build -platform android/arm64
 
