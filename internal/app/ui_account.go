@@ -29,6 +29,23 @@ const (
 	// WebView.
 	googleLoginURLMobile = "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F"
 	googleLoginUA        = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
+	// Google's sign-in page passes Request objects to fetch. mygo's Android
+	// body script wraps fetch and builds a Request from the one the page
+	// passed, using up its body before fetch gets it. The login page then
+	// fails with "Cannot construct a Request with a Request object that has
+	// already been used". Keep the native fetch for this window; it makes no
+	// app-scheme requests that need mygo's body handling.
+	loginFetchGuard = `(() => {
+		const nativeFetch = window.fetch.bind(window);
+		try {
+			Object.defineProperty(window, 'fetch', {
+				configurable: true,
+				enumerable: true,
+				get() { return nativeFetch; },
+				set() {},
+			});
+		} catch (e) {}
+	})();`
 )
 
 func (a *app) beginAuthAttempt() uint64 {
@@ -200,6 +217,10 @@ func (a *app) openWebLogin() {
 		a.loginSession = nil
 	}
 	page := mygo.PageOptions{UserAgent: ua}
+	if runtime.GOOS == "android" {
+		page.PreloadScript = loginFetchGuard
+		page.PreloadAllFrames = true
+	}
 	if loginSession != nil {
 		page.Session = loginSession
 	}
