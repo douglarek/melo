@@ -189,10 +189,10 @@ var npSpring = ui.Animation{Spring: ui.SpringOptions{Duration: npSlide, Bounce: 
 // syncNowPlayingWindowButtons lights the window's buttons for the dark view
 // while it shows, and back for the appearance's own once it is gone.
 func (a *app) syncNowPlayingWindowButtons() {
-	if a.nowPlayingOpen {
+	if a.nowPlayingOpen || a.pal.dark {
 		mygo.SystemBars.SetStyle(mygo.BarStyleLight)
 	} else {
-		mygo.SystemBars.SetStyle(mygo.BarStyleAuto)
+		mygo.SystemBars.SetStyle(mygo.BarStyleDark)
 	}
 	if a.win == nil {
 		return

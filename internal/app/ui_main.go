@@ -8,6 +8,8 @@ import (
 	"github.com/egoist/mygo/ui/mobile"
 
 	"github.com/douglarek/melo/locales"
+
+	"github.com/douglarek/melo/internal/appcontrol"
 )
 
 const sidebarWidth = 220
@@ -104,7 +106,6 @@ func (a *app) view() {
 		a.initView()
 	}
 	c := ui.Current()
-	a.syncNowPlayingWindowButtons()
 	a.syncMediaArtwork()
 	p := a.paletteOf(c)
 	a.pal = p
@@ -114,6 +115,7 @@ func (a *app) view() {
 	}
 
 	a.applyTheme(c)
+	a.syncNowPlayingWindowButtons()
 
 	// The focused element takes the keys it uses first: a space typed in the
 	// search box never reaches these.
@@ -163,6 +165,10 @@ func (a *app) view() {
 				})
 			})
 		})
+
+		// The phone's header runs under the status bar; this strip carries
+		// its color up behind the system's icons.
+		a.statusBarBackdrop(c)
 
 		ui.DynamicOn(rk, func(regionKey) {
 			// The window builds once, so the toasts an error leaves for it
@@ -233,8 +239,29 @@ func (a *app) togglePlay() {
 }
 
 func (a *app) goBack() {
-	a.back()
-	a.touch()
+	switch {
+	case a.nowPlayingOpen:
+		a.closeNowPlaying()
+	case a.settingsModalOpen:
+		a.settingsModalOpen = false
+		a.touch()
+	case a.accountModalOpen:
+		a.accountModalOpen = false
+		a.touch()
+	case a.mobileMenuShown != nil && a.mobileMenuShown.Peek():
+		a.closeMobileMenu()
+		a.touch()
+	case len(a.history) > 0:
+		a.back()
+		a.touch()
+	case appcontrol.Available():
+		// Back on the app's first page leaves its screen, as Android
+		// expects, without ending the process or its playback.
+		_ = appcontrol.Background()
+	default:
+		a.back()
+		a.touch()
+	}
 }
 
 func (a *app) goForward() {
@@ -684,7 +711,7 @@ func (a *app) header(c *ui.Context) {
 	narrow := a.narrow(c)
 	headerBar := ui.Row().Key("header-bar").Style(style.Width(style.Fill), style.Height(headerHeight), style.Align(style.Center), style.Gap(12)).DragWindow()
 	if narrow {
-		headerBar.Style(style.Padding(0, 12))
+		headerBar.Style(style.Padding(0, 12), liveBackground(c, func(p palette) style.Color { return p.sidebar }))
 	} else {
 		headerBar.Style(style.Padding(0, 12, 0, 24))
 	}
@@ -705,6 +732,28 @@ func (a *app) header(c *ui.Context) {
 				})
 			}
 		}
+	})
+}
+
+// statusBarBackdrop paints the strip the system's icons stand on with the
+// phone header's color, so the header appears to go on under them.
+func (a *app) statusBarBackdrop(c *ui.Context) {
+	ui.DynamicOn(func() bool { return a.narrow(c) }, func(narrow bool) {
+		if !narrow {
+			return
+		}
+		ui.DynamicOn(c.SafeArea().Get, func(safe ui.Insets) {
+			if safe.Top <= 0 {
+				return
+			}
+			ui.Overlay(func() {
+				ui.Box().Style(
+					style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0),
+					style.Height(safe.Top),
+					liveBackground(c, func(p palette) style.Color { return p.sidebar }),
+				).PassThrough(true)
+			})
+		})
 	})
 }
 

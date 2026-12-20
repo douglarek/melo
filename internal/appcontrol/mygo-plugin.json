@@ -1,0 +1,9 @@
+{
+  "mobile": {
+    "id": "appcontrol",
+    "android": {
+      "sources": ["android/*.kt"],
+      "class": "AppControlPlugin"
+    }
+  }
+}
