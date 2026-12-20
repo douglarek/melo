@@ -22,7 +22,7 @@ const (
 	baseURL          = "https://music.youtube.com/youtubei/v1/"
 	youtubeBaseURL   = "https://www.youtube.com/youtubei/v1/"
 	clientName       = "WEB_REMIX"
-	clientVersion    = "1.20261027.10.00"
+	clientVersion    = "1.20261213.16.00"
 	defaultUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 
 	androidMusicClientName    = "ANDROID_MUSIC"
@@ -40,14 +40,15 @@ type Client struct {
 	authOwner  string
 	authGen    uint64
 	sabrTokens POTProvider
+	webSolver  WebPlayerSolver
 	sabrDir    string
-	// sabrCred is the visitor the SABR path speaks as and its PO token, one
-	// mint serving many tracks; sabrCredGen names it, so that a refusal
-	// invalidates the pair it was playing with and not a newer one.
+	// sabrCred is the visitor the SABR path speaks as, one serving many
+	// tracks; sabrCredGen names it, so that a refusal invalidates the
+	// visitor it was playing with and not a newer one.
 	sabrCred    *sabrCredential
 	sabrCredGen uint64
-	// sabrMintMu holds the one mint at a time a session does.
-	sabrMintMu sync.Mutex
+	// sabrCredMu holds the one lookup at a time a session does.
+	sabrCredMu sync.Mutex
 }
 
 // DefaultClient is the package-level client.
@@ -131,8 +132,23 @@ func (c *Client) post(ctx context.Context, endpoint string, body map[string]any,
 // postWithClient performs a request with an optional client context override
 // and user agent. A nil override uses the WEB_REMIX client.
 func (c *Client) postWithClient(ctx context.Context, endpoint string, body map[string]any, q url.Values, clientOverride map[string]any, userAgent string) ([]byte, error) {
-	sessionMu.RLock()
-	sGen, hasSession := sessionGen, currentSession != nil
+	return c.postRequest(ctx, endpoint, body, q, clientOverride, userAgent, true)
+}
+
+// guestPost performs a request without the signed-in session: no cookie and
+// no Authorization, as a visitor of its own.
+func (c *Client) guestPost(ctx context.Context, endpoint string, body map[string]any) ([]byte, error) {
+	return c.postRequest(ctx, endpoint, body, nil, nil, "", false)
+}
+
+func (c *Client) postRequest(ctx context.Context, endpoint string, body map[string]any, q url.Values, clientOverride map[string]any, userAgent string, withAuth bool) ([]byte, error) {
+	var sGen uint64
+	hasSession := false
+	if withAuth {
+		sessionMu.RLock()
+		sGen, hasSession = sessionGen, currentSession != nil
+		sessionMu.RUnlock()
+	}
 	c.mu.RLock()
 	hc := c.httpClient
 	lang := c.language
@@ -140,7 +156,9 @@ func (c *Client) postWithClient(ctx context.Context, endpoint string, body map[s
 	cookie := c.cookie
 	authGen := c.authGen
 	c.mu.RUnlock()
-	sessionMu.RUnlock()
+	if !withAuth {
+		cookie = ""
+	}
 
 	if q == nil {
 		q = url.Values{}
@@ -187,6 +205,9 @@ func (c *Client) postWithClient(ctx context.Context, endpoint string, body map[s
 	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Referer", "https://music.youtube.com/")
 	req.Header.Set("Origin", "https://music.youtube.com")
+	if visitor, _ := client["visitorData"].(string); visitor != "" {
+		req.Header.Set("X-Goog-Visitor-Id", visitor)
+	}
 
 	if cookie != "" {
 		cookieHeader := cookie
@@ -207,8 +228,10 @@ func (c *Client) postWithClient(ctx context.Context, endpoint string, body map[s
 	defer resp.Body.Close()
 
 	// Merge refreshed cookies when the request's auth/session generation is current.
-	if setCookies := resp.Cookies(); len(setCookies) > 0 && cookie != "" {
-		c.applyRefreshedCookies(setCookies, cookie, authGen, sGen, hasSession)
+	if withAuth {
+		if setCookies := resp.Cookies(); len(setCookies) > 0 && cookie != "" {
+			c.applyRefreshedCookies(setCookies, cookie, authGen, sGen, hasSession)
+		}
 	}
 
 	if resp.StatusCode >= 400 {

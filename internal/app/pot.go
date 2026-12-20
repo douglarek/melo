@@ -18,7 +18,7 @@ import (
 	"github.com/douglarek/melo/internal/ytmusic"
 )
 
-//go:embed pot_page.html bgutils.js
+//go:embed pot_page.html bgutils.js yt.solver.lib.js yt.solver.core.js
 var potFS embed.FS
 
 // PotFetchRequest asks the Pot service for an HTTP response the token page
@@ -45,6 +45,7 @@ type Pot struct {
 // potHosts are the origins the token page may reach through Fetch.
 var potHosts = map[string]bool{
 	"www.youtube.com":       true,
+	"www.google.com":        true,
 	"jnn-pa.googleapis.com": true,
 }
 
@@ -151,6 +152,9 @@ const (
 	potReadyLimit = 5 * time.Second
 	// potMintLimit is how long a mint may take.
 	potMintLimit = 10 * time.Second
+	// potSolveLimit is how long loading the player script and solving its n
+	// challenge may take.
+	potSolveLimit = 20 * time.Second
 )
 
 func newPOTProvider() *potProvider { return &potProvider{} }
@@ -159,8 +163,20 @@ func newPOTProvider() *potProvider { return &potProvider{} }
 // loads with no request of its own.
 func potPage() string {
 	page, _ := potFS.ReadFile("pot_page.html")
-	client, _ := potFS.ReadFile("bgutils.js")
-	return strings.Replace(string(page), `<script src="bgutils.js"></script>`, "<script>"+string(client)+"</script>", 1)
+	html := string(page)
+	for _, name := range []string{"bgutils.js", "yt.solver.lib.js", "yt.solver.core.js"} {
+		script, _ := potFS.ReadFile(name)
+		if name == "bgutils.js" {
+			html = strings.Replace(html, `<script src="`+name+`"></script>`, "<script>"+string(script)+"</script>", 1)
+			continue
+		}
+		// The solver carries the player with it; text/plain holds its source
+		// without running it on this page.
+		old := `<script type="text/plain" id="melo-solver-` + map[string]string{"yt.solver.lib.js": "lib", "yt.solver.core.js": "core"}[name] + `" src="` + name + `"></script>`
+		id := map[string]string{"yt.solver.lib.js": "melo-solver-lib", "yt.solver.core.js": "melo-solver-core"}[name]
+		html = strings.Replace(html, old, `<script type="text/plain" id="`+id+`">`+string(script)+`</script>`, 1)
+	}
+	return html
 }
 
 func (p *potProvider) isClosed() bool {
@@ -199,6 +215,9 @@ func (p *potProvider) open(ctx context.Context) (*mygo.Page, error) {
 		Hidden: true,
 		Width:  480,
 		Height: 360,
+		// The page is at YouTube's origin so BotGuard sees the page its
+		// challenge came from; this lets that page reach Pot.Fetch.
+		Page: mygo.PageOptions{TrustedOrigins: []string{"https://www.youtube.com"}},
 	})
 	if p.isClosed() || ctx.Err() != nil {
 		win.Close()
@@ -208,7 +227,8 @@ func (p *potProvider) open(ctx context.Context) (*mygo.Page, error) {
 		return nil, errors.New("pot: provider closed")
 	}
 	page := win.Page()
-	page.LoadHTML(potPage(), "")
+	page.SetUserAgent(defaultPOUserAgent)
+	page.LoadHTML(potPage(), "https://www.youtube.com/")
 	deadline := time.Now().Add(potReadyLimit)
 	for {
 		if p.isClosed() {
@@ -278,6 +298,66 @@ func (p *potProvider) Token(ctx context.Context, binding string) (string, error)
 	// A page whose BotGuard got stuck mints after it starts over.
 	_, _ = page.EvalContext(ctx, "window.resetPoMinter && window.resetPoMinter(); true")
 	return p.mint(ctx, page, binding)
+}
+
+// SignatureTimestamp returns the signature timestamp of the player script the
+// hidden page runs.
+func (p *potProvider) SignatureTimestamp(ctx context.Context) (int, error) {
+	v, err := p.withPage(ctx, "return await window.__meloSignatureTimestamp()")
+	if err != nil {
+		return 0, err
+	}
+	switch n := v.(type) {
+	case int64:
+		return int(n), nil
+	case int:
+		return n, nil
+	case float64:
+		return int(n), nil
+	default:
+		return 0, errors.New("pot: no signature timestamp")
+	}
+}
+
+// SolveN solves the n challenge of a web player URL in the token page, whose
+// JavaScript carries the solver the player script needs.
+func (p *potProvider) SolveN(ctx context.Context, n string) (string, error) {
+	v, err := p.withPage(ctx, "return await window.__meloSolveN("+strconv.Quote(n)+")")
+	if err != nil {
+		return "", err
+	}
+	solved, _ := v.(string)
+	if solved == "" {
+		return "", errors.New("pot: empty n solution")
+	}
+	return solved, nil
+}
+
+// withPage runs one expression on the hidden page, opening the window for it
+// and keeping it for the idle period after.
+func (p *potProvider) withPage(ctx context.Context, script string) (any, error) {
+	if p.isClosed() {
+		return nil, errors.New("pot: provider closed")
+	}
+	p.mintMu.Lock()
+	defer p.mintMu.Unlock()
+	if p.isClosed() {
+		return nil, errors.New("pot: provider closed")
+	}
+	p.stopIdle()
+	page, err := p.open(ctx)
+	if err != nil {
+		p.closeWindow()
+		return nil, err
+	}
+	defer p.armIdle()
+	ctx, cancel := context.WithTimeout(ctx, potSolveLimit)
+	defer cancel()
+	v, err := page.EvalContext(ctx, script)
+	if err != nil {
+		return nil, err
+	}
+	return v, nil
 }
 
 // mint asks the page for a token bound to binding.
@@ -385,3 +465,4 @@ func (p *potProvider) close() {
 }
 
 var _ ytmusic.POTProvider = (*potProvider)(nil)
+var _ ytmusic.WebPlayerSolver = (*potProvider)(nil)

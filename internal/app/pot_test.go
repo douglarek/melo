@@ -17,14 +17,17 @@ func TestPotPageCarriesItsClient(t *testing.T) {
 	if strings.Contains(page, `src="bgutils.js"`) {
 		t.Fatal("the page requests its client rather than carrying it")
 	}
-	if !strings.Contains(page, "window.potReady = true") {
-		t.Fatal("the page does not say when it is ready")
+	for _, want := range []string{"window.resetPoMinter", "ytAtN", "ytcfg", "WebPoMinter", "window.potReady = true"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("the page is missing %q", want)
+		}
 	}
 }
 
 func TestCheckPotURL(t *testing.T) {
 	allowed := []string{
 		"https://www.youtube.com/api/jnn/v1/Create",
+		"https://www.google.com/js/th/challenge.js",
 		"https://jnn-pa.googleapis.com/$rpc/google.internal.waa.v1.Waa/Create",
 		"https://WWW.YOUTUBE.COM:443/api/jnn/v1/GenerateIT",
 	}

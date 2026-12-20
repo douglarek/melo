@@ -412,31 +412,30 @@ func TestResolvePodcastOnlyHEAAC(t *testing.T) {
 
 	t.Run("falls back to SABR AAC-LC instead of itag 18 or 599", func(t *testing.T) {
 		c := NewClient()
+		c.SetWebPlayerSolver(staticWebSolver{sts: 20802})
 		c.SetSabr(podcastPOTFunc(func(context.Context, string) (string, error) {
 			return base64.StdEncoding.EncodeToString([]byte("tok")), nil
 		}), t.TempDir())
 		c.httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 			switch {
 			case strings.Contains(req.URL.Host, "www.youtube.com") && strings.Contains(req.URL.Path, "player"):
-				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(androidHEAAC)), Request: req}, nil
-			case strings.Contains(req.URL.Path, "next"):
-				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"responseContext":{"visitorData":"vis-pod"}}`)), Request: req}, nil
-			case strings.Contains(req.URL.Host, "music.youtube.com") && strings.Contains(req.URL.Path, "player"):
 				var reqBody map[string]any
 				_ = json.NewDecoder(req.Body).Decode(&reqBody)
 				clientName, _ := navMap(reqBody, "context", "client")["clientName"].(string)
-				if clientName == "VISIONOS" {
-					body := `{
-						"playabilityStatus": {"status": "OK"},
-						"playerConfig": {"mediaCommonConfig": {"mediaUstreamerRequestConfig": {"videoPlaybackUstreamerConfig": "cfg"}}},
-						"streamingData": {
-							"serverAbrStreamingUrl": "https://sabr.invalid/stream",
-							"adaptiveFormats": [{"itag": 140, "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "contentLength": "8", "approxDurationMs": "1000", "audioSampleRate": "44100"}]
-						}
-					}`
-					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+				if clientName != "WEB" {
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(androidHEAAC)), Request: req}, nil
 				}
-				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"playabilityStatus":{"status":"UNPLAYABLE"}}`)), Request: req}, nil
+				body := `{
+					"playabilityStatus": {"status": "OK"},
+					"playerConfig": {"mediaCommonConfig": {"mediaUstreamerRequestConfig": {"videoPlaybackUstreamerConfig": "cfg"}}},
+					"streamingData": {
+						"serverAbrStreamingUrl": "https://sabr.invalid/stream",
+						"adaptiveFormats": [{"itag": 140, "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "contentLength": "8", "approxDurationMs": "1000", "audioSampleRate": "44100"}]
+					}
+				}`
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+			case strings.Contains(req.URL.Path, "next"):
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"responseContext":{"visitorData":"vis-pod"}}`)), Request: req}, nil
 			case strings.Contains(req.URL.Host, "sabr.invalid"):
 				var body bytes.Buffer
 				body.Write(makeSabrFormatInitPart(1))
@@ -466,17 +465,20 @@ func TestResolvePodcastOnlyHEAAC(t *testing.T) {
 func TestResolveMusicRemainsSabrFirst(t *testing.T) {
 	var androidCalls atomic.Int32
 	c := NewClient()
+	c.SetWebPlayerSolver(staticWebSolver{sts: 20802})
 	c.SetSabr(podcastPOTFunc(func(context.Context, string) (string, error) {
 		return base64.StdEncoding.EncodeToString([]byte("tok")), nil
 	}), t.TempDir())
 	c.httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case strings.Contains(req.URL.Host, "www.youtube.com") && strings.Contains(req.URL.Path, "player"):
-			androidCalls.Add(1)
-			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"playabilityStatus":{"status":"OK"}}`)), Request: req}, nil
-		case strings.Contains(req.URL.Path, "next"):
-			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"responseContext":{"visitorData":"vis-music"}}`)), Request: req}, nil
-		case strings.Contains(req.URL.Host, "music.youtube.com") && strings.Contains(req.URL.Path, "player"):
+			var reqBody map[string]any
+			_ = json.NewDecoder(req.Body).Decode(&reqBody)
+			clientName, _ := navMap(reqBody, "context", "client")["clientName"].(string)
+			if clientName != "WEB" {
+				androidCalls.Add(1)
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"playabilityStatus":{"status":"OK"}}`)), Request: req}, nil
+			}
 			body := `{
 				"playabilityStatus": {"status": "OK"},
 				"playerConfig": {"mediaCommonConfig": {"mediaUstreamerRequestConfig": {"videoPlaybackUstreamerConfig": "cfg"}}},
@@ -486,6 +488,8 @@ func TestResolveMusicRemainsSabrFirst(t *testing.T) {
 				}
 			}`
 			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+		case strings.Contains(req.URL.Path, "next"):
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"responseContext":{"visitorData":"vis-music"}}`)), Request: req}, nil
 		case strings.Contains(req.URL.Host, "sabr.invalid"):
 			var body bytes.Buffer
 			body.Write(makeSabrFormatInitPart(1))

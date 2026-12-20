@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -171,17 +174,42 @@ func TestDecodeBase64Any(t *testing.T) {
 	}
 }
 
+// staticWebSolver supplies a player script's timestamp and n solution.
+type staticWebSolver struct {
+	sts    int
+	solved string
+}
+
+func (s staticWebSolver) SignatureTimestamp(context.Context) (int, error) {
+	return s.sts, nil
+}
+
+func (s staticWebSolver) SolveN(_ context.Context, n string) (string, error) {
+	if s.solved != "" {
+		return s.solved, nil
+	}
+	return "solved-" + n, nil
+}
+
 // countingTokens is a POTProvider that counts the tokens it minted.
 type countingTokens struct {
-	mu    sync.Mutex
-	mints int
+	mu          sync.Mutex
+	mints       int
+	lastBinding string
 }
 
 func (c *countingTokens) Token(ctx context.Context, binding string) (string, error) {
 	c.mu.Lock()
 	c.mints++
+	c.lastBinding = binding
 	c.mu.Unlock()
 	return base64.StdEncoding.EncodeToString([]byte("token")), nil
+}
+
+func (c *countingTokens) binding() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.lastBinding
 }
 
 func (c *countingTokens) count() int {
@@ -294,25 +322,25 @@ func TestSabrRefusalWantsAnotherToken(t *testing.T) {
 	}
 }
 
-// TestSabrCredentialServesManyTracks checks that a fresh pair is reused, and
-// that only the pair a refusal used is dropped.
+// TestSabrCredentialServesManyTracks checks that a fresh visitor is reused,
+// and that only the visitor a refusal used is dropped.
 func TestSabrCredentialServesManyTracks(t *testing.T) {
 	tokens := &countingTokens{}
 	c := NewClient()
 	c.SetSabr(tokens, t.TempDir())
-	c.sabrCred = &sabrCredential{visitor: "visitor", token: "token", minted: time.Now(), gen: 7}
+	c.sabrCred = &sabrCredential{visitor: "visitor", minted: time.Now(), gen: 7}
 
 	for _, id := range []string{"first", "second"} {
 		cred, err := c.sabrCredential(t.Context(), id)
 		if err != nil {
 			t.Fatalf("credential for %s: %v", id, err)
 		}
-		if cred.visitor != "visitor" || cred.token != "token" || cred.gen != 7 {
+		if cred.visitor != "visitor" || cred.gen != 7 {
 			t.Fatalf("credential for %s = %+v, want the one at hand", id, cred)
 		}
 	}
 	if got := tokens.count(); got != 0 {
-		t.Fatalf("minted %d tokens with a fresh pair at hand", got)
+		t.Fatalf("minted %d tokens with a fresh visitor at hand", got)
 	}
 
 	c.dropSabrCredential(6)
@@ -322,5 +350,282 @@ func TestSabrCredentialServesManyTracks(t *testing.T) {
 	c.dropSabrCredential(7)
 	if c.sabrCred != nil {
 		t.Fatal("the pair a refusal used stayed")
+	}
+}
+
+func makeSabrContextUpdatePart(typ int, value []byte, sendByDefault bool, writePolicy int) []byte {
+	payload := protoTestMsg(func(p *protoBuf) {
+		p.uint(1, uint64(typ))
+		p.bytes(3, value)
+		if sendByDefault {
+			p.uint(4, 1)
+		}
+		if writePolicy != 0 {
+			p.uint(5, uint64(writePolicy))
+		}
+	})
+	return umpPartBytes(umpSabrContextUpdate, payload)
+}
+
+func makeSabrContextPolicyPart(start, stop, discard []int) []byte {
+	payload := protoTestMsg(func(p *protoBuf) {
+		for _, typ := range start {
+			p.uint(1, uint64(typ))
+		}
+		for _, typ := range stop {
+			p.uint(2, uint64(typ))
+		}
+		for _, typ := range discard {
+			p.uint(3, uint64(typ))
+		}
+	})
+	return umpPartBytes(umpSabrContextPolicy, payload)
+}
+
+func makeSabrProtectionPart(status int) []byte {
+	payload := protoTestMsg(func(p *protoBuf) { p.uint(1, uint64(status)) })
+	return umpPartBytes(umpProtection, payload)
+}
+
+// TestSabrRequestWebState checks what the web SABR request carries: the ABR
+// state the player reports, the buffered range's time range, and the SABR
+// contexts the server asked to have echoed.
+func TestSabrRequestWebState(t *testing.T) {
+	c := &Client{}
+	s := &SabrStream{
+		Format:            SabrFormat{Itag: 140, Channels: 2},
+		UstreamerConfig:   []byte{1},
+		client:            webSABRClient,
+		started:           time.Now().Add(-3 * time.Second),
+		sabrContexts:      map[int][]byte{5: []byte("ctx5"), 6: []byte("ctx6")},
+		sabrContextActive: map[int]bool{5: true},
+	}
+	body := c.sabrRequest(s, nil, nil, 1000, 2000, 2, 3)
+	fields, err := protoParse(body)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	state, err := protoParse(fields[1][0].bytes)
+	if err != nil {
+		t.Fatalf("state: %v", err)
+	}
+	if got := state[28][0].varint; got != 1000 {
+		t.Fatalf("playerTimeMs = %d, want 1000", got)
+	}
+	for _, field := range []int{23, 34, 36, 38, 40, 71} {
+		if len(state[field]) == 0 {
+			t.Fatalf("clientAbrState field %d is missing", field)
+		}
+	}
+	if got := state[34][0].varint; got != 2 {
+		t.Fatalf("visibility = %d, want 2", got)
+	}
+	br, err := protoParse(fields[3][0].bytes)
+	if err != nil {
+		t.Fatalf("buffered range: %v", err)
+	}
+	if len(br[6]) == 0 {
+		t.Fatal("buffered range has no timeRange")
+	}
+	ctx, err := protoParse(fields[19][0].bytes)
+	if err != nil {
+		t.Fatalf("streamer context: %v", err)
+	}
+	ci, err := protoParse(ctx[1][0].bytes)
+	if err != nil {
+		t.Fatalf("client info: %v", err)
+	}
+	if got := ci[16][0].varint; got != 1 {
+		t.Fatalf("clientName = %d, want WEB (1)", got)
+	}
+	if len(ctx[5]) != 1 || len(ctx[6]) != 1 {
+		t.Fatalf("active/unsent contexts = %d/%d, want 1/1", len(ctx[5]), len(ctx[6]))
+	}
+	active, _ := protoParse(ctx[5][0].bytes)
+	if got := active[1][0].varint; got != 5 || !bytes.Equal(active[2][0].bytes, []byte("ctx5")) {
+		t.Fatalf("active context = %v", active)
+	}
+	if got := ctx[6][0].varint; got != 6 {
+		t.Fatalf("unsent context = %d, want 6", got)
+	}
+}
+
+// TestSabrEchoesContextsAndFollowsBuffer drives a SABR stream through the
+// server's context updates and sending policy. It also checks that the token
+// minted after a protection status 2 is sent on the next request and that the
+// player time follows the end of the buffer, so the cache can drain the track.
+func TestSabrEchoesContextsAndFollowsBuffer(t *testing.T) {
+	type requestInfo struct {
+		active       map[int][]byte
+		unsent       map[int]bool
+		playerTimeMs uint64
+		poToken      []byte
+	}
+	var (
+		mu    sync.Mutex
+		reqs  []requestInfo
+		calls int
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		fields, _ := protoParse(body)
+		var info requestInfo
+		if len(fields[1]) > 0 {
+			state, _ := protoParse(fields[1][0].bytes)
+			if len(state[28]) > 0 {
+				info.playerTimeMs = state[28][0].varint
+			}
+		}
+		if len(fields[19]) > 0 {
+			sc, _ := protoParse(fields[19][0].bytes)
+			if len(sc[2]) > 0 {
+				info.poToken = sc[2][0].bytes
+			}
+			info.active = map[int][]byte{}
+			for _, c := range sc[5] {
+				one, _ := protoParse(c.bytes)
+				typ := 0
+				if len(one[1]) > 0 {
+					typ = int(one[1][0].varint)
+				}
+				var value []byte
+				if len(one[2]) > 0 {
+					value = one[2][0].bytes
+				}
+				info.active[typ] = value
+			}
+			info.unsent = map[int]bool{}
+			for _, v := range sc[6] {
+				info.unsent[int(v.varint)] = true
+			}
+		}
+		mu.Lock()
+		calls++
+		call := calls
+		reqs = append(reqs, info)
+		mu.Unlock()
+
+		var out bytes.Buffer
+		out.Write(makeSabrFormatInitPart(3))
+		switch call {
+		case 1:
+			out.Write(makeSabrContextUpdatePart(5, []byte("ctx5"), true, 2))
+			out.Write(makeSabrContextUpdatePart(6, []byte("ctx6"), false, 0))
+			out.Write(makeSabrContextUpdatePart(7, []byte("ctx7"), false, 0))
+			out.Write(makeSabrProtectionPart(2))
+			out.Write(makeSabrHeaderPart(1, 0, true, 0, 4))
+			out.Write(makeSabrMediaPart(1, []byte("INIT")))
+			out.Write(makeSabrHeaderPart(2, 1, false, 4, 4))
+			out.Write(makeSabrMediaPart(2, []byte("SEG1")))
+		case 2:
+			out.Write(makeSabrContextPolicyPart([]int{6}, []int{5}, []int{7}))
+			out.Write(makeSabrHeaderPart(3, 2, false, 8, 4))
+			out.Write(makeSabrMediaPart(3, []byte("SEG2")))
+		default:
+			out.Write(makeSabrHeaderPart(4, 3, false, 12, 4))
+			out.Write(makeSabrMediaPart(4, []byte("SEG3")))
+		}
+		_, _ = w.Write(out.Bytes())
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	tokens := &countingTokens{}
+	c := NewClient()
+	c.SetSabr(tokens, dir)
+	stream := &SabrStream{
+		VideoID: "ctx",
+		URL:     srv.URL,
+		Format:  SabrFormat{Itag: 140, ContentLength: 16, Channels: 2},
+		client:  webSABRClient,
+		started: time.Now(),
+	}
+	dest := filepath.Join(dir, "ctx.m4a")
+	if err := c.DownloadSabr(t.Context(), stream, "", dest); err != nil {
+		t.Fatalf("DownloadSabr: %v", err)
+	}
+	got, err := os.ReadFile(dest)
+	if err != nil || string(got) != "INITSEG1SEG2SEG3" {
+		t.Fatalf("dest = %q (%v), want INITSEG1SEG2SEG3", got, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(reqs) != 3 {
+		t.Fatalf("requests = %d, want 3", len(reqs))
+	}
+	if reqs[0].playerTimeMs != 0 || len(reqs[0].active) != 0 || len(reqs[0].unsent) != 0 || len(reqs[0].poToken) != 0 {
+		t.Fatalf("first request = %+v", reqs[0])
+	}
+	if reqs[1].playerTimeMs != 1000 {
+		t.Fatalf("second request playerTimeMs = %d, want 1000", reqs[1].playerTimeMs)
+	}
+	if string(reqs[1].active[5]) != "ctx5" || !reqs[1].unsent[6] || !reqs[1].unsent[7] {
+		t.Fatalf("second request contexts = %+v", reqs[1])
+	}
+	if string(reqs[1].poToken) != "token" {
+		t.Fatalf("second request po token = %q, want token", reqs[1].poToken)
+	}
+	if reqs[2].playerTimeMs != 2000 {
+		t.Fatalf("third request playerTimeMs = %d, want 2000", reqs[2].playerTimeMs)
+	}
+	if string(reqs[2].active[6]) != "ctx6" || !reqs[2].unsent[5] || reqs[2].unsent[7] {
+		t.Fatalf("third request contexts = %+v", reqs[2])
+	}
+	if tokens.count() != 1 || tokens.binding() != "ctx" {
+		t.Fatalf("tokens = %d for %q, want one for the video id", tokens.count(), tokens.binding())
+	}
+}
+
+// TestWebPlayerSignsThePlaybackRequest checks that a web player request uses
+// the current WEB client, a visitor, and the player script's signature
+// timestamp.
+func TestWebPlayerSignsThePlaybackRequest(t *testing.T) {
+	var gotReq *http.Request
+	var gotBody map[string]any
+	c := NewClient()
+	c.SetWebPlayerSolver(staticWebSolver{sts: 20802})
+	c.httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		gotReq = req
+		_ = json.NewDecoder(req.Body).Decode(&gotBody)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"playabilityStatus":{"status":"OK"}}`)), Request: req}, nil
+	})}
+	if _, err := c.webPlayer(t.Context(), "vid", "vis"); err != nil {
+		t.Fatalf("webPlayer: %v", err)
+	}
+	if gotReq.URL.Host != "www.youtube.com" || gotReq.URL.Path != "/youtubei/v1/player" {
+		t.Fatalf("URL = %s", gotReq.URL)
+	}
+	if got := gotReq.Header.Get("X-YouTube-Client-Name"); got != "1" {
+		t.Fatalf("X-YouTube-Client-Name = %q, want 1", got)
+	}
+	if got := gotReq.Header.Get("X-YouTube-Client-Version"); got != webClientVersion {
+		t.Fatalf("X-YouTube-Client-Version = %q, want %q", got, webClientVersion)
+	}
+	if got := gotReq.Header.Get("X-Goog-Visitor-Id"); got != "vis" {
+		t.Fatalf("X-Goog-Visitor-Id = %q", got)
+	}
+	client := navMap(gotBody, "context", "client")
+	if client["clientName"] != "WEB" || client["clientVersion"] != webClientVersion || client["visitorData"] != "vis" {
+		t.Fatalf("context.client = %v", client)
+	}
+	sts := navMap(gotBody, "playbackContext", "contentPlaybackContext")["signatureTimestamp"]
+	if sts != float64(20802) {
+		t.Fatalf("signatureTimestamp = %v", sts)
+	}
+	if gotBody["videoId"] != "vid" {
+		t.Fatalf("videoId = %v", gotBody["videoId"])
+	}
+}
+
+// TestSolveNURLReplacesOnlyN checks the n challenge is replaced in place.
+func TestSolveNURLReplacesOnlyN(t *testing.T) {
+	c := NewClient()
+	c.SetWebPlayerSolver(staticWebSolver{solved: "solved"})
+	got, err := c.solveNURL(t.Context(), "https://rr.googlevideo.com/videoplayback?n=old&pot=keep")
+	if err != nil {
+		t.Fatalf("solveNURL: %v", err)
+	}
+	if !strings.Contains(got, "n=solved") || !strings.Contains(got, "pot=keep") {
+		t.Fatalf("solved URL = %s", got)
 	}
 }

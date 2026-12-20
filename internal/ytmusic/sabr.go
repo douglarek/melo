@@ -12,6 +12,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,10 +22,10 @@ import (
 	"time"
 )
 
-// SABR (server-side adaptive bitrate) over UMP, as the VISIONOS client
-// serves it: a POST of a protobuf VideoPlaybackAbrRequest and a stream of
-// framed parts back. The field numbers follow the public protocol
-// descriptions the community clients use.
+// SABR (server-side adaptive bitrate) over UMP, as the web player serves
+// it: a POST of a protobuf VideoPlaybackAbrRequest and a stream of framed
+// parts back. The field numbers follow the public protocol descriptions the
+// community clients use.
 
 type sabrClientInfo struct {
 	clientName    string
@@ -38,16 +39,19 @@ type sabrClientInfo struct {
 	androidSDK    int
 }
 
-var visionOSClient = sabrClientInfo{
-	clientName:    "VISIONOS",
-	clientID:      101,
-	clientVersion: "1.02",
-	userAgent:     "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
-	osName:        "visionOS",
-	osVersion:     "26.5.23O471",
-	deviceMake:    "Apple",
-	deviceModel:   "RealityDevice17,1",
+// webSABRClient is the browser client SABR speaks as. The visionOS and
+// mobile clients answer LOGIN_REQUIRED often enough that a web session is the
+// reliable one.
+var webSABRClient = sabrClientInfo{
+	clientName:    "WEB",
+	clientID:      1,
+	clientVersion: webClientVersion,
+	userAgent:     defaultUserAgent,
 }
+
+// webClientVersion is the current www.youtube.com web player version; the
+// player request and the SABR stream both speak as this client.
+const webClientVersion = "2.20261217.11.00"
 
 // SabrFormat is one audio format of a SABR session.
 type SabrFormat struct {
@@ -67,17 +71,28 @@ type SabrStream struct {
 	URL             string
 	UstreamerConfig []byte
 	Format          SabrFormat
+	// client is the client whose player response named the stream, so that
+	// the SABR request speaks as the same one.
+	client sabrClientInfo
+	// started is when the SABR session began, for the ABR state's clocks.
+	started time.Time
+	// sabrContexts and sabrContextActive are the contexts the server has
+	// handed the stream and the ones it wants sent back.
+	sabrContexts      map[int][]byte
+	sabrContextActive map[int]bool
 }
 
 // sabrParts are the UMP part types this client understands.
 const (
-	umpMediaHeader = 20
-	umpMedia       = 21
-	umpNext        = 35
-	umpFormatInit  = 42
-	umpRedirect    = 43
-	umpSabrError   = 44
-	umpProtection  = 58
+	umpMediaHeader       = 20
+	umpMedia             = 21
+	umpNext              = 35
+	umpFormatInit        = 42
+	umpRedirect          = 43
+	umpSabrError         = 44
+	umpSabrContextUpdate = 57
+	umpProtection        = 58
+	umpSabrContextPolicy = 59
 )
 
 type umpPart struct {
@@ -126,6 +141,26 @@ func (p *protoBuf) str(field int, s string) { p.bytes(field, []byte(s)) }
 type protoValue struct {
 	varint uint64
 	bytes  []byte
+}
+
+// protoRepeatedInts reads an int32 field that may be repeated or packed.
+func protoRepeatedInts(values []protoValue) []int {
+	var out []int
+	for _, v := range values {
+		if v.bytes == nil {
+			out = append(out, int(v.varint))
+			continue
+		}
+		for pos := 0; pos < len(v.bytes); {
+			n, w := readVarint(v.bytes[pos:])
+			if w == 0 {
+				break
+			}
+			out = append(out, int(n))
+			pos += w
+		}
+	}
+	return out
 }
 
 func protoParse(b []byte) (map[int][]protoValue, error) {
@@ -265,10 +300,19 @@ func decodePoToken(token string) ([]byte, error) {
 	return decodeBase64Any(token)
 }
 
-// freshVisitorData asks the music web client for a visitor id; a fresh one
-// is what the SABR clients accept.
-func (c *Client) freshVisitorData(ctx context.Context, videoID string) (string, error) {
-	data, err := c.post(ctx, "next", map[string]any{"videoId": videoID}, nil)
+// freshVisitorData asks the music web client for a visitor id. A guest
+// visitor is fetched without the signed-in session; a signed-in session uses
+// its own.
+func (c *Client) freshVisitorData(ctx context.Context, videoID string, guest bool) (string, error) {
+	var (
+		data []byte
+		err  error
+	)
+	if guest {
+		data, err = c.guestPost(ctx, "next", map[string]any{"videoId": videoID})
+	} else {
+		data, err = c.post(ctx, "next", map[string]any{"videoId": videoID}, nil)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -282,62 +326,6 @@ func (c *Client) freshVisitorData(ctx context.Context, videoID string) (string, 
 		return "", errors.New("sabr: no visitorData in response")
 	}
 	return visitor, nil
-}
-
-func (c *Client) visionOSPlayer(ctx context.Context, videoID, visitor string) (map[string]any, error) {
-	c.mu.RLock()
-	lang, region := c.language, c.region
-	c.mu.RUnlock()
-	payload := map[string]any{
-		"context": map[string]any{"client": map[string]any{
-			"clientName":    visionOSClient.clientName,
-			"clientVersion": visionOSClient.clientVersion,
-			"hl":            lang,
-			"gl":            region,
-			"visitorData":   visitor,
-			"osName":        visionOSClient.osName,
-			"osVersion":     visionOSClient.osVersion,
-			"deviceMake":    visionOSClient.deviceMake,
-			"deviceModel":   visionOSClient.deviceModel,
-		}},
-		"videoId":        videoID,
-		"contentCheckOk": true,
-		"racyCheckOk":    true,
-	}
-	b, err := json.Marshal(payload)
-	if err != nil {
-		return nil, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"player?prettyPrint=false", bytes.NewReader(b))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", visionOSClient.userAgent)
-	req.Header.Set("X-YouTube-Client-Name", strconv.Itoa(visionOSClient.clientID))
-	req.Header.Set("X-YouTube-Client-Version", visionOSClient.clientVersion)
-	req.Header.Set("X-Goog-Visitor-Id", visitor)
-	req.Header.Set("X-Origin", "https://music.youtube.com")
-	req.Header.Set("Referer", "https://music.youtube.com/")
-	c.mu.RLock()
-	cookie := c.cookie
-	c.mu.RUnlock()
-	if cookie != "" {
-		req.Header.Set("Cookie", cookie)
-	}
-	resp, err := c.httpDo(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("sabr player: HTTP %d", resp.StatusCode)
-	}
-	var out map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return nil, err
-	}
-	return out, nil
 }
 
 func pickSabrAudio(sd map[string]any) (SabrFormat, bool) {
@@ -387,8 +375,70 @@ func pickSabrAudio(sd map[string]any) (SabrFormat, bool) {
 	return best, true
 }
 
+// webPlayer asks the WEB client on youtube.com to play the track, as the page
+// does: with the player script's signature timestamp, a visitor, and the
+// signed-in session when there is one.
+func (c *Client) webPlayer(ctx context.Context, videoID, visitor string) (map[string]any, error) {
+	c.mu.RLock()
+	solver := c.webSolver
+	lang, region := c.language, c.region
+	c.mu.RUnlock()
+	if solver == nil {
+		return nil, errors.New("web player: no player script solver")
+	}
+	sts, err := solver.SignatureTimestamp(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("web player: signature timestamp: %w", err)
+	}
+	payload := map[string]any{
+		"context": map[string]any{"client": map[string]any{
+			"clientName":    webSABRClient.clientName,
+			"clientVersion": webSABRClient.clientVersion,
+			"hl":            lang,
+			"gl":            region,
+			"visitorData":   visitor,
+		}},
+		"videoId":        videoID,
+		"contentCheckOk": true,
+		"racyCheckOk":    true,
+		"playbackContext": map[string]any{"contentPlaybackContext": map[string]any{
+			"signatureTimestamp": sts,
+		}},
+	}
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, youtubeBaseURL+"player?alt=json", bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", defaultUserAgent)
+	req.Header.Set("X-YouTube-Client-Name", strconv.Itoa(webSABRClient.clientID))
+	req.Header.Set("X-YouTube-Client-Version", webSABRClient.clientVersion)
+	req.Header.Set("X-Goog-Visitor-Id", visitor)
+	req.Header.Set("Origin", "https://www.youtube.com")
+	req.Header.Set("Referer", "https://www.youtube.com/")
+	c.setPlayerAuthOrigin(req, "https://www.youtube.com")
+	resp, err := c.httpDo(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("web player: HTTP %d", resp.StatusCode)
+	}
+	var out map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *Client) resolveSabr(ctx context.Context, videoID, visitor string) (*SabrStream, error) {
-	resp, err := c.visionOSPlayer(ctx, videoID, visitor)
+	resp, err := c.webPlayer(ctx, videoID, visitor)
+	client := webSABRClient
 	if err != nil {
 		return nil, err
 	}
@@ -406,6 +456,10 @@ func (c *Client) resolveSabr(ctx context.Context, videoID, visitor string) (*Sab
 	sabrURL, _ := sd["serverAbrStreamingUrl"].(string)
 	if sabrURL == "" {
 		return nil, fmt.Errorf("%w: no serverAbrStreamingUrl", errSabrNoStream)
+	}
+	sabrURL, err = c.solveNURL(ctx, sabrURL)
+	if err != nil {
+		return nil, err
 	}
 	format, ok := pickSabrAudio(sd)
 	if !ok {
@@ -432,16 +486,34 @@ func (c *Client) resolveSabr(ctx context.Context, videoID, visitor string) (*Sab
 		URL:             sabrURL,
 		UstreamerConfig: ustBytes,
 		Format:          format,
+		client:          client,
+		started:         time.Now(),
 	}, nil
 }
 
 func (c *Client) sabrRequest(s *SabrStream, pot []byte, cookie []byte, playerTimeMs, bufEndMs int64, lastSeq, endSeg int) []byte {
 	var req protoBuf
 	var cas protoBuf
-	if playerTimeMs > 0 {
-		cas.uint(28, uint64(playerTimeMs))
-	}
+	cas.uint(28, uint64(playerTimeMs))
 	cas.uint(40, 1)
+	elapsedMs := int64(0)
+	if !s.started.IsZero() {
+		elapsedMs = time.Since(s.started).Milliseconds()
+	}
+	cas.uint(23, 2000000) // bandwidthEstimateBytesPerSec
+	var mc, afc protoBuf
+	afc.uint(1, 1) // AAC
+	if s.Format.Channels > 0 {
+		afc.uint(2, uint64(s.Format.Channels))
+	}
+	mc.bytes(2, afc.Bytes())
+	mc.uint(4, 3) // hdrModeBitmask
+	cas.bytes(38, mc.Bytes())
+	cas.uint(29, uint64(elapsedMs))
+	cas.uint(36, uint64(elapsedMs))
+	cas.uint(39, uint64(elapsedMs))
+	cas.uint(34, 2) // visibility: fullscreen
+	cas.uint(71, 1) // enableSabrHostFallback
 	req.bytes(1, cas.Bytes())
 
 	var fid protoBuf
@@ -457,26 +529,35 @@ func (c *Client) sabrRequest(s *SabrStream, pot []byte, cookie []byte, playerTim
 		br.uint(3, uint64(bufEndMs))
 		br.uint(4, 1)
 		br.uint(5, uint64(lastSeq))
+		var tr protoBuf
+		tr.uint(1, 0)
+		tr.uint(2, uint64(bufEndMs))
+		tr.uint(3, 1000)
+		br.bytes(6, tr.Bytes())
 		req.bytes(3, br.Bytes())
 		req.uint(4, uint64(playerTimeMs))
 	}
 	req.bytes(5, s.UstreamerConfig)
 	req.bytes(16, fid.Bytes())
 
+	client := s.client
+	if client.clientID == 0 {
+		client = webSABRClient
+	}
 	var ci protoBuf
-	if visionOSClient.deviceMake != "" {
-		ci.str(12, visionOSClient.deviceMake)
+	if client.deviceMake != "" {
+		ci.str(12, client.deviceMake)
 	}
-	if visionOSClient.deviceModel != "" {
-		ci.str(13, visionOSClient.deviceModel)
+	if client.deviceModel != "" {
+		ci.str(13, client.deviceModel)
 	}
-	ci.uint(16, uint64(visionOSClient.clientID))
-	ci.str(17, visionOSClient.clientVersion)
-	if visionOSClient.osName != "" {
-		ci.str(18, visionOSClient.osName)
+	ci.uint(16, uint64(client.clientID))
+	ci.str(17, client.clientVersion)
+	if client.osName != "" {
+		ci.str(18, client.osName)
 	}
-	if visionOSClient.osVersion != "" {
-		ci.str(19, visionOSClient.osVersion)
+	if client.osVersion != "" {
+		ci.str(19, client.osVersion)
 	}
 	var sc protoBuf
 	sc.bytes(1, ci.Bytes())
@@ -485,6 +566,23 @@ func (c *Client) sabrRequest(s *SabrStream, pot []byte, cookie []byte, playerTim
 	}
 	if len(cookie) > 0 {
 		sc.bytes(3, cookie)
+	}
+	if len(s.sabrContexts) > 0 {
+		types := make([]int, 0, len(s.sabrContexts))
+		for typ := range s.sabrContexts {
+			types = append(types, typ)
+		}
+		slices.Sort(types)
+		for _, typ := range types {
+			var ctx protoBuf
+			ctx.uint(1, uint64(typ))
+			ctx.bytes(2, s.sabrContexts[typ])
+			if s.sabrContextActive[typ] {
+				sc.bytes(5, ctx.Bytes())
+			} else {
+				sc.uint(6, uint64(typ))
+			}
+		}
 	}
 	req.bytes(19, sc.Bytes())
 	return req.Bytes()
@@ -936,9 +1034,15 @@ func (c *Client) DownloadSabr(ctx context.Context, s *SabrStream, token string, 
 }
 
 func (c *Client) runSabr(ctx context.Context, s *SabrStream, token string, sess *SabrSession) error {
-	pot, err := decodePoToken(token)
-	if err != nil {
-		return err
+	var (
+		pot []byte
+		err error
+	)
+	if token != "" {
+		pot, err = decodePoToken(token)
+		if err != nil {
+			return err
+		}
 	}
 	client := &http.Client{Timeout: 60 * time.Second, Transport: c.httpTransport()}
 	type sabrSegMeta struct {
@@ -958,17 +1062,50 @@ func (c *Client) runSabr(ctx context.Context, s *SabrStream, token string, sess 
 	var playbackCookie []byte
 	rawURL := s.URL
 	dry := 0
-	for iter := 0; iter < 400 && dry < 6; iter++ {
+	backoff := time.Duration(0)
+	requestNumber := 0
+	reMinted := false
+	if s.sabrContexts == nil {
+		s.sabrContexts = map[int][]byte{}
+	}
+	if s.sabrContextActive == nil {
+		s.sabrContextActive = map[int]bool{}
+	}
+	for iter := 0; iter < 400 && dry < 10; iter++ {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		if backoff > 0 {
+			timer := time.NewTimer(backoff)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return ctx.Err()
+			case <-timer.C:
+			}
+			backoff = 0
+		}
 		body := c.sabrRequest(s, pot, playbackCookie, playerTimeMs, bufEndMs, lastSeq, endSeg)
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, rawURL, bytes.NewReader(body))
+		reqURL := rawURL
+		if u, err := url.Parse(reqURL); err == nil {
+			q := u.Query()
+			q.Set("rn", strconv.Itoa(requestNumber))
+			u.RawQuery = q.Encode()
+			reqURL = u.String()
+		}
+		requestNumber++
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, reqURL, bytes.NewReader(body))
 		if err != nil {
 			return err
 		}
 		req.Header.Set("Content-Type", "application/x-protobuf")
-		req.Header.Set("User-Agent", visionOSClient.userAgent)
+		req.Header.Set("Accept", "application/vnd.yt-ump")
+		req.Header.Set("Accept-Encoding", "identity")
+		ua := s.client.userAgent
+		if ua == "" {
+			ua = webSABRClient.userAgent
+		}
+		req.Header.Set("User-Agent", ua)
 		resp, err := client.Do(req)
 		if err != nil {
 			return err
@@ -1118,6 +1255,9 @@ func (c *Client) runSabr(ctx context.Context, s *SabrStream, token string, sess 
 				}
 			case umpNext:
 				if fields, err := protoParse(p.payload); err == nil {
+					if v := fields[4]; len(v) > 0 {
+						backoff = time.Duration(v[0].varint) * time.Millisecond
+					}
 					if v := fields[7]; len(v) > 0 {
 						playbackCookie = v[0].bytes
 					}
@@ -1128,12 +1268,68 @@ func (c *Client) runSabr(ctx context.Context, s *SabrStream, token string, sess 
 				}
 			case umpProtection:
 				if fields, err := protoParse(p.payload); err == nil {
-					if v := fields[1]; len(v) > 0 && v[0].varint >= 3 {
-						return errSabrAttestation
+					if v := fields[1]; len(v) > 0 {
+						if v[0].varint >= 2 && !reMinted {
+							reMinted = true
+							c.mu.RLock()
+							tokens := c.sabrTokens
+							c.mu.RUnlock()
+							if tokens != nil {
+								token, err := tokens.Token(ctx, s.VideoID)
+								if err != nil {
+									return err
+								}
+								pot, err = decodePoToken(token)
+								if err != nil {
+									return err
+								}
+							}
+						}
+						if v[0].varint >= 3 {
+							return errSabrAttestation
+						}
 					}
 				}
 			case umpSabrError:
 				return fmt.Errorf("%w: %x", errSabrRejected, p.payload)
+			case umpSabrContextUpdate:
+				if fields, err := protoParse(p.payload); err == nil {
+					typ := 0
+					if v := fields[1]; len(v) > 0 {
+						typ = int(v[0].varint)
+					}
+					var value []byte
+					if v := fields[3]; len(v) > 0 {
+						value = v[0].bytes
+					}
+					sendByDefault := false
+					if v := fields[4]; len(v) > 0 && v[0].varint != 0 {
+						sendByDefault = true
+					}
+					writePolicy := 0
+					if v := fields[5]; len(v) > 0 {
+						writePolicy = int(v[0].varint)
+					}
+					if typ > 0 && len(value) > 0 && !(writePolicy == 2 && s.sabrContexts[typ] != nil) {
+						s.sabrContexts[typ] = value
+						if sendByDefault {
+							s.sabrContextActive[typ] = true
+						}
+					}
+				}
+			case umpSabrContextPolicy:
+				if fields, err := protoParse(p.payload); err == nil {
+					for _, typ := range protoRepeatedInts(fields[1]) {
+						s.sabrContextActive[typ] = true
+					}
+					for _, typ := range protoRepeatedInts(fields[2]) {
+						delete(s.sabrContextActive, typ)
+					}
+					for _, typ := range protoRepeatedInts(fields[3]) {
+						delete(s.sabrContexts, typ)
+						delete(s.sabrContextActive, typ)
+					}
+				}
 			}
 		}
 		for {
@@ -1151,9 +1347,12 @@ func (c *Client) runSabr(ctx context.Context, s *SabrStream, token string, sess 
 		if lastSeq >= 1 && initReady {
 			sess.signalReady()
 		}
-		playerTimeMs = bufEndMs
 		if redirect != "" && !progress {
-			rawURL = redirect
+			if solved, err := c.solveNURL(ctx, redirect); err != nil {
+				return err
+			} else {
+				rawURL = solved
+			}
 			continue
 		}
 		if progress {
@@ -1161,6 +1360,10 @@ func (c *Client) runSabr(ctx context.Context, s *SabrStream, token string, sess 
 		} else {
 			dry++
 		}
+		// Report the end of the buffer as the player's position: the server
+		// otherwise paces media by its readahead target and a cache download
+		// would stop at that target instead of draining the track.
+		playerTimeMs = bufEndMs
 		if endSeg > 0 && lastSeq >= endSeg && sess.isComplete() {
 			break
 		}
@@ -1176,13 +1379,62 @@ type POTProvider interface {
 	Token(ctx context.Context, binding string) (string, error)
 }
 
-// SetSabr enables the SABR path: tokens mints per visitor and dir holds the
-// drained files.
+// SetSabr enables the SABR path: tokens supplies content-bound PO tokens when
+// a stream asks for one, and dir holds the drained files.
 func (c *Client) SetSabr(tokens POTProvider, dir string) {
 	c.mu.Lock()
 	c.sabrTokens = tokens
 	c.sabrDir = dir
 	c.mu.Unlock()
+}
+
+// WebPlayerSolver supplies what the web player needs from its current player
+// script: the signature timestamp for player requests, and the solution of the
+// n challenge in the player URLs it returns.
+type WebPlayerSolver interface {
+	// SignatureTimestamp returns the timestamp the player script signs
+	// playback requests with.
+	SignatureTimestamp(ctx context.Context) (int, error)
+	// SolveN returns the value that replaces n in a player URL.
+	SolveN(ctx context.Context, n string) (string, error)
+}
+
+// SetWebPlayerSolver sets the solver for the web player's player script.
+// Without one, a signed-in session cannot use the web player's SABR stream.
+func (c *Client) SetWebPlayerSolver(solver WebPlayerSolver) {
+	c.mu.Lock()
+	c.webSolver = solver
+	c.mu.Unlock()
+}
+
+// solveNURL replaces the n challenge of a web player URL with its solution.
+// A URL without an n is returned as it is.
+func (c *Client) solveNURL(ctx context.Context, raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", err
+	}
+	q := u.Query()
+	n := q.Get("n")
+	if n == "" {
+		return raw, nil
+	}
+	c.mu.RLock()
+	solver := c.webSolver
+	c.mu.RUnlock()
+	if solver == nil {
+		return "", errors.New("sabr: web player URL needs an n solver")
+	}
+	solved, err := solver.SolveN(ctx, n)
+	if err != nil {
+		return "", fmt.Errorf("sabr: solve n: %w", err)
+	}
+	if solved == "" {
+		return "", errors.New("sabr: empty n solution")
+	}
+	q.Set("n", solved)
+	u.RawQuery = q.Encode()
+	return u.String(), nil
 }
 
 // sabrStatusError is a SABR request the server answered with a status of its
@@ -1208,13 +1460,13 @@ var (
 // What a failed attempt is worth.
 const (
 	// sabrRetryNo is for what another attempt cannot mend: a track that is not
-	// there, a call the app cancelled, a server error no token changes.
+	// there, a call the app cancelled, a server error no visitor changes.
 	sabrRetryNo = iota
-	// sabrRetryCredential is for a visitor or token refused, which a fresh
-	// mint may pass where the one at hand did not.
+	// sabrRetryCredential is for a visitor or playback refused, which a fresh
+	// visitor may pass where the one at hand did not.
 	sabrRetryCredential
-	// sabrRetryTransient is for a stream that did not come through with a
-	// token the server did not refuse: worth one more try as it is.
+	// sabrRetryTransient is for a stream that did not come through while the
+	// server did not refuse it: worth one more try as it is.
 	sabrRetryTransient
 )
 
@@ -1241,62 +1493,59 @@ func sabrRetryFor(err error) int {
 	return sabrRetryTransient
 }
 
-// sabrTokenTTL is how long a minted token serves the tracks of a session:
-// tokens last hours, and a stream refused sooner mints another anyway.
-const sabrTokenTTL = 6 * time.Hour
+// sabrVisitorTTL is how long a visitor serves the tracks of a session:
+// visitors last hours, and a stream refused sooner asks for another.
+const sabrVisitorTTL = 6 * time.Hour
 
-// sabrCredential is the visitor the SABR path speaks as, and the PO token
-// bound to it. One of them serves the tracks of a session, where minting one
-// per track cost a request and a second of the next track's start.
+// sabrCredential is the visitor the SABR path speaks as. One visitor serves
+// the tracks of a session, where asking for one per track cost a request and
+// a moment of the next track's start.
 type sabrCredential struct {
 	visitor string
-	token   string
 	minted  time.Time
 	gen     uint64
 }
 
-// sabrCredential returns the visitor and token to play with, minting a pair
-// when none is at hand or the one at hand has expired.
+// sabrCredential returns the visitor to play with, asking for one when none
+// is at hand or the one at hand has expired.
 func (c *Client) sabrCredential(ctx context.Context, videoID string) (sabrCredential, error) {
 	c.mu.RLock()
-	tokens, cred := c.sabrTokens, c.sabrCred
+	provider, cred := c.sabrTokens, c.sabrCred
 	c.mu.RUnlock()
-	if tokens == nil {
+	if provider == nil {
 		return sabrCredential{}, errors.New("sabr: not configured")
 	}
-	if cred != nil && time.Since(cred.minted) < sabrTokenTTL {
+	if cred != nil && time.Since(cred.minted) < sabrVisitorTTL {
 		return *cred, nil
 	}
 
-	// One mint at a time: a second resolve waits for the pair rather than
-	// starting a window of its own.
-	c.sabrMintMu.Lock()
-	defer c.sabrMintMu.Unlock()
+	// One lookup at a time: a second resolve waits for the visitor rather
+	// than starting a window of its own.
+	c.sabrCredMu.Lock()
+	defer c.sabrCredMu.Unlock()
 	c.mu.RLock()
 	cred = c.sabrCred
 	c.mu.RUnlock()
-	if cred != nil && time.Since(cred.minted) < sabrTokenTTL {
+	if cred != nil && time.Since(cred.minted) < sabrVisitorTTL {
 		return *cred, nil
 	}
 
-	visitor, err := c.freshVisitorData(ctx, videoID)
+	visitor, err := c.freshVisitorData(ctx, videoID, c.Cookie() == "")
 	if err != nil {
 		return sabrCredential{}, err
 	}
-	token, err := tokens.Token(ctx, visitor)
-	if err != nil {
-		return sabrCredential{}, err
-	}
+	// The web stream mints its content-bound PO token when the server asks
+	// for attestation; no token is cached with the visitor.
 	c.mu.Lock()
 	c.sabrCredGen++
-	cred = &sabrCredential{visitor: visitor, token: token, minted: time.Now(), gen: c.sabrCredGen}
+	cred = &sabrCredential{visitor: visitor, minted: time.Now(), gen: c.sabrCredGen}
 	c.sabrCred = cred
 	c.mu.Unlock()
 	return *cred, nil
 }
 
-// dropSabrCredential forgets the pair a refused stream used, unless another
-// mint replaced it meanwhile.
+// dropSabrCredential forgets the visitor a refused stream used, unless another
+// lookup replaced it meanwhile.
 func (c *Client) dropSabrCredential(gen uint64) {
 	c.mu.Lock()
 	if c.sabrCred != nil && c.sabrCred.gen == gen {
@@ -1341,9 +1590,9 @@ func (c *Client) resolveSabrFile(ctx context.Context, videoID string) (*StreamIn
 		return info, nil
 	}
 
-	// One refusal with a visitor that answered before is the visitor's or its
-	// token's, and the next attempt mints another; anything else gets one
-	// more try with the token at hand.
+	// One refusal with a visitor that answered before is the visitor's, and
+	// the next attempt asks for another; anything else gets one more try with
+	// the visitor at hand.
 	var lastErr error
 	for attempt := range 2 {
 		cred, err := c.sabrCredential(ctx, videoID)
@@ -1357,7 +1606,7 @@ func (c *Client) resolveSabrFile(ctx context.Context, videoID string) (*StreamIn
 		lastErr = err
 		switch sabrRetryFor(err) {
 		case sabrRetryCredential:
-			log.Printf("sabr: %v with the token at hand, minting another", err)
+			log.Printf("sabr: %v with the visitor at hand, asking for another", err)
 			c.dropSabrCredential(cred.gen)
 		case sabrRetryTransient:
 			if attempt == 0 {
@@ -1378,7 +1627,7 @@ func (c *Client) resolvedSabrFile(ctx context.Context, videoID, dest string, cre
 	if err != nil {
 		return nil, err
 	}
-	sess, err := c.startSabrSession(ctx, s, cred.token, dest)
+	sess, err := c.startSabrSession(ctx, s, "", dest)
 	if err != nil {
 		return nil, err
 	}
