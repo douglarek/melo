@@ -137,6 +137,9 @@ func (a *app) setNowPlaying(open bool) {
 	if a.nowPlayingOpen == open {
 		return
 	}
+	if open && a.npDrag != nil {
+		a.npDrag.Set(ui.Point{})
+	}
 	a.nowPlayingOpen = open
 	if a.npShown != nil {
 		a.npShown.Set(open)
@@ -151,6 +154,7 @@ func (a *app) setNowPlaying(open bool) {
 		a.pageSig.Set(a.gen.Peek())
 	}
 	a.syncNowPlayingWindowButtons()
+	a.syncEdgeSwipe()
 }
 
 // npSlide is how long Now Playing takes to slide in or down.
@@ -171,8 +175,33 @@ func (a *app) nowPlayingLayer(c *ui.Context) {
 				style.Exit(style.Y(npLift), style.Opacity(0)),
 			)
 			layer.Children(func() {
-				ui.DynamicOn(a.regionKey(c), func(regionKey) {
-					a.nowPlayingView()
+				ui.DynamicOn(c.Size().Get, func(size ui.Size) {
+					content := ui.Box().Key("now-playing-drag").Style(
+						style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+					)
+					if size.Width < mobileBreakpoint && a.npDrag != nil {
+						content = content.Draggable(a.npDrag, ui.DraggableOptions{
+							Axis:      style.Vertical,
+							Bounds:    &ui.Rect{H: size.Height},
+							Animation: ui.Snappy,
+							Snap: func(p ui.Point) ui.Point {
+								if p.Y > size.Height*0.25 {
+									return ui.Point{Y: size.Height}
+								}
+								return ui.Point{}
+							},
+							OnSettle: func(at ui.Point) {
+								if at.Y >= size.Height*0.9 {
+									a.closeNowPlaying()
+								}
+							},
+						})
+					}
+					content.Children(func() {
+						ui.DynamicOn(a.regionKey(c), func(regionKey) {
+							a.nowPlayingView()
+						})
+					})
 				})
 			})
 		})
@@ -318,7 +347,10 @@ func (a *app) npShortcuts() {
 func (a *app) npTopBar() {
 	// A bare drag region: a click handler here would take the pointer and
 	// the window would never move (see the sidebar's drag region).
-	bar := ui.Row().Key("np-top-bar").Style(style.Width(style.Fill), style.Height(npTopBarHeight), style.Align(style.Center), style.Justify(style.Center)).DragWindow()
+	bar := ui.Row().Key("np-top-bar").Style(style.Width(style.Fill), style.Height(npTopBarHeight), style.Align(style.Center), style.Justify(style.Center))
+	if !a.narrow(ui.Current()) {
+		bar.DragWindow()
+	}
 	bar.Children(func() {
 		close := ui.Box().Key("np-close").Label(locales.HideNowPlaying()).Style(
 			style.Width(34), style.Height(34), style.Radius(17), style.Align(style.Center), style.Justify(style.Center),

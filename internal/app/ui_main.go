@@ -65,6 +65,9 @@ func (a *app) applyTheme(c *ui.Context) {
 	lp, dp := paletteFor(&light), paletteFor(&dark)
 	light.Accent, light.AccentText = lp.accent, lp.onAccent
 	dark.Accent, dark.AccentText = dp.accent, dp.onAccent
+	// MyGo's drawer and popovers paint their own safe-area bands with the
+	// theme's background; Melo's chrome uses the sidebar color, so match it.
+	light.Background, dark.Background = lp.sidebar, dp.sidebar
 	c.SetThemes(&light, &dark)
 }
 
@@ -738,15 +741,18 @@ func (a *app) header(c *ui.Context) {
 // statusBarBackdrop paints the strip the system's icons stand on with the
 // phone header's color, so the header appears to go on under them.
 func (a *app) statusBarBackdrop(c *ui.Context) {
-	ui.DynamicOn(func() bool { return a.narrow(c) }, func(narrow bool) {
-		if !narrow {
-			return
-		}
-		ui.DynamicOn(c.SafeArea().Get, func(safe ui.Insets) {
-			if safe.Top <= 0 {
+	// Make the layer now, in the window's own order, rather than inside the
+	// reactive branch: a branch that opens later would put this strip above
+	// Now Playing's layer and cover its top with the page's color.
+	ui.Overlay(func() {
+		ui.DynamicOn(func() bool { return a.narrow(c) }, func(narrow bool) {
+			if !narrow {
 				return
 			}
-			ui.Overlay(func() {
+			ui.DynamicOn(c.SafeArea().Get, func(safe ui.Insets) {
+				if safe.Top <= 0 {
+					return
+				}
 				ui.Box().Style(
 					style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0),
 					style.Height(safe.Top),

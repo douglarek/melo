@@ -105,6 +105,55 @@ func TestMobileNowPlayingLayout(t *testing.T) {
 	}
 }
 
+func TestMobileNowPlayingPullDownDismiss(t *testing.T) {
+	a := newTestApp(t)
+	a.pl.SetQueue([]ytmusic.Track{{
+		ID:         "track1",
+		Title:      "晴天",
+		Artists:    []ytmusic.ArtistRef{{Name: "周杰伦"}},
+		DurationMs: 269000,
+	}}, 0)
+	a.setNowPlaying(true)
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Advance(700 * time.Millisecond)
+	if !a.nowPlayingOpen {
+		t.Fatal("Now Playing did not open")
+	}
+
+	// Start on the top bar, clear of its close button, and pull down.
+	tt.Drag(ui.Point{X: 90, Y: 24}, ui.Point{X: 90, Y: 420})
+	tt.Advance(2500 * time.Millisecond)
+	if a.nowPlayingOpen {
+		t.Fatal("pulling Now Playing down did not dismiss it")
+	}
+}
+
+func TestNowPlayingCoversStatusBar(t *testing.T) {
+	a := newTestApp(t)
+	a.pl.SetQueue([]ytmusic.Track{{
+		ID:         "track1",
+		Title:      "晴天",
+		Artists:    []ytmusic.ArtistRef{{Name: "周杰伦"}},
+		DurationMs: 269000,
+	}}, 0)
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.SetDark(true)
+	tt.SetInsets(24, 0, 0, 0)
+	tt.Frame()
+
+	a.setNowPlaying(true)
+	tt.Advance(700 * time.Millisecond)
+	open := tt.Image().RGBAAt(10, 5)
+
+	a.setNowPlaying(false)
+	tt.Advance(1000 * time.Millisecond)
+	closed := tt.Image().RGBAAt(10, 5)
+
+	if open == closed {
+		t.Fatalf("Now Playing leaves the page header under the status bar: %v", open)
+	}
+}
+
 func TestMobileModalsCloseOnBack(t *testing.T) {
 	t.Run("settings", func(t *testing.T) {
 		a := newTestApp(t)
