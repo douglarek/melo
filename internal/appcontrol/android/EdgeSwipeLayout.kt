@@ -53,7 +53,7 @@ internal class EdgeSwipeLayout(context: Context) : FrameLayout(context) {
             MotionEvent.ACTION_DOWN -> {
                 reset()
                 if (ev.x <= edgePx) {
-                    pointerId = ev.pointerId
+                    pointerId = ev.getPointerId(0)
                     downX = ev.x
                     downY = ev.y
                     tracking = true
