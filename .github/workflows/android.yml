@@ -1,0 +1,60 @@
+name: Android
+
+on:
+  push:
+    branches: [android]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build arm64 APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      # The Ubuntu runner carries the Android NDK (ANDROID_NDK_HOME);
+      # install the SDK pieces MyGo and Gradle compile against.
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0 cmake;3.22.1
+
+      - name: Show the Android toolchain
+        run: |
+          go tool mygo doctor || true
+          echo "ANDROID_HOME=${ANDROID_HOME:-}"
+          echo "ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-}"
+          ls "${ANDROID_HOME}/ndk" || true
+
+      # Maven Central often refuses Linux runners with 429 Too Many Requests.
+      - name: Restore Gradle's downloads
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-*
+            ~/.gradle/caches/modules-2/metadata-*
+          key: gradle-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Build Android APK
+        run: go tool mygo build -platform android/arm64
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: melo-android-arm64
+          path: dist/android/*
+          if-no-files-found: error
+          retention-days: 14
