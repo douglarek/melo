@@ -96,6 +96,11 @@ func (a *app) syncPlayerSignals() {
 }
 
 func (a *app) playerBar() {
+	if a.narrow(ui.Current()) {
+		a.mobilePlayerBar()
+		return
+	}
+
 	p := a.pal
 	cur := a.pl.Current()
 	loading := a.pl.Loading()
@@ -316,6 +321,64 @@ func (a *app) playerBar() {
 					ui.Icon(iconLyrics).Style(s.Width(16), s.Height(16), s.TextColor(col))
 				})
 			}
+		})
+	})
+}
+
+// mobilePlayerBar is the bar along the bottom of a phone: the song, its
+// cover and the controls that matter there. Tapping the song opens Now
+// Playing, where the rest live.
+func (a *app) mobilePlayerBar() {
+	p := a.pal
+	cur := a.pl.Current()
+	active := a.pl.Active()
+
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 12), s.Align(s.Center), s.Gap(10)).Children(func() {
+		if cur == nil {
+			ui.Text(locales.NowPlayingEmptyHint()).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.TextColor(p.muted), s.MaxLines(2))
+			return
+		}
+
+		cover := ui.Box().Key("mnp-cover").Style(s.Width(40), s.Height(40), s.Radius(6), s.Cursor(s.CursorPointer), s.NoShrink(true))
+		cover.OnClick(func() {
+			a.setNowPlaying(true)
+		})
+		cover.Children(func() {
+			a.coverImage(cur.Thumbnail, 40, 6)
+		})
+
+		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
+			title := ui.Text(cur.Title).Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(p.text), s.SingleLine(true), s.Cursor(s.CursorPointer)).Tooltip(cur.Title)
+			title.OnClick(func() {
+				a.setNowPlaying(true)
+			})
+			a.artistLinks(*cur, p.muted, p.text).Style(s.SingleLine(true)).Tooltip(cur.ArtistNames())
+		})
+
+		playLabel := locales.Play()
+		if active {
+			playLabel = locales.Pause()
+		}
+		playBtn := ui.Box().Key("mnp-play").Label(playLabel).Style(s.Width(40), s.Height(40), s.Radius(20), s.Background(p.text), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Opacity(0.9)), s.NoShrink(true))
+		playBtn.OnClick(func() {
+			a.pl.TogglePlay()
+			a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
+		})
+		playBtn.Children(func() {
+			icon := iconPlay
+			if active {
+				icon = iconPause
+			}
+			ui.Icon(icon).Style(s.Width(18), s.Height(18), s.TextColor(p.sidebar))
+		})
+
+		nextBtn := ui.Box().Key("mnp-next").Label(locales.Next()).Style(s.Width(36), s.Height(36), s.Radius(18), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
+		nextBtn.OnClick(func() {
+			a.pl.Next()
+			a.touch()
+		})
+		nextBtn.Children(func() {
+			ui.Icon(iconNext).Style(s.Width(18), s.Height(18), s.TextColor(p.text))
 		})
 	})
 }

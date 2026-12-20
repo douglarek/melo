@@ -2,7 +2,7 @@ package app
 
 import (
 	"context"
-	"fmt"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -13,11 +13,39 @@ import (
 
 	"github.com/douglarek/melo/locales"
 
+	"github.com/douglarek/melo/internal/webcookies"
 	"github.com/douglarek/melo/internal/ytmusic"
 )
 
 var (
 	openWebLoginWindow = func(a *app) { a.openWebLogin() }
+)
+
+const (
+	googleLoginURL = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F"
+	// The YouTube Music login flow. The template and the redirect through
+	// YouTube's signin handler are what the YouTube Music web client uses;
+	// the generic ServiceLogin flow does not reliably complete in a phone
+	// WebView.
+	googleLoginURLMobile = "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F"
+	googleLoginUA        = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
+	// Google's sign-in page passes Request objects to fetch. mygo's Android
+	// body script wraps fetch and builds a Request from the one the page
+	// passed, using up its body before fetch gets it. The login page then
+	// fails with "Cannot construct a Request with a Request object that has
+	// already been used". Keep the native fetch for this window; it makes no
+	// app-scheme requests that need mygo's body handling.
+	loginFetchGuard = `(() => {
+		const nativeFetch = window.fetch.bind(window);
+		try {
+			Object.defineProperty(window, 'fetch', {
+				configurable: true,
+				enumerable: true,
+				get() { return nativeFetch; },
+				set() {},
+			});
+		} catch (e) {}
+	})();`
 )
 
 func (a *app) beginAuthAttempt() uint64 {
@@ -37,12 +65,22 @@ func (a *app) authAttemptIsCurrent(attempt uint64) bool {
 }
 
 func (a *app) openLogin() {
+	a.closeMobileMenu()
 	a.accountModalOpen = true
 	a.touch()
 }
 
 func (a *app) accountModalView() {
 	p := a.pal
+	c := ui.Current()
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		a.accountModalOpen = false
+		a.touch()
+	})
+	dialogWidth := float32(440)
+	if a.narrow(c) {
+		dialogWidth = max(float32(280), c.Size().Get().Width-32)
+	}
 
 	// Backdrop modal
 	backdrop := ui.Box().Key("account-backdrop").Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGBA(0, 0, 0, 0.65)), s.Align(s.Center), s.Justify(s.Center))
@@ -53,7 +91,7 @@ func (a *app) accountModalView() {
 
 	backdrop.Children(func() {
 		// Dialog Card
-		dialog := ui.Column().Key("account-dialog").Style(s.Width(440), s.Radius(16), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline), s.Padding(24), s.Gap(20), s.Shadow(s.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: s.RGBA(0, 0, 0, 0.5)}))
+		dialog := ui.Column().Key("account-dialog").Style(s.Width(dialogWidth), s.MaxHeight(s.Percent(94)), s.Radius(16), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline), s.Padding(24), s.Gap(20), s.Shadow(s.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: s.RGBA(0, 0, 0, 0.5)}))
 		dialog.OnClick(func() {
 			// Stop backdrop click propagation
 		})
@@ -156,13 +194,36 @@ func (a *app) openWebLogin() {
 	var doneOnce sync.Once
 	stop := func() { doneOnce.Do(func() { close(done) }) }
 
-	loginURL := "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F"
-	ua := "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
+	loginURL := googleLoginURL
+	ua := googleLoginUA
+	if runtime.GOOS == "android" || runtime.GOOS == "ios" {
+		// Phones use the WebView's own UA; Google's sign-in page behaves
+		// differently when a desktop Safari UA is presented by a phone
+		// WebView.
+		loginURL = googleLoginURLMobile
+		ua = ""
+	}
 
-	// Keep Google's login cookies in memory instead of the persistent
-	// WebKit cookie database.
-	loginSession := mygo.NewEphemeralSession()
-	a.loginSession = loginSession
+	usePlugin := webcookies.Available()
+	var loginSession *mygo.Session
+	if runtime.GOOS != "android" && runtime.GOOS != "ios" {
+		// Keep Google's login cookies in memory instead of the persistent
+		// WebKit cookie database. Phones have neither the sessions this needs
+		// nor the cookie API, so Android reads its WebView's one cookie jar
+		// through internal/webcookies instead.
+		loginSession = mygo.NewEphemeralSession()
+		a.loginSession = loginSession
+	} else {
+		a.loginSession = nil
+	}
+	page := mygo.PageOptions{UserAgent: ua}
+	if runtime.GOOS == "android" {
+		page.PreloadScript = loginFetchGuard
+		page.PreloadAllFrames = true
+	}
+	if loginSession != nil {
+		page.Session = loginSession
+	}
 
 	win := mygo.NewWindow(mygo.WindowOptions{
 		Title:     locales.SignInToYouTubeMusic(),
@@ -171,11 +232,9 @@ func (a *app) openWebLogin() {
 		MinWidth:  400,
 		MinHeight: 500,
 		URL:       loginURL,
-		Page:      mygo.PageOptions{Session: loginSession},
+		Page:      page,
 	})
 	a.loginWin = win
-
-	win.Page().SetUserAgent(ua)
 
 	checkCookies := func() bool {
 		select {
@@ -186,50 +245,49 @@ func (a *app) openWebLogin() {
 		if !a.authAttemptIsCurrent(attempt) {
 			return true
 		}
-		cookies, err := loginSession.Cookies.List(mygo.CookieFilter{URL: "https://music.youtube.com"})
-		if err != nil || len(cookies) == 0 {
+
+		var cookieStr string
+		switch {
+		case usePlugin:
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			cookies, err := webcookies.Cookies(ctx, "https://music.youtube.com/")
+			cancel()
+			if err != nil || cookies == "" {
+				return false
+			}
+			cookieStr = cookies
+		case loginSession != nil:
+			cookies, err := loginSession.Cookies.List(mygo.CookieFilter{URL: "https://music.youtube.com"})
+			if err != nil || len(cookies) == 0 {
+				return false
+			}
+			parts := make([]string, 0, len(cookies))
+			for _, c := range cookies {
+				parts = append(parts, c.Name+"="+c.Value)
+			}
+			cookieStr = strings.Join(parts, "; ")
+		default:
 			return false
 		}
-		hasSAPISID := false
-		hasSession := false
-		var parts []string
-		for _, c := range cookies {
-			parts = append(parts, fmt.Sprintf("%s=%s", c.Name, c.Value))
-			if c.Name == "SAPISID" || c.Name == "__Secure-3PAPISID" {
-				hasSAPISID = true
-			}
-			if c.Name == "SID" || c.Name == "LOGIN_INFO" || c.Name == "__Secure-3PSID" {
-				hasSession = true
-			}
+		if !loginCookiesComplete(cookieStr) {
+			return false
 		}
-
-		if hasSAPISID && hasSession {
-			cookieStr := strings.Join(parts, "; ")
-			stop()
-			a.post(func() {
-				if !a.authAttemptIsCurrent(attempt) {
-					return
-				}
-				if a.loginWin == win {
-					a.loginWin.Close()
-					a.loginWin = nil
-				}
-				if a.loginSession == loginSession {
-					a.loginSession = nil
-				}
-				a.saveCookieSession(cookieStr, attempt)
-			})
-			return true
-		}
-		return false
+		stop()
+		a.post(func() {
+			if !a.authAttemptIsCurrent(attempt) {
+				return
+			}
+			if a.loginWin == win {
+				a.loginWin.Close()
+				a.loginWin = nil
+			}
+			if a.loginSession == loginSession {
+				a.loginSession = nil
+			}
+			a.saveCookieSession(cookieStr, attempt)
+		})
+		return true
 	}
-
-	win.Page().OnDidNavigate(func(navURL string) {
-		if strings.Contains(navURL, "music.youtube.com") {
-			time.Sleep(600 * time.Millisecond)
-			checkCookies()
-		}
-	})
 
 	go func() {
 		ticker := time.NewTicker(1500 * time.Millisecond)
@@ -260,6 +318,25 @@ func (a *app) openWebLogin() {
 			}
 		})
 	})
+}
+
+// loginCookiesComplete reports whether a Cookie header carries the Google
+// sign-in cookies the app signs its requests with.
+func loginCookiesComplete(cookie string) bool {
+	var hasSAPISID, hasSession bool
+	for part := range strings.SplitSeq(cookie, ";") {
+		name, value, ok := strings.Cut(strings.TrimSpace(part), "=")
+		if !ok || value == "" {
+			continue
+		}
+		switch name {
+		case "SAPISID", "__Secure-3PAPISID":
+			hasSAPISID = true
+		case "SID", "LOGIN_INFO", "__Secure-3PSID":
+			hasSession = true
+		}
+	}
+	return hasSAPISID && hasSession
 }
 
 func (a *app) saveCookieSession(cookie string, attempt uint64) {

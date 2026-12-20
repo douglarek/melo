@@ -5,14 +5,28 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/mobile"
 
 	"github.com/douglarek/melo/locales"
+
+	"github.com/douglarek/melo/internal/appcontrol"
 )
 
 const sidebarWidth = 220
 const playerHeight = 72
 const headerHeight = 52
 const navRowHeight = 38
+
+// mobileBreakpoint is where the desktop shell gives way to the phone's:
+// a sidebar that would leave too little room for the page becomes a drawer,
+// and the player bar its compact form.
+const mobileBreakpoint float32 = 900
+
+// narrow reports whether the window is too narrow for the desktop shell.
+// Reading it subscribes the caller to the window's size.
+func (a *app) narrow(c *ui.Context) bool {
+	return c.Size().Get().Width < mobileBreakpoint
+}
 
 // sidebarTopInset keeps the first sidebar row level with the header
 // controls. The room the window controls take wins where they sit over the
@@ -51,18 +65,24 @@ func (a *app) applyTheme(c *ui.Context) {
 	lp, dp := paletteFor(&light), paletteFor(&dark)
 	light.Accent, light.AccentText = lp.accent, lp.onAccent
 	dark.Accent, dark.AccentText = dp.accent, dp.onAccent
+	// MyGo's drawer and popovers paint their own safe-area bands with the
+	// theme's background; Melo's chrome uses the sidebar color, so match it.
+	light.Background, dark.Background = lp.sidebar, dp.sidebar
 	c.SetThemes(&light, &dark)
 }
 
 // regionKey is what the view's regions are made anew on: the app's state, and
 // the window's theme of light and dark, whose colors the regions take.
 type regionKey struct {
-	gen  uint64
-	dark bool
+	gen    uint64
+	dark   bool
+	narrow bool
 }
 
 func (a *app) regionKey(c *ui.Context) func() regionKey {
-	return func() regionKey { return regionKey{gen: a.gen.Get(), dark: c.Theme().Dark} }
+	return func() regionKey {
+		return regionKey{gen: a.gen.Get(), dark: c.Theme().Dark, narrow: a.narrow(c)}
+	}
 }
 
 // coveredKey freezes what Now Playing covers: a touch under the layer would
@@ -70,7 +90,9 @@ func (a *app) regionKey(c *ui.Context) func() regionKey {
 // follows a signal of its own, which catches up once the layer leaves, so
 // the page and the sidebar never stop listening to the rebuilds.
 func (a *app) coveredKey(c *ui.Context) func() regionKey {
-	return func() regionKey { return regionKey{gen: a.pageSig.Get(), dark: c.Theme().Dark} }
+	return func() regionKey {
+		return regionKey{gen: a.pageSig.Get(), dark: c.Theme().Dark, narrow: a.narrow(c)}
+	}
 }
 
 // refreshPalette rereads the theme's colors for the region it is about to
@@ -87,7 +109,6 @@ func (a *app) view() {
 		a.initView()
 	}
 	c := ui.Current()
-	a.syncNowPlayingWindowButtons()
 	a.syncMediaArtwork()
 	p := a.paletteOf(c)
 	a.pal = p
@@ -97,6 +118,7 @@ func (a *app) view() {
 	}
 
 	a.applyTheme(c)
+	a.syncNowPlayingWindowButtons()
 
 	// The focused element takes the keys it uses first: a space typed in the
 	// search box never reaches these.
@@ -114,34 +136,42 @@ func (a *app) view() {
 			return a.pullScroll(ev) || a.navScroll(ev)
 		})
 	root.Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-			ui.DynamicOn(ck, func(regionKey) {
-				a.sidebarPane(c)
-			})
-
-			ui.Box().Key("main").Style(style.Grow(1), style.Height(style.Fill), bg).Children(func() {
-				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-					a.header(c)
+		ui.DynamicOn(func() bool { return a.narrow(c) }, func(narrow bool) {
+			ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				if !narrow {
 					ui.DynamicOn(ck, func(regionKey) {
-						a.pageArea(c)
+						a.sidebarPane(c)
 					})
-					// Docked bottom player bar (ONLY along the foot of the main pane)
-					ui.Box().Style(style.Position(style.Absolute), style.Bottom(0), style.Left(0), style.Right(0), style.Height(playerHeight), liveBackground(c, func(p palette) style.Color { return p.sidebar }), liveBorderColor(c, func(p palette) style.Color { return p.hairline }), style.BorderWidth(1, 0, 0, 0)).Children(func() {
-						ui.DynamicOn(func() playerBarKey {
-							// Reading the state's signal subscribes the bar
-							// to a play or a pause, which rebuilds it alone.
-							_ = a.chromeSig.Get()
-							k := a.playerBarKey()
-							k.Theme = a.regionKey(c)()
-							return k
-						}, func(playerBarKey) {
-							a.refreshPalette(c)
-							a.playerBar()
+				}
+
+				ui.Box().Key("main").Style(style.Grow(1), style.Height(style.Fill), bg).Children(func() {
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+						a.header(c)
+						ui.DynamicOn(ck, func(regionKey) {
+							a.pageArea(c)
+						})
+						// Docked bottom player bar (ONLY along the foot of the main pane)
+						ui.Box().Style(style.Position(style.Absolute), style.Bottom(0), style.Left(0), style.Right(0), style.Height(playerHeight), liveBackground(c, func(p palette) style.Color { return p.sidebar }), liveBorderColor(c, func(p palette) style.Color { return p.hairline }), style.BorderWidth(1, 0, 0, 0)).Children(func() {
+							ui.DynamicOn(func() playerBarKey {
+								// Reading the state's signal subscribes the bar
+								// to a play or a pause, which rebuilds it alone.
+								_ = a.chromeSig.Get()
+								k := a.playerBarKey()
+								k.Theme = a.regionKey(c)()
+								return k
+							}, func(playerBarKey) {
+								a.refreshPalette(c)
+								a.playerBar()
+							})
 						})
 					})
 				})
 			})
 		})
+
+		// The phone's header runs under the status bar; this strip carries
+		// its color up behind the system's icons.
+		a.statusBarBackdrop(c)
 
 		ui.DynamicOn(rk, func(regionKey) {
 			// The window builds once, so the toasts an error leaves for it
@@ -149,6 +179,8 @@ func (a *app) view() {
 			a.raiseToasts(c)
 			a.overlays(c)
 		})
+
+		a.mobileDrawer(c)
 
 		// Now Playing sits over everything and is built once: opening or
 		// closing it moves it on its own signal, and a rebuild of the window
@@ -210,8 +242,29 @@ func (a *app) togglePlay() {
 }
 
 func (a *app) goBack() {
-	a.back()
-	a.touch()
+	switch {
+	case a.nowPlayingOpen:
+		a.closeNowPlaying()
+	case a.settingsModalOpen:
+		a.settingsModalOpen = false
+		a.touch()
+	case a.accountModalOpen:
+		a.accountModalOpen = false
+		a.touch()
+	case a.mobileMenuShown != nil && a.mobileMenuShown.Peek():
+		a.closeMobileMenu()
+		a.touch()
+	case len(a.history) > 0:
+		a.back()
+		a.touch()
+	case appcontrol.Available():
+		// Back on the app's first page leaves its screen, as Android
+		// expects, without ending the process or its playback.
+		_ = appcontrol.Background()
+	default:
+		a.back()
+		a.touch()
+	}
 }
 
 func (a *app) goForward() {
@@ -233,7 +286,35 @@ func (a *app) sidebarPane(c *ui.Context) {
 	p := a.refreshPalette(c)
 	side := ui.Column().Style(style.Width(sidebarWidth), style.Height(style.Fill), style.Background(p.sidebar), style.BorderColor(p.hairline), style.PaddingTop(func() float32 { return sidebarTopInset(c.TitleBar().Get()) }), style.BorderWidth(0, 1, 0, 0))
 	side.Children(func() {
-		a.sidebar(c)
+		a.sidebar(c, true)
+	})
+}
+
+// mobileDrawer is the navigation sidebar on a phone, sliding in over the
+// page. It is built away from the desktop column so a phone never pays for a
+// second sidebar; ui/mobile.Drawer handles the scrim, swipes and back.
+func (a *app) mobileDrawer(c *ui.Context) {
+	if a.mobileMenuShown == nil {
+		return
+	}
+	mobile.Drawer(a.mobileMenuShown, mobile.DrawerOptions{Width: 300}, func() {
+		ui.DynamicOn(a.regionKey(c), func(regionKey) {
+			p := a.refreshPalette(c)
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(p.sidebar)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Height(52), style.Padding(0, 16), style.Align(style.Center), style.Gap(8)).Children(func() {
+					ui.Text("Melo").Style(style.FontSize(20), style.FontWeight(style.Bold), style.TextColor(p.text))
+					ui.Spacer()
+					closeBtn := ui.Box().Key("mobile-nav-close").Label(locales.Close()).Style(style.Width(36), style.Height(36), style.Radius(18), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)))
+					closeBtn.OnClick(func() {
+						a.closeMobileMenu()
+					})
+					closeBtn.Children(func() {
+						ui.Icon(iconClose).Style(style.Width(18), style.Height(18), style.TextColor(p.muted))
+					})
+				})
+				a.sidebar(c, false)
+			})
+		})
 	})
 }
 
@@ -241,6 +322,7 @@ func (a *app) sidebarPane(c *ui.Context) {
 // page itself, scrolling or listing its tracks.
 func (a *app) pageArea(c *ui.Context) {
 	a.refreshPalette(c)
+	narrow := a.narrow(c)
 	a.shelfEls = a.shelfEls[:0]
 	page := ui.Box().Key("page-"+a.routeKey()).Style(style.Grow(1), style.Width(style.Fill))
 	page.Ref(&a.pageEl)
@@ -249,14 +331,22 @@ func (a *app) pageArea(c *ui.Context) {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			a.pullBanner()
 			if a.pageUsesTrackList() {
-				ui.Box().Style(style.Grow(1), style.Width(style.Fill), style.Padding(24, 32, playerHeight+24, 32)).Children(func() {
+				padding := style.Padding(24, 32, playerHeight+24, 32)
+				if narrow {
+					padding = style.Padding(12, 16, playerHeight+16, 16)
+				}
+				ui.Box().Style(style.Grow(1), style.Width(style.Fill), padding).Children(func() {
 					a.content()
 				})
 				a.scheduleListPaging(c)
 				return
 			}
+			padding := style.Padding(24, 32, playerHeight+24, 32)
+			if narrow {
+				padding = style.Padding(12, 16, playerHeight+16, 16)
+			}
 			ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill)).TrackScroll(a.contentScroll).Children(func() {
-				ui.Column().Style(style.Width(style.Fill), style.Padding(24, 32, playerHeight+24, 32)).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), padding).Children(func() {
 					a.content()
 				})
 			})
@@ -472,14 +562,26 @@ func (a *app) pullBanner() {
 	})
 }
 
-func (a *app) sidebar(c *ui.Context) {
+func (a *app) sidebar(c *ui.Context, drag bool) {
 	p := a.pal
+	narrow := a.narrow(c)
 
 	// Draggable area above the navigation rows. It is a bare drag region: a
 	// click handler here would take the pointer, and mygo moves the window
 	// only for a press that a drag region alone takes. A double click on it
 	// zooms the window, as mygo does for every drag region.
-	ui.Box().Key("sidebar-top-drag").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(func() float32 { return sidebarTopInset(c.TitleBar().Get()) })).DragWindow()
+	if drag {
+		ui.Box().Key("sidebar-top-drag").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(func() float32 { return sidebarTopInset(c.TitleBar().Get()) })).DragWindow()
+	}
+
+	rowHeight := float32(navRowHeight)
+	fontSize := float32(13.5)
+	iconSize := float32(18)
+	if narrow {
+		rowHeight = 44
+		fontSize = 14.5
+		iconSize = 20
+	}
 
 	// Middle scrollable area for navigation & playlists
 	ui.ScrollView().Key("sidebar-scroll").Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
@@ -492,7 +594,7 @@ func (a *app) sidebar(c *ui.Context) {
 					bg, col, weight = p.hover, p.text, style.Bold
 				}
 				attrs := []style.Attr{
-					style.Width(style.Fill), style.Height(navRowHeight), style.Radius(8),
+					style.Width(style.Fill), style.Height(rowHeight), style.Radius(8),
 					style.Background(bg), style.Align(style.Center), style.Padding(0, 12),
 					style.Gap(12), style.Cursor(style.CursorPointer),
 				}
@@ -505,8 +607,8 @@ func (a *app) sidebar(c *ui.Context) {
 					a.touch()
 				})
 				b.Children(func() {
-					ui.Icon(icon).Style(style.Width(18), style.Height(18), style.TextColor(col))
-					ui.Text(label).Style(style.FontSize(13.5), style.FontWeight(weight), style.TextColor(col))
+					ui.Icon(icon).Style(style.Width(iconSize), style.Height(iconSize), style.TextColor(col))
+					ui.Text(label).Style(style.FontSize(fontSize), style.FontWeight(weight), style.TextColor(col))
 				})
 			}
 
@@ -609,19 +711,70 @@ func (a *app) updateBadge(version string) {
 func (a *app) header(c *ui.Context) {
 	// A bare drag region: a click handler here would take the pointer and
 	// the window would never move (see the sidebar's drag region).
-	headerBar := ui.Row().Key("header-bar").Style(style.Width(style.Fill), style.Height(headerHeight), style.Padding(0, 12, 0, 24), style.Align(style.Center), style.Gap(12)).DragWindow()
+	narrow := a.narrow(c)
+	headerBar := ui.Row().Key("header-bar").Style(style.Width(style.Fill), style.Height(headerHeight), style.Align(style.Center), style.Gap(12)).DragWindow()
+	if narrow {
+		headerBar.Style(style.Padding(0, 12), liveBackground(c, func(p palette) style.Color { return p.sidebar }))
+	} else {
+		headerBar.Style(style.Padding(0, 12, 0, 24))
+	}
 	headerBar.Children(func() {
+		if narrow {
+			a.mobileMenuButton()
+		}
 		ui.DynamicOn(a.regionKey(c), func(regionKey) {
 			a.navButtons()
 		})
 		a.searchBar(c)
-		ui.Spacer()
-		if ownWindowButtons() {
-			// The buttons follow the window's state as the region rebuilds.
-			ui.DynamicOn(a.regionKey(c), func(regionKey) {
-				a.windowButtons()
-			})
+		if !narrow {
+			ui.Spacer()
+			if ownWindowButtons() {
+				// The buttons follow the window's state as the region rebuilds.
+				ui.DynamicOn(a.regionKey(c), func(regionKey) {
+					a.windowButtons()
+				})
+			}
 		}
+	})
+}
+
+// statusBarBackdrop paints the strip the system's icons stand on with the
+// phone header's color, so the header appears to go on under them.
+func (a *app) statusBarBackdrop(c *ui.Context) {
+	// Make the layer now, in the window's own order, rather than inside the
+	// reactive branch: a branch that opens later would put this strip above
+	// Now Playing's layer and cover its top with the page's color.
+	ui.Overlay(func() {
+		ui.DynamicOn(func() bool { return a.narrow(c) }, func(narrow bool) {
+			if !narrow {
+				return
+			}
+			ui.DynamicOn(c.SafeArea().Get, func(safe ui.Insets) {
+				if safe.Top <= 0 {
+					return
+				}
+				ui.Box().Style(
+					style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0),
+					style.Height(safe.Top),
+					liveBackground(c, func(p palette) style.Color { return p.sidebar }),
+				).PassThrough(true)
+			})
+		})
+	})
+}
+
+// mobileMenuButton opens the navigation drawer. It appears in the header only
+// while the desktop sidebar is hidden.
+func (a *app) mobileMenuButton() {
+	p := a.pal
+	btn := ui.Box().Key("mobile-menu").Label(locales.Navigation()).Style(style.Width(40), style.Height(40), style.Radius(20), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)))
+	btn.OnClick(func() {
+		if a.mobileMenuShown != nil {
+			a.mobileMenuShown.Set(true)
+		}
+	})
+	btn.Children(func() {
+		ui.Icon(iconMenu).Style(style.Width(20), style.Height(20), style.TextColor(p.text))
 	})
 }
 
@@ -629,8 +782,16 @@ func (a *app) header(c *ui.Context) {
 // history and the page's loading have them.
 func (a *app) navButtons() {
 	p := a.pal
+	narrow := a.narrow(ui.Current())
+	if narrow && len(a.history) == 0 {
+		return
+	}
 
-	backBtn := ui.Box().Key("nav-back").Style(style.Width(32), style.Height(32), style.Radius(16), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer))
+	backSize := float32(32)
+	if narrow {
+		backSize = 36
+	}
+	backBtn := ui.Box().Key("nav-back").Label(locales.Back()).Style(style.Width(backSize), style.Height(backSize), style.Radius(backSize/2), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer))
 	if len(a.history) == 0 {
 		backBtn.Style(style.Opacity(0.3))
 	} else {
@@ -643,8 +804,11 @@ func (a *app) navButtons() {
 	backBtn.Children(func() {
 		ui.Icon(iconBack).Style(style.Width(18), style.Height(18), style.TextColor(p.text))
 	})
+	if narrow {
+		return
+	}
 
-	fwdBtn := ui.Box().Key("nav-forward").Style(style.Width(32), style.Height(32), style.Radius(16), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer))
+	fwdBtn := ui.Box().Key("nav-forward").Label(locales.Forward()).Style(style.Width(32), style.Height(32), style.Radius(16), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer))
 	if len(a.forwardHistory) == 0 {
 		fwdBtn.Style(style.Opacity(0.3))
 	} else {
@@ -685,7 +849,17 @@ func (a *app) navButtons() {
 // searchBar is the search box: its text lives in the app's signal, so typing
 // follows no rebuild of the page behind it.
 func (a *app) searchBar(c *ui.Context) {
-	searchWrap := ui.Row().Key("search-bar").Style(style.Width(360), style.Height(36), style.Radius(18), liveBackground(c, func(p palette) style.Color { return p.card }), style.Padding(0, 14), style.Align(style.Center), style.Gap(8))
+	narrow := a.narrow(c)
+	height := float32(36)
+	if narrow {
+		height = 40
+	}
+	searchWrap := ui.Row().Key("search-bar").Style(style.Height(height), style.Radius(height/2), liveBackground(c, func(p palette) style.Color { return p.card }), style.Align(style.Center), style.Gap(8))
+	if narrow {
+		searchWrap.Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 12))
+	} else {
+		searchWrap.Style(style.Width(360), style.Padding(0, 14))
+	}
 	searchWrap.Children(func() {
 		ui.Icon(iconSearch).Style(style.Width(16), style.Height(16), liveTextColor(c, func(p palette) style.Color { return p.muted }))
 		input := ui.TextInput(a.searchQuery).Placeholder(locales.SearchPlaceholder())

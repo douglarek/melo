@@ -214,13 +214,18 @@ type app struct {
 	mediaDuration     time.Duration
 	lastPlayedTrackID string
 	chromeSig         *ui.Signal[uint64]
-	uiActive          bool
-	uiLoading         bool
-	uiTrackID         string
-	uiQueueKey        uint64
-	memoryTimer       *time.Timer
-	notifyTrackID     string
-	notifySeq         atomic.Int64
+	mobileMenuShown   *ui.Signal[bool]
+	// edgeSwipeOn mirrors the native left-edge gesture's last state.
+	edgeSwipeOn bool
+	// npDrag is where a pull-down has moved Now Playing from its place.
+	npDrag        *ui.Signal[ui.Point]
+	uiActive      bool
+	uiLoading     bool
+	uiTrackID     string
+	uiQueueKey    uint64
+	memoryTimer   *time.Timer
+	notifyTrackID string
+	notifySeq     atomic.Int64
 }
 
 func (a *app) currentAccount() (uint64, context.Context) {
@@ -358,6 +363,8 @@ func (a *app) initView() {
 	a.lyricSig = ui.NewSignal(uint64(0))
 	a.chromeSig = ui.NewSignal(uint64(0))
 	a.volSig = ui.NewSignal(float64(0))
+	a.mobileMenuShown = ui.NewSignal(false)
+	a.npDrag = ui.NewSignal(ui.Point{})
 	a.chartCountry = ui.NewSignal("")
 	a.searchQuery = ui.NewSignal("")
 	a.trackNotifSig = ui.NewSignal(a.settings.TrackNotifications)
@@ -402,6 +409,7 @@ func (a *app) touch() {
 	if !a.nowPlayingOpen {
 		a.pageSig.Set(a.gen.Peek())
 	}
+	a.syncEdgeSwipe()
 }
 
 // newApp makes the app, and reads the settings before the window's signals
@@ -512,6 +520,7 @@ func Run() error {
 			BackgroundColor:      "light-dark(#ffffff, #030303)",
 			Content:              ui.View(a.view),
 		})
+		a.setupEdgeSwipe()
 
 		// Updates first: the menus drop their check item for a build that
 		// cannot install one, and need to know which build this is.
@@ -707,6 +716,7 @@ func (a *app) loadLibrary() {
 }
 
 func (a *app) open(r route) {
+	a.closeMobileMenu()
 	if a.route == r {
 		return
 	}
@@ -720,6 +730,7 @@ func (a *app) open(r route) {
 }
 
 func (a *app) back() {
+	a.closeMobileMenu()
 	if len(a.history) == 0 {
 		return
 	}
@@ -734,6 +745,7 @@ func (a *app) back() {
 }
 
 func (a *app) forward() {
+	a.closeMobileMenu()
 	if len(a.forwardHistory) == 0 {
 		return
 	}
@@ -745,6 +757,14 @@ func (a *app) forward() {
 	a.contentScroll.ScrollTo(0, 0)
 	a.loadCurrentRoute()
 	a.releaseMemorySoon()
+}
+
+// closeMobileMenu hides the navigation drawer. The drawer's own controls and
+// Android's back close it too; navigating away cannot leave it over the page.
+func (a *app) closeMobileMenu() {
+	if a.mobileMenuShown != nil {
+		a.mobileMenuShown.Set(false)
+	}
 }
 
 // routeKey identifies a page for its enter and exit transition.
