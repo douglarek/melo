@@ -21,3 +21,24 @@ func Background() error {
 	}
 	return mygo.Native(pluginID).Call(context.Background(), "background", nil, nil)
 }
+
+// SetEdgeSwipe tells the Android activity to watch the phone's left edge for
+// a swipe that opens the navigation drawer. It is harmless when disabled.
+func SetEdgeSwipe(enabled bool) error {
+	if !Available() {
+		return nil
+	}
+	return mygo.Native(pluginID).Call(context.Background(), "edgeSwipe", map[string]any{
+		"enabled": enabled,
+	}, nil)
+}
+
+// OnDrawerOpen hears the edge swipe once it has become a drawer gesture.
+func OnDrawerOpen(fn func()) (off func()) {
+	if !Available() || fn == nil {
+		return func() {}
+	}
+	return mygo.Native(pluginID).On("drawerOpen", func([]byte) {
+		fn()
+	})
+}

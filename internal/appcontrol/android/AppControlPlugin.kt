@@ -14,6 +14,14 @@ class AppControlPlugin : MyGoPlugin {
                 a.moveTaskToBack(true)
                 reply.success(null)
             }
+            "edgeSwipe" -> {
+                val enabled = args.optBoolean("enabled", false)
+                if (EdgeSwipe.set(PluginHost.activity, enabled)) {
+                    reply.success(null)
+                } else {
+                    reply.failure(PluginFailure("NoActivity", "the app's view is not ready"))
+                }
+            }
             else -> reply.failure(PluginFailure("NoMethod", method))
         }
     }

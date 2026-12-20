@@ -215,13 +215,17 @@ type app struct {
 	lastPlayedTrackID string
 	chromeSig         *ui.Signal[uint64]
 	mobileMenuShown   *ui.Signal[bool]
-	uiActive          bool
-	uiLoading         bool
-	uiTrackID         string
-	uiQueueKey        uint64
-	memoryTimer       *time.Timer
-	notifyTrackID     string
-	notifySeq         atomic.Int64
+	// edgeSwipeOn mirrors the native left-edge gesture's last state.
+	edgeSwipeOn bool
+	// npDrag is where a pull-down has moved Now Playing from its place.
+	npDrag        *ui.Signal[ui.Point]
+	uiActive      bool
+	uiLoading     bool
+	uiTrackID     string
+	uiQueueKey    uint64
+	memoryTimer   *time.Timer
+	notifyTrackID string
+	notifySeq     atomic.Int64
 }
 
 func (a *app) currentAccount() (uint64, context.Context) {
@@ -360,6 +364,7 @@ func (a *app) initView() {
 	a.chromeSig = ui.NewSignal(uint64(0))
 	a.volSig = ui.NewSignal(float64(0))
 	a.mobileMenuShown = ui.NewSignal(false)
+	a.npDrag = ui.NewSignal(ui.Point{})
 	a.chartCountry = ui.NewSignal("")
 	a.searchQuery = ui.NewSignal("")
 	a.trackNotifSig = ui.NewSignal(a.settings.TrackNotifications)
@@ -404,6 +409,7 @@ func (a *app) touch() {
 	if !a.nowPlayingOpen {
 		a.pageSig.Set(a.gen.Peek())
 	}
+	a.syncEdgeSwipe()
 }
 
 // newApp makes the app, and reads the settings before the window's signals
@@ -514,6 +520,7 @@ func Run() error {
 			BackgroundColor:      "light-dark(#ffffff, #030303)",
 			Content:              ui.View(a.view),
 		})
+		a.setupEdgeSwipe()
 
 		// Updates first: the menus drop their check item for a build that
 		// cannot install one, and need to know which build this is.
