@@ -249,3 +249,53 @@ func TestLoginCookiesComplete(t *testing.T) {
 		})
 	}
 }
+
+// The phone's bar carries the same transport controls as the desktop one;
+// the queue and lyrics stay behind the Now Playing view it opens.
+func TestMobilePlayerBarTransportControls(t *testing.T) {
+	a := newTestApp(t)
+	a.pl.SetQueue([]ytmusic.Track{
+		{ID: "track1", Title: "晴天", Artists: []ytmusic.ArtistRef{{Name: "周杰伦"}}, DurationMs: 269000},
+		{ID: "track2", Title: "七里香", Artists: []ytmusic.ArtistRef{{Name: "周杰伦"}}, DurationMs: 299000},
+	}, 0)
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+
+	for _, label := range []string{
+		locales.Shuffle(),
+		locales.Previous(),
+		locales.Play(),
+		locales.Next(),
+		locales.Repeat(),
+	} {
+		if _, ok := tt.Find(label); !ok {
+			t.Fatalf("the phone player bar has no %q, texts: %v", label, tt.Texts())
+		}
+	}
+	if tt.HasText(locales.Volume()) {
+		t.Fatal("the phone player bar shows the desktop volume control")
+	}
+
+	if err := tt.Click(locales.Shuffle()); err != nil {
+		t.Fatalf("toggle shuffle from the phone bar: %v", err)
+	}
+	if !a.pl.Shuffle() {
+		t.Fatal("shuffle was not enabled")
+	}
+	tt.Frame()
+	if _, ok := tt.Find(locales.Shuffle()); !ok {
+		t.Fatal("the phone bar lost its shuffle control after toggling it")
+	}
+
+	before := a.pl.Repeat()
+	if err := tt.Click(locales.Repeat()); err != nil {
+		t.Fatalf("toggle repeat from the phone bar: %v", err)
+	}
+	if a.pl.Repeat() == before {
+		t.Fatal("repeat was not changed")
+	}
+	tt.Frame()
+	if _, ok := tt.Find(locales.Repeat()); !ok {
+		t.Fatal("the phone bar lost its repeat control after toggling it")
+	}
+}

@@ -326,14 +326,22 @@ func (a *app) playerBar() {
 }
 
 // mobilePlayerBar is the bar along the bottom of a phone: the song, its
-// cover and the controls that matter there. Tapping the song opens Now
-// Playing, where the rest live.
+// cover and the transport controls. Tapping the song opens Now Playing,
+// where the queue and lyrics live.
 func (a *app) mobilePlayerBar() {
 	p := a.pal
 	cur := a.pl.Current()
 	active := a.pl.Active()
 
-	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 12), s.Align(s.Center), s.Gap(10)).Children(func() {
+	mobileIcon := func(key string, icon *ui.SVG, size, iconSize float32, label string, color s.Color, onClick func()) {
+		btn := ui.Box().Key(key).Label(label).Style(s.Width(size), s.Height(size), s.Radius(size/2), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
+		btn.OnClick(onClick)
+		btn.Children(func() {
+			ui.Icon(icon).Style(s.Width(iconSize), s.Height(iconSize), s.TextColor(color))
+		})
+	}
+
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 12), s.Align(s.Center), s.Gap(6)).Children(func() {
 		if cur == nil {
 			ui.Text(locales.NowPlayingEmptyHint()).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.TextColor(p.muted), s.MaxLines(2))
 			return
@@ -355,30 +363,55 @@ func (a *app) mobilePlayerBar() {
 			a.artistLinks(*cur, p.muted, p.text).Style(s.SingleLine(true)).Tooltip(cur.ArtistNames())
 		})
 
-		playLabel := locales.Play()
-		if active {
-			playLabel = locales.Pause()
-		}
-		playBtn := ui.Box().Key("mnp-play").Label(playLabel).Style(s.Width(40), s.Height(40), s.Radius(20), s.Background(p.text), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Opacity(0.9)), s.NoShrink(true))
-		playBtn.OnClick(func() {
-			a.pl.TogglePlay()
-			a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
-		})
-		playBtn.Children(func() {
-			icon := iconPlay
-			if active {
-				icon = iconPause
+		ui.Row().Style(s.Align(s.Center), s.Gap(2), s.NoShrink(true)).Children(func() {
+			shuffleColor := p.muted
+			if a.pl.Shuffle() {
+				shuffleColor = p.accent
 			}
-			ui.Icon(icon).Style(s.Width(18), s.Height(18), s.TextColor(p.sidebar))
-		})
+			mobileIcon("mnp-shuffle", iconShuffle, 30, 16, locales.Shuffle(), shuffleColor, func() {
+				a.pl.SetShuffle(!a.pl.Shuffle())
+				a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
+			})
 
-		nextBtn := ui.Box().Key("mnp-next").Label(locales.Next()).Style(s.Width(36), s.Height(36), s.Radius(18), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
-		nextBtn.OnClick(func() {
-			a.pl.Next()
-			a.touch()
-		})
-		nextBtn.Children(func() {
-			ui.Icon(iconNext).Style(s.Width(18), s.Height(18), s.TextColor(p.text))
+			mobileIcon("mnp-prev", iconPrev, 32, 20, locales.Previous(), p.text, func() {
+				a.pl.Prev()
+				a.touch()
+			})
+
+			playLabel := locales.Play()
+			if active {
+				playLabel = locales.Pause()
+			}
+			playBtn := ui.Box().Key("mnp-play").Label(playLabel).Style(s.Width(40), s.Height(40), s.Radius(20), s.Background(p.text), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Opacity(0.9)), s.NoShrink(true))
+			playBtn.OnClick(func() {
+				a.pl.TogglePlay()
+				a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
+			})
+			playBtn.Children(func() {
+				icon := iconPlay
+				if active {
+					icon = iconPause
+				}
+				ui.Icon(icon).Style(s.Width(18), s.Height(18), s.TextColor(p.sidebar))
+			})
+
+			mobileIcon("mnp-next", iconNext, 32, 20, locales.Next(), p.text, func() {
+				a.pl.Next()
+				a.touch()
+			})
+
+			repeatColor := p.muted
+			repeatIcon := iconRepeat
+			if a.pl.Repeat() == player.RepeatOne {
+				repeatColor = p.accent
+				repeatIcon = iconRepeat1
+			} else if a.pl.Repeat() == player.RepeatAll {
+				repeatColor = p.accent
+			}
+			mobileIcon("mnp-repeat", repeatIcon, 30, 16, locales.Repeat(), repeatColor, func() {
+				a.pl.ToggleRepeat()
+				a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
+			})
 		})
 	})
 }
