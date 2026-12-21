@@ -13,6 +13,9 @@ window-state.json
 .env.*
 *.pem
 *.key
+# Android signing keystores live in CI secrets, never in the repository.
+*.jks
+*.keystore
 # The key pair that signs updates, which `go tool mygo keygen` writes here:
 # its public half is in mygo.json, and the private one belongs in the
 # repository's secrets.

@@ -132,9 +132,119 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  android:
+    name: Build Android APK
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: true
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      # The Ubuntu runner carries the Android NDK (ANDROID_NDK_HOME);
+      # install the SDK pieces MyGo and Gradle compile against.
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0 cmake;3.22.1
+
+      # Maven Central often refuses Linux runners with 429 Too Many Requests.
+      - name: Restore Gradle's downloads
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-*
+            ~/.gradle/caches/modules-2/metadata-*
+          key: gradle-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Set build version
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          path = "mygo.json"
+          with open(path) as f:
+              cfg = json.load(f)
+          cfg["version"] = os.environ["VERSION"]
+          with open(path, "w") as f:
+              json.dump(cfg, f, indent=2)
+              f.write("\n")
+          PY
+          grep '"version"' mygo.json
+
+      - name: Prepare the release signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ]; then
+            echo "::error::Add the Android signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS), or the rolling build has no signed APK"
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/melo-upload.jks"
+          keytool -list -keystore "$RUNNER_TEMP/melo-upload.jks" \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          # Point mygo.json at the decoded keystore for this run only: the
+          # keystore itself is never in the repository.
+          KEYSTORE="$RUNNER_TEMP/melo-upload.jks" ALIAS="$ANDROID_KEY_ALIAS" python3 - <<'PY'
+          import json, os
+          path = "mygo.json"
+          with open(path) as f:
+              cfg = json.load(f)
+          android = cfg.setdefault("android", {})
+          android["keystore"] = os.environ["KEYSTORE"]
+          android["keyAlias"] = os.environ["ALIAS"]
+          with open(path, "w") as f:
+              json.dump(cfg, f, indent=2)
+              f.write("\n")
+          PY
+
+      - name: Build Android APK
+        env:
+          MYGO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          MYGO_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: go tool mygo build -platform android/arm64
+
+      - name: Check the signing key
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          apk=$(ls build/android/*.apk | head -1)
+          certs=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk")
+          printf '%s\n' "$certs" | grep 'SHA-256'
+          keytool -list -v -keystore "$RUNNER_TEMP/melo-upload.jks" \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | grep 'SHA256:'
+          apk_sha=$(printf '%s\n' "$certs" | awk '/SHA-256 digest/ {print $NF; exit}' | tr 'A-F' 'a-f')
+          key_sha=$(keytool -list -v -keystore "$RUNNER_TEMP/melo-upload.jks" \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" \
+            | awk '/SHA256:/ {print $2; exit}' | tr -d ':' | tr 'A-F' 'a-f')
+          if [ -z "$apk_sha" ] || [ "$apk_sha" != "$key_sha" ]; then
+            echo "::error::APK is not signed by the expected key (apk $apk_sha, key $key_sha)"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-package
+          path: build/android/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: Publish the rolling prerelease
-    needs: [prepare, macos, linux]
+    needs: [prepare, macos, linux, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -150,12 +260,12 @@ jobs:
 
       - name: Check packages
         run: |
-          count=$(find dist -type f \( -name '*.dmg' -o -name '*.tar.gz' -o -name '*.deb' -o -name '*-setup-*.exe' \) | wc -l | tr -d ' ')
+          count=$(find dist -type f \( -name '*.dmg' -o -name '*.tar.gz' -o -name '*.deb' -o -name '*-setup-*.exe' -o -name '*.apk' \) | wc -l | tr -d ' ')
           if [ "$count" -eq 0 ]; then
             echo "no packages were downloaded" >&2
             exit 1
           fi
-          find dist -type f \( -name '*.dmg' -o -name '*.tar.gz' -o -name '*.deb' -o -name '*-setup-*.exe' \) -print
+          find dist -type f \( -name '*.dmg' -o -name '*.tar.gz' -o -name '*.deb' -o -name '*-setup-*.exe' -o -name '*.apk' \) -print
 
       - name: Move the rolling tag
         run: |
@@ -173,6 +283,7 @@ jobs:
             echo "- macOS: universal DMG (ad-hoc signed, not notarized; right-click > Open if Gatekeeper blocks)"
             echo "- Linux: amd64 and arm64 tar.gz and .deb"
             echo "- Windows: amd64 and arm64 installers"
+            echo "- Android: arm64 APK"
             echo
             echo "This is a prerelease: installed apps update to the tagged releases of Release, not to this."
             echo
@@ -185,7 +296,7 @@ jobs:
           gh release create latest --title "Rolling (${VERSION})" \
             --verify-tag --prerelease --notes-file "$RUNNER_TEMP/notes.md"
 
-          find dist -type f \( -name '*.dmg' -o -name '*.tar.gz' -o -name '*.deb' -o -name '*-setup-*.exe' \) -print0 \
+          find dist -type f \( -name '*.dmg' -o -name '*.tar.gz' -o -name '*.deb' -o -name '*-setup-*.exe' -o -name '*.apk' \) -print0 \
             | xargs -0 -r gh release upload latest --clobber
 
           gh release view latest --json assets --jq '.assets[].name'
