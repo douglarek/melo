@@ -888,6 +888,7 @@ func (a *app) trackList(tracks []ytmusic.Track, key string, cur *ytmusic.Track) 
 		a.loadMoreCurrentList()
 	})
 	a.listEl = list
+	a.touchPullToRefresh(list)
 	list.TrackScroll(a.trackListScroll(key)).Style(style.Grow(1), style.Width(style.Fill), style.Gap(2))
 }
 
@@ -1042,7 +1043,9 @@ func (a *app) viewArtist() {
 		a.artistHeader(art)
 		// The songs and the page's other carousels scroll together under the
 		// header, which stays where it is.
-		ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill)).TrackScroll(a.trackListScroll("artist:" + art.ID)).Children(func() {
+		scroll := ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill)).TrackScroll(a.trackListScroll("artist:" + art.ID))
+		a.touchPullToRefresh(scroll)
+		scroll.Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.Gap(2)).Children(func() {
 				for i := range art.TopTracks {
 					a.renderTrackRow(art.TopTracks, i, cur)

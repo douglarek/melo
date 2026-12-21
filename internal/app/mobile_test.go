@@ -1,6 +1,8 @@
 package app
 
 import (
+	"net/http"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -102,6 +104,55 @@ func TestMobileNowPlayingLayout(t *testing.T) {
 	tt.Frame()
 	if a.nowPlayingOpen {
 		t.Fatal("Escape did not close Now Playing")
+	}
+}
+
+func TestTouchPullRefreshSyncsIndicator(t *testing.T) {
+	releaseHome := make(chan struct{})
+	var homeCalls atomic.Int32
+	h := newAuditHarness(t, appRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		body := readJSONBody(req)
+		if bid, _ := body["browseId"].(string); bid == "FEmusic_home" {
+			homeCalls.Add(1)
+			<-releaseHome
+		}
+		return jsonHTTPResponse(req, `{}`), nil
+	}))
+	a := h.app
+	a.homeSections = []ytmusic.Section{{Title: "旧推荐"}}
+
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+
+	// MyGo's PullToRefresh sets the signal when a finger's pull crosses the
+	// threshold, then runs the refresh.
+	a.pullSig.Set(true)
+	a.touchPullRefresh()
+	if !a.pullSig.Peek() || !a.pullTouch {
+		t.Fatal("touch pull did not show the refreshing indicator")
+	}
+	h.waitUntil(t, 2*time.Second, "home refresh started", func() bool {
+		tt.Frame()
+		return homeCalls.Load() == 1 && a.homeLoading
+	})
+	if !a.pullSig.Peek() {
+		t.Fatal("indicator went away while the refresh was still running")
+	}
+	close(releaseHome)
+	h.waitUntil(t, 2*time.Second, "home refresh finished", func() bool {
+		tt.Frame()
+		return !a.homeLoading
+	})
+	if a.pullSig.Peek() || a.pullTouch {
+		t.Fatal("indicator stayed after the refresh finished")
+	}
+
+	// A page that cannot refresh drops the indicator at once.
+	a.route = route{page: pageSection}
+	a.pullSig.Set(true)
+	a.touchPullRefresh()
+	if a.pullSig.Peek() || a.pullTouch {
+		t.Fatal("indicator stayed for a page that cannot refresh")
 	}
 }
 

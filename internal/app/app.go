@@ -156,6 +156,11 @@ type app struct {
 	pullFired      bool
 	pullRefreshing bool
 	pullRoute      route
+	// pullSig is the native pull-to-refresh indicator on touch screens, as
+	// MyGo's PullToRefresh binds it; pullTouch says a finger's pull started
+	// the refresh it shows. The desktop wheel's pull is pullScroll's.
+	pullSig   *ui.Signal[bool]
+	pullTouch bool
 
 	// navDX and navDY accumulate a horizontal trackpad gesture; navAt is its
 	// last event, and navFired keeps one gesture to one navigation.
@@ -371,6 +376,7 @@ func (a *app) initView() {
 	a.checkUpdatesSig = ui.NewSignal(a.settings.CheckUpdates)
 	a.contentScroll = ui.NewScrollState()
 	a.settingsScroll = ui.NewScrollState()
+	a.pullSig = ui.NewSignal(false)
 	a.npLyricScroll = ui.NewScrollState()
 	a.npQueueScroll = ui.NewScrollState()
 	a.npRelatedScroll = ui.NewScrollState()
@@ -401,6 +407,7 @@ func (a *app) touch() {
 	if a.gen == nil {
 		a.initView()
 	}
+	a.syncTouchPull()
 	a.syncNowPlayingWindowButtons()
 	a.syncMediaArtwork()
 	a.gen.Update(func(n uint64) uint64 { return n + 1 })
@@ -847,6 +854,44 @@ func (a *app) resetPull() {
 	a.pullFired = false
 	a.pullRefreshing = false
 	a.pullWasDownAt = time.Time{}
+	a.pullTouch = false
+	if a.pullSig != nil {
+		a.pullSig.Set(false)
+	}
+}
+
+// touchPullRefresh starts the current page's refresh for a finger's pull.
+// MyGo's PullToRefresh has already set pullSig true; it stays set until the
+// route's loading ends, so the native indicator spins while the fetch runs.
+// It does not touch the page: rebuilding the scroll container mid-pull would
+// drop the indicator MyGo is drawing on it.
+func (a *app) touchPullRefresh() {
+	if a.pullSig == nil {
+		return
+	}
+	if !a.canRefreshCurrentRoute() {
+		a.pullSig.Set(false)
+		return
+	}
+	a.pullTouch = true
+	a.pullRoute = a.route
+	a.refreshCurrentRoute()
+	if !a.isCurrentRouteRefreshing() {
+		a.pullTouch = false
+		a.pullSig.Set(false)
+	}
+}
+
+// syncTouchPull sends the native indicator away once the refresh a finger's
+// pull started has finished, or the page left.
+func (a *app) syncTouchPull() {
+	if a.pullSig == nil || !a.pullTouch {
+		return
+	}
+	if a.pullRoute != a.route || !a.isCurrentRouteRefreshing() {
+		a.pullTouch = false
+		a.pullSig.Set(false)
+	}
 }
 
 func (a *app) canRefreshCurrentRoute() bool {

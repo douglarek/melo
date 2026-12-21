@@ -318,6 +318,20 @@ func (a *app) mobileDrawer(c *ui.Context) {
 	})
 }
 
+// pullRefresher is a scroll container that can take a finger's pull to
+// refresh: a ScrollView or a List.
+type pullRefresher interface {
+	PullToRefresh(*ui.Signal[bool], func()) ui.Element
+}
+
+// touchPullToRefresh lets a finger pull the scroll container down to refresh
+// the page, as phones do. The desktop wheel's pull is pullScroll's.
+func (a *app) touchPullToRefresh(el pullRefresher) {
+	if a.pullSig != nil && a.canRefreshCurrentRoute() {
+		el.PullToRefresh(a.pullSig, a.touchPullRefresh)
+	}
+}
+
 // pageArea is the page under the header: what a pull to refresh shows, and the
 // page itself, scrolling or listing its tracks.
 func (a *app) pageArea(c *ui.Context) {
@@ -345,7 +359,9 @@ func (a *app) pageArea(c *ui.Context) {
 			if narrow {
 				padding = style.Padding(12, 16, playerHeight+16, 16)
 			}
-			ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill)).TrackScroll(a.contentScroll).Children(func() {
+			scroll := ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill)).TrackScroll(a.contentScroll)
+			a.touchPullToRefresh(scroll)
+			scroll.Children(func() {
 				ui.Column().Style(style.Width(style.Fill), padding).Children(func() {
 					a.content()
 				})
