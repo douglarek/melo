@@ -1,17 +1,18 @@
 # Melo ![vibe with deepseek](https://img.shields.io/badge/vibe%20with%20deepseek-blue?style=flat-square) [![Copr build status](https://copr.fedorainfracloud.org/coprs/douglarek/pkgs/package/melo/status_image/last_build.png)](https://copr.fedorainfracloud.org/coprs/douglarek/pkgs/package/melo/)
 
-Melo 是用 Go 和 [MyGo](https://github.com/egoist/mygo) 实现的第三方 YouTube Music 原生桌面客户端，界面参考 [mygo-cloudmusic](https://github.com/egoist/mygo-cloudmusic)。主界面由 MyGo UI 原生 GPU 渲染，登录环节复用系统网页视图。AAC-LC 本地、SABR 自适应流与 MP4 播放为纯 Go 实现。
+Melo 是用 Go 和 [MyGo](https://github.com/egoist/mygo) 实现的第三方 YouTube Music 原生客户端，支持 macOS、Linux、Windows 与 Android，界面参考 [mygo-cloudmusic](https://github.com/egoist/mygo-cloudmusic)。主界面由 MyGo UI 原生 GPU 渲染，登录环节复用系统网页视图。AAC-LC 本地、SABR 自适应流与 MP4 播放为纯 Go 实现。
 
 ## 功能特性
 
 - **原生桌面体验**：深色 / 浅色 / 跟随系统外观，启动时恢复播放队列和进度。
+- **Android 版**：手机布局与导航抽屉，支持下拉刷新、媒体会话和后台播放。
 - **原生通知**：切歌时在窗口失焦后显示封面、歌名和歌手。
 - **托盘支持**：菜单栏 / 系统托盘可显示或隐藏窗口，并控制播放。
 - **账号与媒体库**：应用内 Google 登录，同步「我喜欢的音乐」、云端歌单和点赞状态。
 - **浏览与搜索**：首页、探索、排行榜、播客和搜索，支持歌单、专辑、艺人详情与分类筛选。
 - **播放**：AAC-LC 纯 Go 解码，YouTube 自适应流（AAC 128 kbps，边下边播）/ MP4 / HLS 播放，支持本地缓存、随机 / 循环和音量淡入淡出。
 - **正在播放**：大封面、同步歌词、待播清单和相关推荐。
-- **自动更新**：macOS 与 Windows 版本可在设置里开启，发现新版本提示后下载，重启即完成升级。
+- **更新**：macOS 与 Windows 版本可在设置里开启自动检查，下载安装后重启即完成升级；Android 版在设置里手动检查稳定版或金丝雀版，用浏览器下载 APK。
 - **中英双语**：界面跟随系统语言，也可在设置里切换「简体中文 / English」。
 
 ## 致谢
