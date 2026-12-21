@@ -355,11 +355,12 @@ func (a *app) mobilePlayerBar() {
 			a.coverImage(cur.Thumbnail, 40, 6)
 		})
 
+		if a.mnpTitle != cur.Title {
+			a.mnpTitle = cur.Title
+			a.mnpTitleStart = ui.Current().Now()
+		}
 		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
-			title := ui.Text(cur.Title).Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(p.text), s.SingleLine(true), s.Cursor(s.CursorPointer)).Tooltip(cur.Title)
-			title.OnClick(func() {
-				a.setNowPlaying(true)
-			})
+			a.mobilePlayerTitle(cur.Title, p)
 			a.artistLinks(*cur, p.muted, p.text).Style(s.SingleLine(true)).Tooltip(cur.ArtistNames())
 		})
 
@@ -414,4 +415,66 @@ func (a *app) mobilePlayerBar() {
 			})
 		})
 	})
+}
+
+// mobilePlayerTitle draws the song of the phone's player bar. A title that
+// fits stays still; a longer one scrolls across the bar like a marquee,
+// after a short pause, and wraps around with the same gap after it leaves.
+func (a *app) mobilePlayerTitle(title string, p palette) {
+	const (
+		gap       = float32(48)
+		speed     = float32(28) // DIPs per second
+		holdStart = 1200 * time.Millisecond
+		holdEnd   = 700 * time.Millisecond
+	)
+	titleStyle := s.Of(s.FontSize(13), s.FontWeight(s.Bold))
+	titleBox := ui.Box().Key("mnp-title").Label(title).Tooltip(title).Style(
+		s.Width(s.Fill), s.Height(18), s.Cursor(s.CursorPointer), s.Overflow(s.ClipX),
+	)
+	titleBox.OnClick(func() {
+		a.setNowPlaying(true)
+	})
+	titleBox.Draw(func(pt *ui.Painter, r ui.Rect) {
+		if pt.ReduceMotion() {
+			l := pt.ShapeText(title, s.Of(titleStyle, s.SingleLine(true)), r.W)
+			pt.Text(l, r.X, r.Y+(r.H-l.Height)/2, p.text)
+			return
+		}
+		l := pt.ShapeText(title, titleStyle, 0)
+		y := r.Y + (r.H-l.Height)/2
+		if l.Width <= r.W {
+			pt.Text(l, r.X, y, p.text)
+			return
+		}
+		offset := marqueeOffset(pt.Now().Sub(a.mnpTitleStart), l.Width+gap, speed, holdStart, holdEnd)
+		pt.Clip(r, 0, func() {
+			pt.Text(l, r.X-offset, y, p.text)
+			if offset > 0 {
+				pt.Text(l, r.X-offset+l.Width+gap, y, p.text)
+			}
+		})
+		pt.AnimationFrameRate(30)
+	})
+}
+
+// marqueeOffset is how far a title of the given width has moved after
+// elapsed: it rests, travels its whole width and the gap, rests again,
+// and starts over.
+func marqueeOffset(elapsed time.Duration, travel, speed float32, holdStart, holdEnd time.Duration) float32 {
+	moving := time.Duration(float32(time.Second) * travel / max(speed, 1))
+	period := holdStart + moving + holdEnd
+	if period <= 0 {
+		return 0
+	}
+	elapsed %= period
+	if elapsed < 0 {
+		elapsed += period
+	}
+	if elapsed <= holdStart {
+		return 0
+	}
+	if elapsed >= holdStart+moving {
+		return travel
+	}
+	return float32((elapsed - holdStart).Seconds()) * speed
 }

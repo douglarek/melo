@@ -260,6 +260,9 @@ func TestMobilePlayerBarTransportControls(t *testing.T) {
 	}, 0)
 	tt := ui.NewTester(a.view, 390, 844)
 	tt.Frame()
+	if !tt.HasText("晴天") {
+		t.Fatalf("the phone player bar does not show the track, texts: %v", tt.Texts())
+	}
 
 	for _, label := range []string{
 		locales.Shuffle(),
@@ -297,5 +300,75 @@ func TestMobilePlayerBarTransportControls(t *testing.T) {
 	tt.Frame()
 	if _, ok := tt.Find(locales.Repeat()); !ok {
 		t.Fatal("the phone bar lost its repeat control after toggling it")
+	}
+}
+
+func TestMarqueeOffset(t *testing.T) {
+	const (
+		travel = float32(200)
+		speed  = float32(20)
+		hold   = 1200 * time.Millisecond
+		end    = 700 * time.Millisecond
+	)
+	for _, tc := range []struct {
+		elapsed time.Duration
+		want    float32
+	}{
+		{0, 0},
+		{hold, 0},
+		{hold + time.Second, 20},
+		{hold + 5*time.Second, 100},
+		{hold + 10*time.Second, travel},
+		{hold + 10*time.Second + 300*time.Millisecond, travel},
+		// After the rest at the end the next cycle starts from the beginning.
+		{hold + 10*time.Second + end, 0},
+		{hold + 10*time.Second + end + time.Millisecond, 0},
+		{hold + 10*time.Second + end + 3*time.Second, 36},
+	} {
+		got := marqueeOffset(tc.elapsed, travel, speed, hold, end)
+		if got != tc.want {
+			t.Errorf("marqueeOffset(%v) = %v, want %v", tc.elapsed, got, tc.want)
+		}
+	}
+}
+
+// A title wider than the phone's bar scrolls instead of only being cut.
+func TestMobilePlayerTitleScrolls(t *testing.T) {
+	a := newTestApp(t)
+	const title = "这是一首很长很长很长很长的歌名用来测试走马灯效果"
+	a.pl.SetQueue([]ytmusic.Track{
+		{ID: "track1", Title: title, Artists: []ytmusic.ArtistRef{{Name: "孙燕姿"}}, DurationMs: 269000},
+	}, 0)
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+	if !tt.HasText(title) {
+		t.Fatalf("the phone bar does not show the title, texts: %v", tt.Texts())
+	}
+	if a.mnpTitleStart.IsZero() {
+		t.Fatal("the title has no marquee start")
+	}
+	start := a.mnpTitleStart
+
+	before := tt.Image()
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	after := tt.Image()
+	if !a.mnpTitleStart.Equal(start) {
+		t.Fatal("a frame restarted the marquee")
+	}
+	r, ok := tt.Find(title)
+	if !ok {
+		t.Fatal("the title label disappeared")
+	}
+	changed := 0
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
+				changed++
+			}
+		}
+	}
+	if changed == 0 {
+		t.Fatal("the long title did not move after the pause")
 	}
 }

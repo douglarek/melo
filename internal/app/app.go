@@ -77,14 +77,18 @@ type app struct {
 	posSig   *ui.Signal[float64]
 	volSig   *ui.Signal[float64]
 	seekHeld bool
-	shelfEls []ui.Element
-	pageEl   ui.Element
-	pl       *player.Player
-	art      *artCache
-	artPins  map[string]bool
-	pal      palette
-	settings settings
-	update   updateStatus
+	// mnpTitle is the song the phone's player bar shows, and mnpTitleStart
+	// when its title began to scroll: a rebuild keeps the scroll in step.
+	mnpTitle      string
+	mnpTitleStart time.Time
+	shelfEls      []ui.Element
+	pageEl        ui.Element
+	pl            *player.Player
+	art           *artCache
+	artPins       map[string]bool
+	pal           palette
+	settings      settings
+	update        updateStatus
 	// androidCheck is the state of the Android release check, and
 	// androidCheckSeq tells a finished check apart from one whose channel
 	// has changed since it started.
