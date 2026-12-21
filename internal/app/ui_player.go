@@ -131,7 +131,7 @@ func (a *app) playerBar() {
 						a.setNowPlaying(!a.nowPlayingOpen)
 					})
 
-					a.artistLinks(*cur, p.muted, p.text).Style(s.SingleLine(true)).Tooltip(cur.ArtistNames())
+					a.artistLinks(*cur, p.muted, p.text, true).Tooltip(cur.ArtistNames())
 				})
 
 				// Like button
@@ -361,7 +361,7 @@ func (a *app) mobilePlayerBar() {
 		}
 		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 			a.mobilePlayerTitle(cur.Title, p)
-			a.artistLinks(*cur, p.muted, p.text).Style(s.SingleLine(true)).Tooltip(cur.ArtistNames())
+			a.artistLinks(*cur, p.muted, p.text, true).Tooltip(cur.ArtistNames())
 		})
 
 		ui.Row().Style(s.Align(s.Center), s.Gap(2), s.NoShrink(true)).Children(func() {

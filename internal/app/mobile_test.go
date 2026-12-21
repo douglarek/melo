@@ -372,3 +372,51 @@ func TestMobilePlayerTitleScrolls(t *testing.T) {
 		t.Fatal("the long title did not move after the pause")
 	}
 }
+
+// A track whose title is too long for the phone's list still takes one
+// line: it must not wrap over the row below.
+func TestMobileTrackRowKeepsLongTextInOneLine(t *testing.T) {
+	a := newTestApp(t)
+	const longTitle = `Mozart: Piano Sonata No. 11 In A, K.331 "Alla Turca": 3. Alla Turca (Allegretto) (1975 Recording)`
+	a.liked = []ytmusic.Track{
+		{ID: "liked-1", Title: "暗里着迷 (粤)", Artists: []ytmusic.ArtistRef{{Name: "等什么君"}}, DurationMs: 229000},
+		{ID: "liked-2", Title: longTitle, Artists: []ytmusic.ArtistRef{
+			{Name: "Alfred Brendel"},
+			{Name: "Wiener Philharmoniker"},
+			{Name: "Herbert von Karajan"},
+		}, DurationMs: 170000},
+		{ID: "liked-3", Title: "诺言 (Live)", Artists: []ytmusic.ArtistRef{{Name: "张偲偲"}}, DurationMs: 271000},
+	}
+	a.playlists["LM"] = &ytmusic.Playlist{ID: "LM", Title: "我喜欢的音乐", Tracks: a.liked, TrackCount: len(a.liked)}
+	a.route = route{page: pageLiked}
+
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+	title, ok := tt.Find(longTitle)
+	if !ok {
+		t.Fatalf("the long title is not shown, texts: %v", tt.Texts())
+	}
+	if title.H > 20 {
+		t.Fatalf("the long title takes %v DIPs high, want one line: %+v", title.H, title)
+	}
+	next, ok := tt.Find("诺言 (Live)")
+	if !ok {
+		t.Fatalf("the next row is not shown, texts: %v", tt.Texts())
+	}
+	if title.Y+title.H > next.Y {
+		t.Fatalf("the long title runs into the next row: title %+v, next %+v", title, next)
+	}
+
+	y := float32(-1)
+	for _, name := range []string{"Alfred Brendel", "Wiener Philharmoniker", "Herbert von Karajan"} {
+		r, ok := tt.Find(name)
+		if !ok {
+			t.Fatalf("the artist %q is not shown, texts: %v", name, tt.Texts())
+		}
+		if y < 0 {
+			y = r.Y
+		} else if r.Y < y-0.5 || r.Y > y+0.5 {
+			t.Fatalf("the artists wrap onto another line: %q at y=%v, want %v", name, r.Y, y)
+		}
+	}
+}

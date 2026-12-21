@@ -916,7 +916,7 @@ func (a *app) playlistHeader(pl *ytmusic.Playlist, tracks []ytmusic.Track) {
 						r := artistRoute(ytmusic.ArtistRef{ID: pl.AuthorID, Name: pl.Author}, ytmusic.SearchArtists)
 						ui.Row().Style(style.Align(style.Center)).Children(func() {
 							ui.Text(byline).Style(style.FontSize(13), style.TextColor(p.muted))
-							a.link(pl.Author, 13, p.muted, p.text, r)
+							a.link(pl.Author, 13, p.muted, p.text, r, false)
 						})
 					} else {
 						ui.Text(byline+pl.Author).Style(style.FontSize(13), style.TextColor(p.muted))
@@ -1006,7 +1006,7 @@ func (a *app) albumHeader(al *ytmusic.Album) {
 				if len(al.Artists) > 0 {
 					// The byline links like the artist line of every track
 					// below it, opening the artist rather than dead-ending.
-					a.artistByline("album-"+al.ID, al.Artists, 14, ytmusic.SearchArtists, p.text, p.text)
+					a.artistByline("album-"+al.ID, al.Artists, 14, ytmusic.SearchArtists, p.text, p.text, false)
 				}
 				if al.Year != "" {
 					ui.Text(al.Year).Style(style.FontSize(12), style.TextColor(p.muted))
@@ -1333,14 +1333,14 @@ func (a *app) renderTrackRow(tracks []ytmusic.Track, idx int, cur *ytmusic.Track
 		a.coverImage(t.Thumbnail, 36, 6)
 
 		// Title & artist
-		ui.Column().Style(style.Grow(1), style.Gap(3)).Children(func() {
-			tText := ui.Text(t.Title).Style(style.FontSize(14))
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+			tText := ui.Text(t.Title).Style(style.FontSize(14), style.SingleLine(true)).Tooltip(t.Title)
 			if isPlaying {
 				tText.Style(style.FontWeight(style.Bold), style.TextColor(p.accent))
 			} else {
 				tText.Style(style.TextColor(p.text))
 			}
-			a.artistLinks(t, p.muted, p.text)
+			a.artistLinks(t, p.muted, p.text, true)
 		})
 
 		// Like button, redrawn alone when it changes.
@@ -1375,24 +1375,29 @@ func (a *app) renderTrackRow(tracks []ytmusic.Track, idx int, cur *ytmusic.Track
 	})
 }
 
-func (a *app) artistLinks(t ytmusic.Track, color, hover style.Color) ui.Element {
+func (a *app) artistLinks(t ytmusic.Track, color, hover style.Color, singleLine bool) ui.Element {
 	// A show a podcast episode plays under is not a musician: searching its
 	// name among the artists finds nothing.
 	fallback := ytmusic.SearchArtists
 	if t.Podcast {
 		fallback = ytmusic.SearchPodcasts
 	}
-	return a.artistByline(t.ID, t.Artists, 12, fallback, color, hover)
+	return a.artistByline(t.ID, t.Artists, 12, fallback, color, hover, singleLine)
 }
 
 // artistByline renders artist names that open the artist's page, the show's
 // page for a podcast, and a search of the artists or the podcasts when the
 // name carries no page. Page headers and track rows share it so a name links
-// wherever it appears; key scopes the links within the caller.
-func (a *app) artistByline(key string, artists []ytmusic.ArtistRef, size float32, fallback ytmusic.SearchType, color, hover style.Color) ui.Element {
-	return ui.Row().Style(style.Wrap(true), style.Align(style.Center)).Children(func() {
+// wherever it appears; key scopes the links within the caller. singleLine
+// keeps the names on one line, cutting what does not fit, rather than
+// wrapping them into the room of the row below.
+func (a *app) artistByline(key string, artists []ytmusic.ArtistRef, size float32, fallback ytmusic.SearchType, color, hover style.Color, singleLine bool) ui.Element {
+	return ui.Row().Style(style.Wrap(!singleLine), style.Align(style.Center)).Children(func() {
 		if len(artists) == 0 {
-			ui.Text(locales.UnknownArtist()).Style(style.FontSize(size), style.TextColor(color))
+			t := ui.Text(locales.UnknownArtist()).Style(style.FontSize(size), style.TextColor(color))
+			if singleLine {
+				t.Style(style.SingleLine(true))
+			}
 			return
 		}
 		n := 0
@@ -1403,9 +1408,12 @@ func (a *app) artistByline(key string, artists []ytmusic.ArtistRef, size float32
 				continue
 			}
 			if n > 0 {
-				ui.Text(", ").Style(style.FontSize(size), style.TextColor(color))
+				sep := ui.Text(", ").Style(style.FontSize(size), style.TextColor(color))
+				if singleLine {
+					sep.Style(style.SingleLine(true))
+				}
 			}
-			a.link(artist.Name, size, color, hover, artistRoute(artist, fallback))
+			a.link(artist.Name, size, color, hover, artistRoute(artist, fallback), singleLine)
 			n++
 		}
 	})
@@ -1424,13 +1432,16 @@ func artistRoute(artist ytmusic.ArtistRef, fallback ytmusic.SearchType) route {
 	return r
 }
 
-func (a *app) link(text string, size float32, color, hover style.Color, r route) {
+func (a *app) link(text string, size float32, color, hover style.Color, r route, singleLine bool) {
 	ui.Row().Style(style.Align(style.Center), style.Cursor(style.CursorPointer)).OnClick(func() {
 		a.setNowPlaying(false)
 		a.open(r)
 		a.touch()
 	}).Children(func() {
-		ui.Text(text).Style(style.FontSize(size), style.TextColor(color), style.Hover(style.TextColor(hover), style.Underline(true)))
+		t := ui.Text(text).Style(style.FontSize(size), style.TextColor(color), style.Hover(style.TextColor(hover), style.Underline(true)))
+		if singleLine {
+			t.Style(style.SingleLine(true))
+		}
 	})
 }
 

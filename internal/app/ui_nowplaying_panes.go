@@ -191,11 +191,11 @@ func (a *app) npTrackRow(key string, t ytmusic.Track, playing bool, onClick func
 			if t.Podcast {
 				fallback = ytmusic.SearchPodcasts
 			}
-			byline := a.artistByline(key+"-artists", t.Artists, 12, fallback, col, npWhite)
+			byline := a.artistByline(key+"-artists", t.Artists, 12, fallback, col, npWhite, true)
 			if len(t.Artists) == 0 {
 				byline = ui.Text(t.ArtistNames()).Style(s.FontSize(12), s.TextColor(col), s.SingleLine(true))
 			}
-			byline.Style(s.NoWrap(true), s.SingleLine(true)).Tooltip(t.ArtistNames())
+			byline.Tooltip(t.ArtistNames())
 		})
 		if playing {
 			ui.Icon(iconVolume).Style(s.Width(14), s.Height(14), s.TextColor(npWhite.Alpha(0.75)))
