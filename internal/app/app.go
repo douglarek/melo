@@ -85,6 +85,11 @@ type app struct {
 	pal      palette
 	settings settings
 	update   updateStatus
+	// androidCheck is the state of the Android release check, and
+	// androidCheckSeq tells a finished check apart from one whose channel
+	// has changed since it started.
+	androidCheck    androidUpdateCheck
+	androidCheckSeq uint64
 	// updateOn mirrors settings.CheckUpdates for updateLoop, which reads it
 	// from its own goroutine; updateWake pokes that loop when the switch
 	// moves.

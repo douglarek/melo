@@ -2529,3 +2529,123 @@ func Refreshing() string {
 func (msgs Messages) Refreshing() string {
 	return Catalog.Format(msgs.locale, "refreshing", nil)
 }
+
+// UpdateChannel says "更新通道"
+// in the language the app shows.
+func UpdateChannel() string {
+	return Catalog.Say("updateChannel", nil)
+}
+
+// UpdateChannel says "更新通道"
+// in the language of msgs.
+func (msgs Messages) UpdateChannel() string {
+	return Catalog.Format(msgs.locale, "updateChannel", nil)
+}
+
+// UpdateChannelStable says "稳定版"
+// in the language the app shows.
+func UpdateChannelStable() string {
+	return Catalog.Say("updateChannelStable", nil)
+}
+
+// UpdateChannelStable says "稳定版"
+// in the language of msgs.
+func (msgs Messages) UpdateChannelStable() string {
+	return Catalog.Format(msgs.locale, "updateChannelStable", nil)
+}
+
+// UpdateChannelCanary says "金丝雀版"
+// in the language the app shows.
+func UpdateChannelCanary() string {
+	return Catalog.Say("updateChannelCanary", nil)
+}
+
+// UpdateChannelCanary says "金丝雀版"
+// in the language of msgs.
+func (msgs Messages) UpdateChannelCanary() string {
+	return Catalog.Format(msgs.locale, "updateChannelCanary", nil)
+}
+
+// UpdateChannelHint says "稳定版是正式发布的版本；金丝雀版随每次提交构建，可能不稳定。"
+// in the language the app shows.
+func UpdateChannelHint() string {
+	return Catalog.Say("updateChannelHint", nil)
+}
+
+// UpdateChannelHint says "稳定版是正式发布的版本；金丝雀版随每次提交构建，可能不稳定。"
+// in the language of msgs.
+func (msgs Messages) UpdateChannelHint() string {
+	return Catalog.Format(msgs.locale, "updateChannelHint", nil)
+}
+
+// CheckingForUpdates says "正在检查更新…"
+// in the language the app shows.
+func CheckingForUpdates() string {
+	return Catalog.Say("checkingForUpdates", nil)
+}
+
+// CheckingForUpdates says "正在检查更新…"
+// in the language of msgs.
+func (msgs Messages) CheckingForUpdates() string {
+	return Catalog.Format(msgs.locale, "checkingForUpdates", nil)
+}
+
+// UpToDate says "已是最新版本。"
+// in the language the app shows.
+func UpToDate() string {
+	return Catalog.Say("upToDate", nil)
+}
+
+// UpToDate says "已是最新版本。"
+// in the language of msgs.
+func (msgs Messages) UpToDate() string {
+	return Catalog.Format(msgs.locale, "upToDate", nil)
+}
+
+// UpdateCheckFailedPrefix says "检查更新失败："
+// in the language the app shows.
+func UpdateCheckFailedPrefix() string {
+	return Catalog.Say("updateCheckFailedPrefix", nil)
+}
+
+// UpdateCheckFailedPrefix says "检查更新失败："
+// in the language of msgs.
+func (msgs Messages) UpdateCheckFailedPrefix() string {
+	return Catalog.Format(msgs.locale, "updateCheckFailedPrefix", nil)
+}
+
+// DownloadUpdate says "下载更新"
+// in the language the app shows.
+func DownloadUpdate() string {
+	return Catalog.Say("downloadUpdate", nil)
+}
+
+// DownloadUpdate says "下载更新"
+// in the language of msgs.
+func (msgs Messages) DownloadUpdate() string {
+	return Catalog.Format(msgs.locale, "downloadUpdate", nil)
+}
+
+// UpdateDownloadHint says "将在浏览器中打开 APK 下载链接，下载后安装即可。"
+// in the language the app shows.
+func UpdateDownloadHint() string {
+	return Catalog.Say("updateDownloadHint", nil)
+}
+
+// UpdateDownloadHint says "将在浏览器中打开 APK 下载链接，下载后安装即可。"
+// in the language of msgs.
+func (msgs Messages) UpdateDownloadHint() string {
+	return Catalog.Format(msgs.locale, "updateDownloadHint", nil)
+}
+
+// UpdateDownloadOpened says "已在浏览器中打开下载链接。"
+// in the language the app shows.
+func UpdateDownloadOpened() string {
+	return Catalog.Say("updateDownloadOpened", nil)
+}
+
+// UpdateDownloadOpened says "已在浏览器中打开下载链接。"
+// in the language of msgs.
+func (msgs Messages) UpdateDownloadOpened() string {
+	return Catalog.Format(msgs.locale, "updateDownloadOpened", nil)
+}

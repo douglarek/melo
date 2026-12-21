@@ -331,6 +331,10 @@ func (a *app) settingsModalView() {
 										ui.Text(locales.CheckForUpdates()).Style(s.FontSize(12), s.TextColor(p.accent))
 									})
 								})
+							} else if a.update.android {
+								// Android owns the APK: Melo checks its
+								// releases and lets the browser update it.
+								a.androidUpdateBody(c, p)
 							} else {
 								// 装成了自己替换不了的样子，无论是包管理器
 								// 装的、只读的位置，还是构建时没带更新配置：

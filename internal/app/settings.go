@@ -32,6 +32,9 @@ type settings struct {
 	// UpdateSkipped is the version the user skipped in the update window,
 	// which background checks do not point at again.
 	UpdateSkipped string `json:"updateSkipped,omitempty"`
+	// UpdateChannel is the Android release channel the manual check
+	// follows: stable by default, or canary for the rolling prerelease.
+	UpdateChannel string `json:"updateChannel,omitempty"`
 }
 
 func defaultSettings() settings {
@@ -40,6 +43,7 @@ func defaultSettings() settings {
 		CacheMB:            1024,
 		CloseToTray:        true,
 		TrackNotifications: true,
+		UpdateChannel:      updateChannelStable,
 	}
 }
 

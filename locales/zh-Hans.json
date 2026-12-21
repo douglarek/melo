@@ -207,5 +207,15 @@
   "nextPage": "下一页",
   "pullToRefresh": "下拉刷新",
   "refresh": "刷新",
-  "refreshing": "正在刷新..."
+  "refreshing": "正在刷新...",
+  "updateChannel": "更新通道",
+  "updateChannelStable": "稳定版",
+  "updateChannelCanary": "金丝雀版",
+  "updateChannelHint": "稳定版是正式发布的版本；金丝雀版随每次提交构建，可能不稳定。",
+  "checkingForUpdates": "正在检查更新…",
+  "upToDate": "已是最新版本。",
+  "updateCheckFailedPrefix": "检查更新失败：",
+  "downloadUpdate": "下载更新",
+  "updateDownloadHint": "将在浏览器中打开 APK 下载链接，下载后安装即可。",
+  "updateDownloadOpened": "已在浏览器中打开下载链接。"
 }
