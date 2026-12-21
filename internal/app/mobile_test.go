@@ -267,12 +267,18 @@ func TestMobilePlayerBarTransportControls(t *testing.T) {
 	for _, label := range []string{
 		locales.Shuffle(),
 		locales.Previous(),
-		locales.Play(),
 		locales.Next(),
 		locales.Repeat(),
 	} {
 		if _, ok := tt.Find(label); !ok {
 			t.Fatalf("the phone player bar has no %q, texts: %v", label, tt.Texts())
+		}
+	}
+	// SetQueue starts loading the track, so the button may say either play
+	// or pause by the time the frame shows.
+	if _, ok := tt.Find(locales.Play()); !ok {
+		if _, ok := tt.Find(locales.Pause()); !ok {
+			t.Fatalf("the phone player bar has no play or pause button, texts: %v", tt.Texts())
 		}
 	}
 	if tt.HasText(locales.Volume()) {
