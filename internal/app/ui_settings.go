@@ -292,20 +292,19 @@ func (a *app) settingsModalView() {
 						}
 					})
 
-					// 6. Track notifications
-					ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-						ui.Text(locales.SongNotifications()).Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(p.text))
-						if a.update.android {
-							ui.Text(locales.AndroidMediaNotificationHint()).Style(s.FontSize(11), s.TextColor(p.muted))
-							return
-						}
-						ui.Checkbox(a.trackNotifSig, locales.NotificationsToggle()).OnChange(func() {
-							a.settings.TrackNotifications = a.trackNotifSig.Peek()
-							a.settings.save()
-							a.touch()
+					// 6. Track notifications: Android has the media notification
+					// instead, so the desktop section is left out there.
+					if !a.update.android {
+						ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+							ui.Text(locales.SongNotifications()).Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(p.text))
+							ui.Checkbox(a.trackNotifSig, locales.NotificationsToggle()).OnChange(func() {
+								a.settings.TrackNotifications = a.trackNotifSig.Peek()
+								a.settings.save()
+								a.touch()
+							})
+							ui.Text(locales.NotificationsHint()).Style(s.FontSize(11), s.TextColor(p.muted))
 						})
-						ui.Text(locales.NotificationsHint()).Style(s.FontSize(11), s.TextColor(p.muted))
-					})
+					}
 
 					// 7. Software updates: none for a development build,
 					// which cannot install one, and whose reader builds it.
