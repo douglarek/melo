@@ -14,9 +14,11 @@ func (a *app) settingsModalView() {
 		a.settingsModalOpen = false
 		a.touch()
 	})
-	dialogWidth := float32(460)
-	if a.narrow(c) {
-		dialogWidth = max(float32(280), c.Size().Get().Width-32)
+	dialogWidth := func() float32 {
+		if a.narrow(c) {
+			return max(float32(280), c.Size().Get().Width-32)
+		}
+		return 460
 	}
 
 	backdrop := ui.Box().Key("settings-backdrop").Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGBA(0, 0, 0, 0.65)), s.Align(s.Center), s.Justify(s.Center))

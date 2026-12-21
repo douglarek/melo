@@ -77,9 +77,11 @@ func (a *app) accountModalView() {
 		a.accountModalOpen = false
 		a.touch()
 	})
-	dialogWidth := float32(440)
-	if a.narrow(c) {
-		dialogWidth = max(float32(280), c.Size().Get().Width-32)
+	dialogWidth := func() float32 {
+		if a.narrow(c) {
+			return max(float32(280), c.Size().Get().Width-32)
+		}
+		return 440
 	}
 
 	// Backdrop modal
