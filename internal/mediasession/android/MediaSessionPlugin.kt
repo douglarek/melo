@@ -82,12 +82,31 @@ internal object MediaPlayback {
     private var serviceStarted = false
     private var askedNotifications = false
     private var focusRequest: AudioFocusRequest? = null
+    // A temporary loss paused playback and Android should tell us when the
+    // focus comes back, so playback can resume. A permanent loss never does.
+    private var resumeOnFocusGain = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var smallIcon: Icon? = null
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
-        if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-            command("pause")
+        when (change) {
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                resumeOnFocusGain = false
+                abandonFocus()
+                command("pause")
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                // Keep the focus request while paused, so Android can send
+                // AUDIOFOCUS_GAIN once the other app lets go of it.
+                resumeOnFocusGain = playing
+                command("pause")
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                if (resumeOnFocusGain) {
+                    resumeOnFocusGain = false
+                    command("play")
+                }
+            }
         }
     }
 
@@ -157,6 +176,7 @@ internal object MediaPlayback {
 
     fun clear() {
         val ctx = app ?: return
+        resumeOnFocusGain = false
         abandonFocus()
         releaseWakeLock()
         session?.let {
@@ -241,10 +261,16 @@ internal object MediaPlayback {
 
     private fun applyAudioState() {
         if (playing) {
+            // Someone started a track, so an earlier interruption is over.
+            resumeOnFocusGain = false
             requestFocus()
             acquireWakeLock()
         } else {
-            abandonFocus()
+            // A temporary loss keeps its focus request: Android needs it to
+            // deliver AUDIOFOCUS_GAIN when the other app has finished.
+            if (!resumeOnFocusGain) {
+                abandonFocus()
+            }
             releaseWakeLock()
         }
     }
