@@ -5,7 +5,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/mobile"
 
 	"github.com/douglarek/melo/locales"
 
@@ -287,34 +286,6 @@ func (a *app) sidebarPane(c *ui.Context) {
 	side := ui.Column().Style(style.Width(sidebarWidth), style.Height(style.Fill), style.Background(p.sidebar), style.BorderColor(p.hairline), style.PaddingTop(func() float32 { return sidebarTopInset(c.TitleBar().Get()) }), style.BorderWidth(0, 1, 0, 0))
 	side.Children(func() {
 		a.sidebar(c, true)
-	})
-}
-
-// mobileDrawer is the navigation sidebar on a phone, sliding in over the
-// page. It is built away from the desktop column so a phone never pays for a
-// second sidebar; ui/mobile.Drawer handles the scrim, swipes and back.
-func (a *app) mobileDrawer(c *ui.Context) {
-	if a.mobileMenuShown == nil {
-		return
-	}
-	mobile.Drawer(a.mobileMenuShown, mobile.DrawerOptions{Width: 300}, func() {
-		ui.DynamicOn(a.regionKey(c), func(regionKey) {
-			p := a.refreshPalette(c)
-			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(p.sidebar)).Children(func() {
-				ui.Row().Style(style.Width(style.Fill), style.Height(52), style.Padding(0, 16), style.Align(style.Center), style.Gap(8)).Children(func() {
-					ui.Text("Melo").Style(style.FontSize(20), style.FontWeight(style.Bold), style.TextColor(p.text))
-					ui.Spacer()
-					closeBtn := ui.Box().Key("mobile-nav-close").Label(locales.Close()).Style(style.Width(36), style.Height(36), style.Radius(18), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)))
-					closeBtn.OnClick(func() {
-						a.closeMobileMenu()
-					})
-					closeBtn.Children(func() {
-						ui.Icon(iconClose).Style(style.Width(18), style.Height(18), style.TextColor(p.muted))
-					})
-				})
-				a.sidebar(c, false)
-			})
-		})
 	})
 }
 

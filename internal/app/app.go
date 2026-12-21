@@ -220,6 +220,13 @@ type app struct {
 	lastPlayedTrackID string
 	chromeSig         *ui.Signal[uint64]
 	mobileMenuShown   *ui.Signal[bool]
+	// drawerShown mounts the phone's navigation drawer layer while it shows
+	// or slides away; drawerOpen is how far open it is, 0 to 1, which a
+	// finger sets while dragging (drawerDrag) and a spring settles otherwise.
+	drawerShown      *ui.Signal[bool]
+	drawerOpen       *ui.Signal[float32]
+	drawerDrag       *ui.Signal[bool]
+	drawerCloseTimer *time.Timer
 	// edgeSwipeOn mirrors the native left-edge gesture's last state.
 	edgeSwipeOn bool
 	// npDrag is where a pull-down has moved Now Playing from its place.
@@ -369,6 +376,9 @@ func (a *app) initView() {
 	a.chromeSig = ui.NewSignal(uint64(0))
 	a.volSig = ui.NewSignal(float64(0))
 	a.mobileMenuShown = ui.NewSignal(false)
+	a.drawerShown = ui.NewSignal(false)
+	a.drawerOpen = ui.NewSignal(float32(0))
+	a.drawerDrag = ui.NewSignal(false)
 	a.npDrag = ui.NewSignal(ui.Point{})
 	a.chartCountry = ui.NewSignal("")
 	a.searchQuery = ui.NewSignal("")

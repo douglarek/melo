@@ -16,7 +16,8 @@ class AppControlPlugin : MyGoPlugin {
             }
             "edgeSwipe" -> {
                 val enabled = args.optBoolean("enabled", false)
-                if (EdgeSwipe.set(PluginHost.activity, enabled)) {
+                val width = args.optDouble("width", 300.0).toFloat()
+                if (EdgeSwipe.set(PluginHost.activity, enabled, width)) {
                     reply.success(null)
                 } else {
                     reply.failure(PluginFailure("NoActivity", "the app's view is not ready"))

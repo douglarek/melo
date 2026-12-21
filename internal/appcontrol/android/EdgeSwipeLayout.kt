@@ -14,13 +14,15 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * A left-edge swipe opens MyGo's mobile navigation drawer.
+ * A left-edge drag pulls MyGo's mobile navigation drawer open.
  *
  * The drawer itself is in Go. This view sits around MyGo's root only to see
  * touches that start at the phone's left edge before the UI does. It does not
  * take taps or vertical scrolls: those pass to the view beneath as usual. A
- * horizontal swipe past the slop cancels the UI's press and tells Go to open
- * the drawer, so the list under the finger does not also scroll or click.
+ * horizontal drag past the slop cancels the UI's press and reports how far
+ * the finger has gone, so Go moves the drawer and its scrim with the finger,
+ * as a Material DrawerLayout does. Lifting opens the drawer past half way or
+ * on a fast rightward flick, and otherwise settles it back closed.
  *
  * Android's gesture navigation uses the left edge for Back. While the drawer
  * is available, the same strip is excluded from that system gesture, as a
@@ -33,7 +35,14 @@ internal class EdgeSwipeLayout(context: Context) : FrameLayout(context) {
             updateGestureExclusion()
         }
 
-    var onSwipe: (() -> Unit)? = null
+    var drawerWidth = 300f * resources.displayMetrics.density
+        set(value) {
+            field = value.coerceAtLeast(1f)
+        }
+
+    var onOpen: (() -> Unit)? = null
+    var onDrag: ((Float) -> Unit)? = null
+    var onClose: (() -> Unit)? = null
 
     private val density = resources.displayMetrics.density
     private val edgePx = 24f * density
@@ -41,6 +50,9 @@ internal class EdgeSwipeLayout(context: Context) : FrameLayout(context) {
     private var pointerId = MotionEvent.INVALID_POINTER_ID
     private var downX = 0f
     private var downY = 0f
+    private var lastX = 0f
+    private var lastT = 0L
+    private var velocity = 0f
     private var tracking = false
     private var intercepting = false
 
@@ -56,33 +68,57 @@ internal class EdgeSwipeLayout(context: Context) : FrameLayout(context) {
                     pointerId = ev.getPointerId(0)
                     downX = ev.x
                     downY = ev.y
+                    lastX = ev.x
+                    lastT = ev.eventTime
+                    velocity = 0f
                     tracking = true
                     super.dispatchTouchEvent(ev)
                     return true
                 }
             }
-            MotionEvent.ACTION_MOVE -> if (tracking) {
-                val index = ev.findPointerIndex(pointerId)
-                if (index < 0) {
-                    tracking = false
-                } else {
-                    val dx = ev.getX(index) - downX
-                    val dy = ev.getY(index) - downY
-                    if (abs(dy) > triggerPx && abs(dy) > abs(dx)) {
-                        // A vertical drag belongs to the page, not the drawer.
+            MotionEvent.ACTION_MOVE -> {
+                if (tracking) {
+                    val index = ev.findPointerIndex(pointerId)
+                    if (index < 0) {
                         tracking = false
-                    } else if (!intercepting && dx > triggerPx && dx > abs(dy)) {
-                        tracking = false
-                        intercepting = true
-                        cancelChildren(ev)
-                        onSwipe?.invoke()
-                        return true
+                    } else {
+                        val x = ev.getX(index)
+                        val dx = x - downX
+                        val dy = ev.getY(index) - downY
+                        if (abs(dy) > triggerPx && abs(dy) > abs(dx)) {
+                            // A vertical drag belongs to the page, not the drawer.
+                            tracking = false
+                        } else if (dx > triggerPx && dx > abs(dy)) {
+                            tracking = false
+                            intercepting = true
+                            lastX = x
+                            lastT = ev.eventTime
+                            velocity = 0f
+                            cancelChildren(ev)
+                            drag(x, ev.eventTime)
+                            return true
+                        }
                     }
+                } else if (intercepting) {
+                    val index = ev.findPointerIndex(pointerId)
+                    if (index >= 0) {
+                        drag(ev.getX(index), ev.eventTime)
+                    }
+                    return true
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (intercepting) {
+                    val index = ev.findPointerIndex(pointerId)
+                    val x = if (index >= 0) ev.getX(index) else downX
+                    if (ev.actionMasked == MotionEvent.ACTION_UP && index >= 0) {
+                        drag(x, ev.eventTime)
+                    }
+                    val progress = ((x - downX) / drawerWidth).coerceIn(0f, 1f)
+                    val open = ev.actionMasked == MotionEvent.ACTION_UP &&
+                        (progress > 0.5f || velocity > 800f * density)
                     reset()
+                    if (open) onOpen?.invoke() else onClose?.invoke()
                     return true
                 }
                 reset()
@@ -90,6 +126,18 @@ internal class EdgeSwipeLayout(context: Context) : FrameLayout(context) {
         }
         if (intercepting) return true
         return super.dispatchTouchEvent(ev)
+    }
+
+    /** drag reports how far the finger is from where it touched down. */
+    private fun drag(x: Float, t: Long) {
+        val dt = t - lastT
+        if (dt > 0) {
+            val inst = (x - lastX) / dt * 1000f
+            velocity = velocity * 0.6f + inst * 0.4f
+            lastX = x
+            lastT = t
+        }
+        onDrag?.invoke(((x - downX) / drawerWidth).coerceIn(0f, 1f))
     }
 
     private fun cancelChildren(ev: MotionEvent) {
@@ -140,19 +188,25 @@ internal class EdgeSwipeLayout(context: Context) : FrameLayout(context) {
 internal object EdgeSwipe {
     private const val PLUGIN = "appcontrol"
 
-    fun set(activity: Activity?, enabled: Boolean): Boolean {
+    fun set(activity: Activity?, enabled: Boolean, widthDp: Float): Boolean {
         if (activity == null) return false
         val root = HostImpl.root
         val existing = root.parent as? EdgeSwipeLayout
         if (existing != null) {
+            existing.drawerWidth = widthDp * existing.resources.displayMetrics.density
             existing.swipeEnabled = enabled
             return true
         }
         if (!enabled) return true
         val parent = root.parent as? ViewGroup ?: return false
         val edge = EdgeSwipeLayout(activity).apply {
+            drawerWidth = widthDp * resources.displayMetrics.density
             swipeEnabled = enabled
-            onSwipe = { PluginHost.emit(PLUGIN, "drawerOpen", null) }
+            onOpen = { PluginHost.emit(PLUGIN, "drawerOpen", null) }
+            onDrag = { progress ->
+                PluginHost.emit(PLUGIN, "drawerDrag", mapOf("progress" to progress.toDouble()))
+            }
+            onClose = { PluginHost.emit(PLUGIN, "drawerClose", null) }
         }
         val params = root.layoutParams ?: ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,

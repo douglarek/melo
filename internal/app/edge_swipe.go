@@ -14,12 +14,25 @@ func (a *app) setupEdgeSwipe() {
 	if !appcontrol.Available() {
 		return
 	}
+	appcontrol.OnDrawerDrag(func(progress float32) {
+		// Every move of the finger: quiet, so only the drawer's styles
+		// follow it rather than a rebuild of the page under it.
+		a.postQuiet(func() { a.dragMobileDrawer(progress) })
+	})
 	appcontrol.OnDrawerOpen(func() {
-		a.post(func() {
-			if a.edgeSwipeAllowed() && a.mobileMenuShown != nil {
+		a.postQuiet(func() {
+			if a.mobileMenuShown == nil {
+				return
+			}
+			if a.edgeSwipeAllowed() {
 				a.mobileMenuShown.Set(true)
+			} else {
+				a.settleMobileDrawerClosed()
 			}
 		})
+	})
+	appcontrol.OnDrawerClose(func() {
+		a.postQuiet(func() { a.settleMobileDrawerClosed() })
 	})
 	if a.win != nil {
 		a.win.OnResize(func() { a.post(a.syncEdgeSwipe) })
@@ -49,7 +62,7 @@ func (a *app) applyEdgeSwipe(force bool) {
 	if !force && enabled == a.edgeSwipeOn {
 		return
 	}
-	if err := appcontrol.SetEdgeSwipe(enabled); err != nil {
+	if err := appcontrol.SetEdgeSwipe(enabled, mobileDrawerWidth); err != nil {
 		return
 	}
 	a.edgeSwipeOn = enabled
