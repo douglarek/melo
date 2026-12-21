@@ -335,7 +335,7 @@ func TestMarqueeOffset(t *testing.T) {
 // A title wider than the phone's bar scrolls instead of only being cut.
 func TestMobilePlayerTitleScrolls(t *testing.T) {
 	a := newTestApp(t)
-	const title = "这是一首很长很长很长很长的歌名用来测试走马灯效果"
+	const title = "A very long track title that has to move across the phone player bar because it is wider than the space there"
 	a.pl.SetQueue([]ytmusic.Track{
 		{ID: "track1", Title: title, Artists: []ytmusic.ArtistRef{{Name: "孙燕姿"}}, DurationMs: 269000},
 	}, 0)
