@@ -2649,3 +2649,15 @@ func UpdateDownloadOpened() string {
 func (msgs Messages) UpdateDownloadOpened() string {
 	return Catalog.Format(msgs.locale, "updateDownloadOpened", nil)
 }
+
+// AndroidMediaNotificationHint says "Android …"
+// in the language the app shows.
+func AndroidMediaNotificationHint() string {
+	return Catalog.Say("androidMediaNotificationHint", nil)
+}
+
+// AndroidMediaNotificationHint says "Android …"
+// in the language of msgs.
+func (msgs Messages) AndroidMediaNotificationHint() string {
+	return Catalog.Format(msgs.locale, "androidMediaNotificationHint", nil)
+}

@@ -217,5 +217,6 @@
   "updateCheckFailedPrefix": "Could not check for updates: ",
   "downloadUpdate": "Download update",
   "updateDownloadHint": "Opens the APK download link in your browser; install it after downloading.",
-  "updateDownloadOpened": "Opened the download link in your browser."
+  "updateDownloadOpened": "Opened the download link in your browser.",
+  "androidMediaNotificationHint": "Android's media notification shows the current track; its title, cover and controls follow the song. No separate song notification is needed."
 }

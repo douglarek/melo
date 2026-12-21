@@ -1,6 +1,7 @@
 package app
 
 import (
+	"runtime"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -9,6 +10,11 @@ import (
 )
 
 func (a *app) maybeNotifyTrack(t *ytmusic.Track) {
+	if runtime.GOOS == "android" {
+		// Android's media notification follows the song already; a second
+		// notification on every track would only double it.
+		return
+	}
 	if t == nil {
 		a.notifyTrackID = ""
 		return

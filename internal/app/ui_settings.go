@@ -295,6 +295,10 @@ func (a *app) settingsModalView() {
 					// 6. Track notifications
 					ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 						ui.Text(locales.SongNotifications()).Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(p.text))
+						if a.update.android {
+							ui.Text(locales.AndroidMediaNotificationHint()).Style(s.FontSize(11), s.TextColor(p.muted))
+							return
+						}
 						ui.Checkbox(a.trackNotifSig, locales.NotificationsToggle()).OnChange(func() {
 							a.settings.TrackNotifications = a.trackNotifSig.Peek()
 							a.settings.save()

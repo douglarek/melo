@@ -426,3 +426,20 @@ func TestMobileTrackRowKeepsLongTextInOneLine(t *testing.T) {
 		}
 	}
 }
+
+// Android's media notification already follows the song, so the desktop
+// song notification switch has nothing to set there.
+func TestAndroidSettingsUseMediaNotification(t *testing.T) {
+	a := newTestApp(t)
+	a.update = updateStatus{android: true, version: "0.7.1"}
+	a.settingsModalOpen = true
+	tt := ui.NewTester(a.view, 390, 2400)
+	tt.Frame()
+
+	if tt.HasText(locales.NotificationsToggle()) {
+		t.Fatal("the Android settings still offer the desktop song notification switch")
+	}
+	if !tt.HasText(locales.AndroidMediaNotificationHint()) {
+		t.Fatalf("the Android settings do not explain the media notification, texts: %v", tt.Texts())
+	}
+}
