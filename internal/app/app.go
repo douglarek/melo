@@ -226,9 +226,15 @@ type app struct {
 	mediaTrackID      string
 	mediaArtwork      string
 	mediaDuration     time.Duration
-	lastPlayedTrackID string
-	chromeSig         *ui.Signal[uint64]
-	mobileMenuShown   *ui.Signal[bool]
+	// resumeAfterFocus says a temporary audio focus loss paused playback
+	// and it should continue when Android sends the focus back.
+	resumeAfterFocus bool
+	// askedNotifications says the Android notification permission was
+	// requested for the media notification already.
+	askedNotifications bool
+	lastPlayedTrackID  string
+	chromeSig          *ui.Signal[uint64]
+	mobileMenuShown    *ui.Signal[bool]
 	// drawerShown mounts the phone's navigation drawer layer while it shows
 	// or slides away; drawerOpen is how far open it is, 0 to 1, which a
 	// finger sets while dragging (drawerDrag) and a spring settles otherwise.

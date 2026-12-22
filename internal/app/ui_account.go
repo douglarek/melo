@@ -13,7 +13,6 @@ import (
 
 	"github.com/douglarek/melo/locales"
 
-	"github.com/douglarek/melo/internal/webcookies"
 	"github.com/douglarek/melo/internal/ytmusic"
 )
 
@@ -206,13 +205,12 @@ func (a *app) openWebLogin() {
 		ua = ""
 	}
 
-	usePlugin := webcookies.Available()
 	var loginSession *mygo.Session
-	if runtime.GOOS != "android" && runtime.GOOS != "ios" {
+	if runtime.GOOS != "android" {
 		// Keep Google's login cookies in memory instead of the persistent
-		// WebKit cookie database. Phones have neither the sessions this needs
-		// nor the cookie API, so Android reads its WebView's one cookie jar
-		// through internal/webcookies instead.
+		// cookie store. Android's web view keeps one cookie jar for the app
+		// and has no other sessions, so its login window uses the default
+		// session and mygo.Cookies.
 		loginSession = mygo.NewEphemeralSession()
 		a.loginSession = loginSession
 	} else {
@@ -248,29 +246,19 @@ func (a *app) openWebLogin() {
 			return true
 		}
 
-		var cookieStr string
-		switch {
-		case usePlugin:
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			cookies, err := webcookies.Cookies(ctx, "https://music.youtube.com/")
-			cancel()
-			if err != nil || cookies == "" {
-				return false
-			}
-			cookieStr = cookies
-		case loginSession != nil:
-			cookies, err := loginSession.Cookies.List(mygo.CookieFilter{URL: "https://music.youtube.com"})
-			if err != nil || len(cookies) == 0 {
-				return false
-			}
-			parts := make([]string, 0, len(cookies))
-			for _, c := range cookies {
-				parts = append(parts, c.Name+"="+c.Value)
-			}
-			cookieStr = strings.Join(parts, "; ")
-		default:
+		cookiesModule := mygo.Cookies
+		if loginSession != nil {
+			cookiesModule = loginSession.Cookies
+		}
+		cookies, err := cookiesModule.List(mygo.CookieFilter{URL: "https://music.youtube.com/"})
+		if err != nil || len(cookies) == 0 {
 			return false
 		}
+		parts := make([]string, 0, len(cookies))
+		for _, c := range cookies {
+			parts = append(parts, c.Name+"="+c.Value)
+		}
+		cookieStr := strings.Join(parts, "; ")
 		if !loginCookiesComplete(cookieStr) {
 			return false
 		}
