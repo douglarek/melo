@@ -27,4 +27,4 @@ require (
 	golang.org/x/text v0.44.0 // indirect
 )
 
-replace github.com/egoist/mygo => github.com/douglarek/mygo v0.0.0-20261222014344-19a1cf685692
+replace github.com/egoist/mygo => github.com/douglarek/mygo v0.0.0-20261222015022-9ca15ebd916c
