@@ -649,3 +649,51 @@ func TestDownloadChunksRefusesATruncatedChunk(t *testing.T) {
 		t.Fatalf("stat %s = %v, want the file to stay unpublished", dest, err)
 	}
 }
+
+func TestDownloadChunksRetriesAForbiddenRange(t *testing.T) {
+	data := bytes.Repeat([]byte("retry403"), 128)
+	total := int64(len(data))
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) <= 3 {
+			http.Error(w, "fresh media URL is not ready", http.StatusForbidden)
+			return
+		}
+		var start, end int64
+		if _, err := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-%d", &start, &end); err != nil || start != 0 || end != total-1 {
+			http.Error(w, "range", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, total))
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write(data)
+	}))
+	t.Cleanup(srv.Close)
+
+	oldDelay := stream403RetryDelay
+	stream403RetryDelay = func(int) time.Duration { return time.Millisecond }
+	t.Cleanup(func() { stream403RetryDelay = oldDelay })
+
+	dest := filepath.Join(t.TempDir(), "track.mp4")
+	dl, err := startDownload(t.Context(), srv.URL, dest, total)
+	if err != nil {
+		t.Fatalf("startDownload: %v", err)
+	}
+	dl.mu.Lock()
+	for !dl.done {
+		dl.cond.Wait()
+	}
+	dlErr := dl.err
+	dl.mu.Unlock()
+	dl.close(false)
+	if dlErr != nil {
+		t.Fatalf("download after 403 retries: %v", dlErr)
+	}
+	got, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, data) {
+		t.Fatalf("downloaded %d bytes, want %d", len(got), total)
+	}
+}

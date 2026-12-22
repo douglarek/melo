@@ -920,9 +920,17 @@ func (d *download) downloadChunks(ctx context.Context, u string, total int64) er
 			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 512))
 			resp.Body.Close()
 			// A freshly issued TVHTML5 media URL can answer its first
-			// requests with 403 before the same range is accepted.
-			if resp.StatusCode == http.StatusForbidden && attempt < 2 {
-				time.Sleep(500 * time.Millisecond)
+			// requests with 403 for several seconds before the same range
+			// is accepted. Back off long enough to ride out that period.
+			if resp.StatusCode == http.StatusForbidden && attempt < maxStream403Retries {
+				delay := stream403RetryDelay(attempt)
+				timer := time.NewTimer(delay)
+				select {
+				case <-ctx.Done():
+					timer.Stop()
+					return ctx.Err()
+				case <-timer.C:
+				}
 				continue
 			}
 			if resp.StatusCode == http.StatusOK {
@@ -947,6 +955,14 @@ func (d *download) downloadChunks(ctx context.Context, u string, total int64) er
 		}
 	}
 	return nil
+}
+
+const maxStream403Retries = 6
+
+// stream403RetryDelay doubles to 8 seconds and stops there: 1+2+4+8+8+8
+// seconds is enough for a freshly issued media URL to start answering.
+var stream403RetryDelay = func(attempt int) time.Duration {
+	return time.Second << min(attempt, 3)
 }
 
 // written is the bytes the download has stored so far.
