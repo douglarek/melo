@@ -4,15 +4,21 @@ name: Rolling build
 # prerelease that holds them, which installed apps skip: GitHub's latest
 # release, the one their updater reads, is the newest tagged release of
 # Release, not this. The prerelease is there to try a build before tagging it.
+#
+# macOS uses the same runners as the other platforms, and its runner queue can
+# be long. It must not hold back the other packages: they publish as soon as
+# their builds finish, and a macOS DMG is attached when one becomes available.
 
 on:
   push:
     branches: [master]
   workflow_dispatch:
 
+# A newer push replaces an older rolling build, so a queued macOS job cannot
+# keep the next build (or its packages) waiting.
 concurrency:
   group: rolling-build
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -244,7 +250,7 @@ jobs:
 
   publish:
     name: Publish the rolling prerelease
-    needs: [prepare, macos, linux, android]
+    needs: [prepare, linux, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -280,7 +286,7 @@ jobs:
           {
             echo "Rolling build ${VERSION} from ${GITHUB_SHA}."
             echo
-            echo "- macOS: universal DMG (ad-hoc signed, not notarized; right-click > Open if Gatekeeper blocks)"
+            echo "- macOS: universal DMG when available (ad-hoc signed, not notarized; right-click > Open if Gatekeeper blocks)"
             echo "- Linux: amd64 and arm64 tar.gz and .deb"
             echo "- Windows: amd64 and arm64 installers"
             echo "- Android: arm64 APK"
@@ -300,3 +306,33 @@ jobs:
             | xargs -0 -r gh release upload latest --clobber
 
           gh release view latest --json assets --jq '.assets[].name'
+
+  macos-upload:
+    name: Upload the macOS package
+    needs: [publish, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-package
+          path: dist
+
+      - name: Upload the macOS package to the rolling prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          find dist -type f -name '*.dmg' -print
+          if ! find dist -type f -name '*.dmg' -print -quit | grep -q .; then
+            echo "no macOS package was downloaded" >&2
+            exit 1
+          fi
+          # A newer rolling build may have replaced 'latest' while the macOS
+          # runner was busy; do not attach this package to the wrong build.
+          tag_sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/latest" --jq '.object.sha')
+          if [ "$tag_sha" != "$GITHUB_SHA" ]; then
+            echo "::notice::latest is ${tag_sha}, not ${GITHUB_SHA}; skipping the macOS package"
+            exit 0
+          fi
+          gh release upload latest dist/*.dmg --clobber
