@@ -1,11 +1,13 @@
 package app
 
 import (
+	"context"
+	"runtime"
 	"time"
 
 	"github.com/egoist/mygo"
-
-	"github.com/douglarek/melo/internal/mediasession"
+	"github.com/egoist/mygo/plugins/backgroundaudio"
+	"github.com/egoist/mygo/plugins/permissionflow"
 )
 
 // mediaCommands are what the media keys and the system's media controls may
@@ -16,11 +18,8 @@ const mediaCommands = mygo.MediaPlay | mygo.MediaPause | mygo.MediaStop |
 // setupMediaKeys has the media keys of keyboards and headsets, and the
 // system's own media controls, drive the player.
 func (a *app) setupMediaKeys() {
-	if mediasession.Available() {
-		mediasession.OnCommand(a.handleMediaCommand)
-	} else {
-		mygo.NowPlaying.OnCommand(a.handleMediaCommand)
-	}
+	mygo.NowPlaying.OnCommand(a.handleMediaCommand)
+	backgroundaudio.OnEvent(a.handleMediaBackgroundAudioEvent)
 }
 
 func (a *app) handleMediaCommand(cmd mygo.MediaCommand, pos time.Duration) {
@@ -40,19 +39,69 @@ func (a *app) handleMediaCommand(cmd mygo.MediaCommand, pos time.Duration) {
 	}
 }
 
+// handleMediaBackgroundAudioEvent obeys Android's audio focus changes. A
+// transient loss (a call, a picture-in-picture window or a navigation
+// prompt) pauses and remembers to resume when focus comes back. A
+// permanent loss (another player taking over) leaves the player paused;
+// Android never sends the gain that would resume it, as the user has to
+// press play.
+func (a *app) handleMediaBackgroundAudioEvent(e backgroundaudio.Event) {
+	switch e.Kind {
+	case backgroundaudio.FocusLost:
+		a.resumeAfterFocus = false
+		a.pl.Pause()
+	case backgroundaudio.Interrupted:
+		a.resumeAfterFocus = a.resumeAfterFocus || a.pl.Active()
+		a.pl.Pause()
+	case backgroundaudio.FocusLostTransient, backgroundaudio.Duck:
+		a.resumeAfterFocus = a.resumeAfterFocus || a.pl.Active()
+		a.pl.Pause()
+	case backgroundaudio.FocusGained:
+		if a.resumeAfterFocus {
+			a.resumeAfterFocus = false
+			a.pl.Play()
+		}
+	case backgroundaudio.InterruptionEnded:
+		resume := a.resumeAfterFocus && e.ResumeAllowed
+		a.resumeAfterFocus = false
+		if resume {
+			a.pl.Play()
+		}
+	case backgroundaudio.OutputRemoved:
+		a.resumeAfterFocus = false
+		a.pl.Pause()
+	}
+}
+
+// askNotificationPermission asks Android to show the media notification.
+// The backgroundaudio plugin posts it, but unlike MyGo's ordinary
+// notifications it does not ask for POST_NOTIFICATIONS itself.
+func (a *app) askNotificationPermission() {
+	if runtime.GOOS != "android" || a.askedNotifications {
+		return
+	}
+	a.askedNotifications = true
+	go func() {
+		st, err := permissionflow.Request(context.Background(), permissionflow.Notifications)
+		if err == nil && st == permissionflow.Granted {
+			// The plugin posted its notification before permission came;
+			// setting the playback state again puts it in the shade.
+			a.postQuiet(a.publishNowPlaying)
+		}
+	}()
+}
+
 // publishNowPlaying shows what plays where the system shows media, so its
 // controls and the media keys reach the app.
 func (a *app) publishNowPlaying() {
 	cur := a.pl.Current()
 	if cur == nil {
-		if mediasession.Available() {
-			_ = mediasession.Clear()
-		} else {
-			mygo.NowPlaying.Clear()
-		}
+		a.resumeAfterFocus = false
+		mygo.NowPlaying.Clear()
 		a.mediaTrackID, a.mediaArtwork, a.mediaDuration = "", "", 0
 		return
 	}
+	a.askNotificationPermission()
 
 	pos := a.pl.Position()
 	dur := a.pl.Duration()
@@ -63,6 +112,11 @@ func (a *app) publishNowPlaying() {
 	if a.pl.Playing() {
 		state = mygo.PlaybackPlaying
 	}
+	// Playback is running or about to run again (by the user or a transport
+	// control), so a temporary focus interruption has ended.
+	if a.pl.Active() {
+		a.resumeAfterFocus = false
+	}
 
 	art, settled := a.mediaArtworkBytes(cur.Thumbnail)
 	artURL := a.mediaArtwork
@@ -70,37 +124,21 @@ func (a *app) publishNowPlaying() {
 		artURL = cur.Thumbnail
 	}
 	if a.mediaTrackID == cur.ID && a.mediaArtwork == artURL && a.mediaDuration == dur {
-		if mediasession.Available() {
-			_ = mediasession.SetPlayback(a.pl.Playing(), pos)
-		} else {
-			mygo.NowPlaying.SetPlayback(state, pos)
-		}
+		mygo.NowPlaying.SetPlayback(state, pos)
 		return
 	}
 
 	a.mediaTrackID, a.mediaArtwork, a.mediaDuration = cur.ID, artURL, dur
-	if mediasession.Available() {
-		_ = mediasession.Set(mediasession.Info{
-			Title:    cur.Title,
-			Artist:   cur.ArtistNames(),
-			Album:    cur.Album.Name,
-			Artwork:  art,
-			Duration: dur,
-			Position: pos,
-			Playing:  a.pl.Playing(),
-		})
-	} else {
-		mygo.NowPlaying.Set(mygo.NowPlayingInfo{
-			Title:    cur.Title,
-			Artist:   cur.ArtistNames(),
-			Album:    cur.Album.Name,
-			Artwork:  art,
-			Duration: dur,
-			Position: pos,
-			State:    state,
-			Commands: mediaCommands,
-		})
-	}
+	mygo.NowPlaying.Set(mygo.NowPlayingInfo{
+		Title:    cur.Title,
+		Artist:   cur.ArtistNames(),
+		Album:    cur.Album.Name,
+		Artwork:  art,
+		Duration: dur,
+		Position: pos,
+		State:    state,
+		Commands: mediaCommands,
+	})
 }
 
 // syncMediaArtwork shows the artwork of what plays once it is loaded, which
