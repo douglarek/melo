@@ -1,9 +1,7 @@
 <!doctype html>
 <html>
-<head><meta charset="utf-8"><title>Melo PO</title></head>
+<head><meta charset="utf-8"><title>Melo TV solver</title></head>
 <body>
-<script>var module = { exports: {} }; var exports = module.exports;</script>
-<script src="bgutils.js"></script>
 <script type="text/plain" id="melo-solver-lib" src="yt.solver.lib.js"></script>
 <script type="text/plain" id="melo-solver-core" src="yt.solver.core.js"></script>
 <script type="text/plain" id="melo-solver-pre">
@@ -33,35 +31,21 @@ self.onmessage = (event) => {
       self.postMessage({ id: msg.id, ok: true });
       return;
     }
-    if (msg.type === 'solveN') {
+    if (msg.type === 'solveN' || msg.type === 'solveSig') {
       if (!player) throw new Error('player not prepared');
+      const kind = msg.type === 'solveSig' ? 'sig' : 'n';
+      const challenge = msg[kind];
       const out = jsc.default({
         type: 'preprocessed',
         preprocessed_player: player,
-        requests: [{ type: 'n', challenges: [msg.n] }],
+        requests: [{ type: kind, challenges: [challenge] }],
       });
       const response = out && out.responses && out.responses[0];
       if (!response || response.type !== 'result') {
-        throw new Error('n solver: ' + ((response && response.error) || 'no result'));
+        throw new Error(kind + ' solver: ' + ((response && response.error) || 'no result'));
       }
-      const solved = response.data && response.data[msg.n];
-      if (!solved) throw new Error('n solver: empty solution');
-      self.postMessage({ id: msg.id, ok: true, value: solved });
-      return;
-    }
-    if (msg.type === 'solveSig') {
-      if (!player) throw new Error('player not prepared');
-      const out = jsc.default({
-        type: 'preprocessed',
-        preprocessed_player: player,
-        requests: [{ type: 'sig', challenges: [msg.s] }],
-      });
-      const response = out && out.responses && out.responses[0];
-      if (!response || response.type !== 'result') {
-        throw new Error('sig solver: ' + ((response && response.error) || 'no result'));
-      }
-      const solved = response.data && response.data[msg.s];
-      if (!solved) throw new Error('sig solver: empty solution');
+      const solved = response.data && response.data[challenge];
+      if (!solved) throw new Error(kind + ' solver: empty solution');
       self.postMessage({ id: msg.id, ok: true, value: solved });
       return;
     }
@@ -73,106 +57,22 @@ self.onmessage = (event) => {
 </script>
 <script>
 (() => {
-  const KEY = 'O43z0dpjhgX20SCx4KAo';
-  const { BG, buildURL, getHeaders } = module.exports;
-
-  async function potFetch(url, opts = {}) {
-    if (!window.mygo || !window.mygo.call) throw new Error('no Pot bridge');
-    const r = await window.mygo.call('Pot.Fetch', {
+  async function solverFetch(url) {
+    if (!window.mygo || !window.mygo.call) throw new Error('no solver fetch bridge');
+    return await window.mygo.call('Pot.Fetch', {
       url: String(url),
-      method: opts.method || 'GET',
-      headers: opts.headers || {},
-      body: opts.body || '',
+      method: 'GET',
+      headers: {},
+      body: '',
     });
-    return {
-      ok: r.ok,
-      status: r.status,
-      json: async () => JSON.parse(r.body),
-      text: async () => r.body,
-    };
   }
-
-  function parseLooseJSON(looseJSON) {
-    let text = looseJSON.replace(/\\x([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-    text = text.replace(/,\s*([\]}])/g, '$1');
-    text = text.replace(/'((?:[^'\\]|\\[\s\S])*)'/g, (_, inner) => JSON.stringify(inner.replace(/\\'/g, "'")));
-    text = text.replace(/([{,]\s*)([a-zA-Z0-9_$]+)\s*:/g, '$1"$2":');
-    const parsed = JSON.parse(text);
-    for (const key in parsed) {
-      const value = parsed[key];
-      if (typeof value === 'string' && (value.trim().startsWith('{') || value.trim().startsWith('['))) {
-        try { parsed[key] = JSON.parse(value); } catch (_) {}
-      }
-    }
-    return parsed;
-  }
-
-  // BotGuard accepts a WEB token only from the VM that read the yt.config_
-  // and the challenge of the page that serves it. Fetch the home page and
-  // give the VM that environment before it runs.
-  let poMinter = null;
-
-  async function createPoMinter() {
-    const home = await potFetch('https://www.youtube.com/', {
-      headers: { 'accept': '*/*', 'accept-language': 'en-US,en;q=0.7' },
-    });
-    if (!home.ok) throw new Error('po: home page HTTP ' + home.status);
-    const html = await home.text();
-    const configMatch = html.match(/ytcfg\.set\(({.+?})\);/s);
-    if (!configMatch) throw new Error('po: no ytcfg in home page');
-    window.yt = { config_: JSON.parse(configMatch[1]) };
-    const attestationMatch = html.match(/window\.ytAtN\(\s*({[\s\S]*?})\s*\)/);
-    if (!attestationMatch) throw new Error('po: no BotGuard challenge in home page');
-    const attestation = parseLooseJSON(attestationMatch[1]);
-    const challenge = attestation.R && attestation.R.bgChallenge;
-    if (!challenge) throw new Error('po: no bgChallenge in home page');
-    const wrapped = challenge.interpreterUrl &&
-      challenge.interpreterUrl.privateDoNotAccessOrElseTrustedResourceUrlWrappedValue;
-    if (!wrapped) throw new Error('po: no interpreter URL');
-    const interpreterURL = new URL(wrapped, 'https://www.youtube.com/').href;
-    const interpreter = await potFetch(interpreterURL);
-    if (!interpreter.ok) throw new Error('po: interpreter HTTP ' + interpreter.status);
-    new Function(await interpreter.text())();
-
-    const { BotGuardClient, WebPoMinter } = BG;
-    const botguard = await BotGuardClient.create({
-      program: challenge.program,
-      globalName: challenge.globalName,
-      globalObj: window,
-    });
-    const webPoSignalOutput = [];
-    const snapshot = await botguard.snapshot({ webPoSignalOutput });
-    const integrity = await potFetch(buildURL('GenerateIT', true), {
-      method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify([KEY, snapshot]),
-    });
-    if (!integrity.ok) throw new Error('po: GenerateIT HTTP ' + integrity.status);
-    const [integrityToken, estimatedTtlSecs, mintRefreshThreshold, websafeFallbackToken] = await integrity.json();
-    if (!integrityToken) throw new Error('po: GenerateIT returned no integrity token');
-    return await WebPoMinter.create(
-      { integrityToken, estimatedTtlSecs, mintRefreshThreshold, websafeFallbackToken },
-      webPoSignalOutput,
-    );
-  }
-
-  window.mintPoToken = async (binding) => {
-    if (!poMinter) poMinter = await createPoMinter();
-    try {
-      return await poMinter.mintAsWebsafeString(binding);
-    } catch (err) {
-      poMinter = null;
-      throw err;
-    }
-  };
-  window.resetPoMinter = () => { poMinter = null; };
 
   // The player script sets window.location when it runs, so it runs in a
   // worker: that keeps the page and its globals intact.
   let playerSTS = 0;
   let preparedSource = '';
-  const playerSources = {};
-  const playerSTSByKind = {};
+  let playerSource = '';
+  let tvPlayerID = '';
   let worker = null;
   let workerSeq = 0;
   const workerPending = new Map();
@@ -192,7 +92,7 @@ self.onmessage = (event) => {
       else pending.reject(new Error(msg.error || 'worker failed'));
     };
     w.onerror = (event) => {
-      const err = new Error(event.message || 'n worker failed');
+      const err = new Error(event.message || 'solver worker failed');
       for (const pending of workerPending.values()) pending.reject(err);
       workerPending.clear();
       worker = null;
@@ -209,67 +109,32 @@ self.onmessage = (event) => {
     });
   }
 
-  async function preparePlayer(kind) {
-    const source = playerSources[kind];
-    if (preparedSource !== source) {
-      await callWorker({ type: 'prepare', player: source });
-      preparedSource = source;
-    }
-    playerSTS = playerSTSByKind[kind];
-  }
-
-  async function loadNPlayer() {
-    if (!playerSources.web) {
-      const home = await potFetch('https://www.youtube.com/');
-      if (!home.ok) throw new Error('n solver: home page HTTP ' + home.status);
-      const html = await home.text();
-      const match = html.match(/"jsUrl":"(\/s\/player\/[^"]+\/base\.js)"/);
-      if (!match) throw new Error('n solver: no player script in home page');
-      const url = 'https://www.youtube.com' + match[1];
-      const player = await potFetch(url);
-      if (!player.ok) throw new Error('n solver: player script HTTP ' + player.status);
-      const source = await player.text();
-      const sts = source.match(/signatureTimestamp\s*:\s*(\d{5,8})/);
-      if (!sts) throw new Error('n solver: no signature timestamp in player script');
-      playerSources.web = source;
-      playerSTSByKind.web = Number(sts[1]);
-    }
-    await preparePlayer('web');
-  }
-
   // The TV client signs its playback request with the TCL variant of the
   // player script, not the one the home page's web player uses. The TV page
   // only shows its player id to a signed-in request, so Go passes it in.
   async function loadTVPlayer(playerID) {
     if (!playerID) throw new Error('tv solver: no player id');
-    if (!playerSources.tv || playerSources.tvID !== playerID) {
+    if (playerSource === '' || tvPlayerID !== playerID) {
       const url = 'https://www.youtube.com/s/player/' + playerID +
         '/player_ias_tcl.vflset/en_US/base.js';
-      const player = await potFetch(url);
+      const player = await solverFetch(url);
       if (!player.ok) throw new Error('tv solver: player script HTTP ' + player.status);
-      const source = await player.text();
+      const source = player.body;
       const sts = source.match(/signatureTimestamp\s*:\s*(\d{5,8})/);
       if (!sts) throw new Error('tv solver: no signature timestamp in player script');
-      playerSources.tv = source;
-      playerSources.tvID = playerID;
-      playerSTSByKind.tv = Number(sts[1]);
+      playerSource = source;
+      tvPlayerID = playerID;
+      playerSTS = Number(sts[1]);
     }
-    await preparePlayer('tv');
+    if (preparedSource !== playerSource) {
+      await callWorker({ type: 'prepare', player: playerSource });
+      preparedSource = playerSource;
+    }
   }
-
-  window.__meloSignatureTimestamp = async () => {
-    await loadNPlayer();
-    return playerSTS;
-  };
-
-  window.__meloSolveN = async (n) => {
-    await loadNPlayer();
-    return callWorker({ type: 'solveN', n });
-  };
 
   window.__meloTVSignatureTimestamp = async (playerID) => {
     await loadTVPlayer(playerID);
-    return playerSTSByKind.tv;
+    return playerSTS;
   };
 
   window.__meloTVSolveN = async (n, playerID) => {

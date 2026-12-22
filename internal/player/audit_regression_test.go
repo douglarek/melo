@@ -5,13 +5,11 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
-	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -238,188 +236,17 @@ type playerRoundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f playerRoundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-type playerPOTFunc func(context.Context, string) (string, error)
-
-func (f playerPOTFunc) Token(ctx context.Context, binding string) (string, error) {
-	return f(ctx, binding)
-}
-
-func testUMPVarint(v int) []byte {
-	if v < 128 {
-		return []byte{byte(v)}
-	}
-	return []byte{byte(0x80 | (v & 0x3f)), byte(v >> 6)}
-}
-
-func testUMPPart(typ int, payload []byte) []byte {
-	var out bytes.Buffer
-	out.Write(testUMPVarint(typ))
-	out.Write(testUMPVarint(len(payload)))
-	out.Write(payload)
-	return out.Bytes()
-}
-
-func testProtoUint(field uint64, val uint64) []byte {
-	var b []byte
-	b = binary.AppendUvarint(b, field<<3)
-	b = binary.AppendUvarint(b, val)
-	return b
-}
-
-func TestAuditPlayerSabrWaitFailureClosesSession(t *testing.T) {
+func TestAuditCacheMigratesLegacySabrDir(t *testing.T) {
 	dir := t.TempDir()
-	var sabrCalls atomic.Int32
-	c := ytmusic.NewClient()
-	c.SetSabr(playerPOTFunc(func(context.Context, string) (string, error) {
-		return "dGVzdC1wb3Q=", nil
-	}), dir)
-	restore := c.SetTestTransport(playerRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-		switch {
-		case strings.Contains(req.URL.Path, "next"), strings.Contains(req.URL.Path, "visitor"):
-			return &http.Response{
-				StatusCode: http.StatusOK,
-				Body:       io.NopCloser(strings.NewReader(`{"responseContext":{"visitorData":"vis-1"}}`)),
-				Request:    req,
-			}, nil
-		case strings.Contains(req.URL.Path, "player"):
-			body := `{
-				"playabilityStatus":{"status":"OK"},
-				"playerConfig":{"mediaCommonConfig":{"mediaUstreamerRequestConfig":{"videoPlaybackUstreamerConfig":"cfg"}}},
-				"streamingData":{
-					"serverAbrStreamingUrl":"https://sabr.invalid/stream",
-					"adaptiveFormats":[{
-						"itag":140,
-						"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"",
-						"contentLength":"128",
-						"approxDurationMs":"3000",
-						"audioSampleRate":"44100"
-					}]
-				}
-			}`
-			return &http.Response{
-				StatusCode: http.StatusOK,
-				Body:       io.NopCloser(strings.NewReader(body)),
-				Request:    req,
-			}, nil
-		case strings.Contains(req.URL.Host, "sabr.invalid"):
-			if sabrCalls.Add(1) > 1 {
-				return nil, errors.New("sabr stream aborted")
-			}
-			// Deliver an unparseable 32-byte "init" segment (of 128 total) so
-			// startSabrSession becomes ready, openSabrPure fails, Wait runs and
-			// fails on the aborted second request, and Player must close SabrSession & clean .tmp.
-			var hdr bytes.Buffer
-			hdr.Write(testProtoUint(1, 1))   // headerID = 1
-			hdr.Write(testProtoUint(6, 0))   // offset = 0
-			hdr.Write(testProtoUint(8, 1))   // isInitSeg = true
-			hdr.Write(testProtoUint(14, 32)) // contentLength = 32
-			var fmtInit bytes.Buffer
-			fmtInit.Write(testProtoUint(4, 2)) // endSeg = 2
-			var media bytes.Buffer
-			media.Write(testUMPVarint(1))
-			media.Write(make([]byte, 32))
-			var body bytes.Buffer
-			body.Write(testUMPPart(42, fmtInit.Bytes()))
-			body.Write(testUMPPart(20, hdr.Bytes()))
-			body.Write(testUMPPart(21, media.Bytes()))
-			return &http.Response{
-				StatusCode: http.StatusOK,
-				Body:       io.NopCloser(bytes.NewReader(body.Bytes())),
-				Request:    req,
-			}, nil
-		default:
-			return &http.Response{
-				StatusCode: http.StatusNotFound,
-				Body:       io.NopCloser(strings.NewReader("")),
-				Request:    req,
-			}, nil
-		}
-	}))
-	defer restore()
+	c := NewCache(dir, 1)
+	legacyTemp := filepath.Join(dir, "sabr", "old.m4a.999.tmp")
+	writeCacheTestFile(t, legacyTemp, 32, -48*time.Hour)
 
-	p := newTestPlayer(t)
-	defer p.Close()
-	errCh := make(chan error, 4)
-	p.Error = func(_ string, err error) {
-		errCh <- err
-	}
-	resolved := make(chan struct{}, 1)
-	p.Resolve = func(ctx context.Context, track ytmusic.Track) (*ytmusic.StreamInfo, error) {
-		info, err := c.ResolveStream(ctx, track)
-		select {
-		case resolved <- struct{}{}:
-		default:
-		}
-		return info, err
-	}
-
-	p.SetQueue([]ytmusic.Track{{ID: "sabr-wait-fail", Title: "Bad Sabr", DurationMs: 3000}}, 0)
-
-	select {
-	case <-resolved:
-	case <-time.After(3 * time.Second):
-		t.Fatal("timed out waiting for Resolve")
-	}
-
-	select {
-	case err := <-errCh:
-		if err == nil {
-			t.Fatal("expected non-nil playback error after SABR Wait failure")
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("timed out waiting for Player playback error after SABR Wait failure")
-	}
-
-	// SabrSession must have been closed and its temp file removed.
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(entries) == 0 {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	entries, _ := os.ReadDir(dir)
-	t.Fatalf("SabrSession leaked files after Wait failure: %v", entries)
-}
-
-func TestAuditCacheProtectsActiveKeepTempAndMigratesSabrDir(t *testing.T) {
-	dir := t.TempDir()
-	c := NewCache(dir, 1) // 1 byte limit forces aggressive pruning
-
-	activeTemp := filepath.Join(c.SabrDir(), "playing.m4a.12345.tmp")
-	staleTemp := filepath.Join(c.SabrDir(), "abandoned.m4a.12345.tmp")
-	writeCacheTestFile(t, activeTemp, 64, -15*time.Minute)
-	writeCacheTestFile(t, staleTemp, 64, -15*time.Minute)
-
-	c.SetKeep("playing")
-	c.Prune()
-
-	if _, err := os.Stat(activeTemp); err != nil {
-		t.Fatalf("active kept temp file was pruned: %v", err)
-	}
-	if _, err := os.Stat(staleTemp); !os.IsNotExist(err) {
-		t.Fatal("abandoned SABR temp file was not pruned")
-	}
-
-	// Migrate should clean >24h SABR temp files while still respecting SetKeep.
-	veryOldAbandoned := filepath.Join(c.SabrDir(), "old-abandoned.m4a.999.tmp")
-	veryOldActive := filepath.Join(c.SabrDir(), "playing.m4a.999.tmp")
-	writeCacheTestFile(t, veryOldAbandoned, 32, -48*time.Hour)
-	writeCacheTestFile(t, veryOldActive, 32, -48*time.Hour)
-
-	freed := c.Migrate()
-	if freed != 32 {
+	if freed := c.Migrate(); freed != 32 {
 		t.Fatalf("Migrate freed %d, want 32", freed)
 	}
-	if _, err := os.Stat(veryOldAbandoned); !os.IsNotExist(err) {
-		t.Fatal("Migrate left old abandoned SABR temp file")
-	}
-	if _, err := os.Stat(veryOldActive); err != nil {
-		t.Fatalf("Migrate removed kept SABR temp file: %v", err)
+	if _, err := os.Stat(legacyTemp); !os.IsNotExist(err) {
+		t.Fatal("Migrate left the legacy SABR directory")
 	}
 }
 

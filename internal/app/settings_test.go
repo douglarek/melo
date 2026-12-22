@@ -123,11 +123,9 @@ func TestClearCacheKeepsPlayingTrack(t *testing.T) {
 
 	active := []string{
 		filepath.Join(dir, "active.mp4"),
-		filepath.Join(cache.SabrDir(), "active.m4a"),
 	}
 	dropped := []string{
 		filepath.Join(dir, "other.mp4"),
-		filepath.Join(cache.SabrDir(), "other.m4a"),
 	}
 	for _, path := range append(append([]string{}, active...), dropped...) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -163,7 +161,6 @@ func TestOpenSettingsCountsTheWholeCache(t *testing.T) {
 	cache := player.NewCache(cacheDir, 1<<30)
 	files := map[string]int{
 		filepath.Join(cacheDir, "a.mp4"):           3,
-		filepath.Join(cache.SabrDir(), "b.m4a"):    5,
 		filepath.Join(cache.ArtworkDir(), "c.jpg"): 7,
 		filepath.Join(cacheDir, "d.mp4.part"):      11,
 	}
@@ -182,7 +179,7 @@ func TestOpenSettingsCountsTheWholeCache(t *testing.T) {
 	if !a.settingsModalOpen {
 		t.Fatal("the settings window was not opened")
 	}
-	if got, want := cache.Size(), int64(26); got != want {
+	if got, want := cache.Size(), int64(21); got != want {
 		t.Fatalf("the cache reports %d bytes, want %d", got, want)
 	}
 }

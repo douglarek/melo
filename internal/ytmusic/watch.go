@@ -662,10 +662,10 @@ var ErrUnavailable = errors.New("track is not available")
 // decode (such as HE-AAC / SBR).
 var ErrUnsupportedCodec = errors.New("unsupported audio codec")
 
-// ResolveStream resolves the sound to play: a SABR download (AAC 128 kbps)
-// when it is configured and works, else the ANDROID client's stream, or else
-// the HLS one iOS serves. For podcast episodes, an adaptive AAC-LC stream from
-// ANDROID is tried before the RSS enclosure and SABR/HLS fallbacks so HE-AAC
+// ResolveStream resolves the sound to play: the TVHTML5 client's AAC audio
+// when it works, else the ANDROID client's stream, or else the HLS one iOS
+// serves. For podcast episodes, an adaptive AAC-LC stream from ANDROID is
+// tried before the RSS enclosure and the remaining fallbacks so HE-AAC
 // enclosures are avoided.
 func (c *Client) ResolveStream(ctx context.Context, track Track) (*StreamInfo, error) {
 	videoID := track.ID
@@ -674,12 +674,6 @@ func (c *Client) ResolveStream(ctx context.Context, track Track) (*StreamInfo, e
 	}
 	if info, err := c.resolveTV(ctx, videoID); err == nil {
 		return info, nil
-	}
-	sabrErr := error(nil)
-	if info, err := c.resolveSabrFile(ctx, videoID); err == nil {
-		return info, nil
-	} else {
-		sabrErr = err
 	}
 	if pResp, err := c.androidPlayer(ctx, videoID); err == nil {
 		if ps, _ := pResp["playabilityStatus"].(map[string]any); ps["status"] == "UNPLAYABLE" {
@@ -694,9 +688,6 @@ func (c *Client) ResolveStream(ctx context.Context, track Track) (*StreamInfo, e
 		}
 	}
 
-	if errors.Is(sabrErr, ErrUnavailable) {
-		return nil, ErrUnavailable
-	}
 	return c.ResolveHLS(ctx, videoID)
 }
 
@@ -726,11 +717,11 @@ func (c *Client) resolvePodcastStream(ctx context.Context, videoID string) (*Str
 		sawUnsupportedCodec = true
 	}
 
-	var sabrErr error
-	if info, err := c.resolveSabrFile(ctx, videoID); err == nil {
+	var tvErr error
+	if info, err := c.resolveTV(ctx, videoID); err == nil {
 		return info, nil
 	} else {
-		sabrErr = err
+		tvErr = err
 	}
 
 	info, hlsErr := c.ResolveHLS(ctx, videoID)
@@ -740,7 +731,7 @@ func (c *Client) resolvePodcastStream(ctx context.Context, videoID string) (*Str
 	if sawUnsupportedCodec {
 		return nil, fmt.Errorf("%w: only HE-AAC audio is available", ErrUnsupportedCodec)
 	}
-	if errors.Is(sabrErr, ErrUnavailable) || androidUnavailable {
+	if errors.Is(tvErr, ErrUnavailable) || androidUnavailable {
 		return nil, ErrUnavailable
 	}
 	return nil, hlsErr

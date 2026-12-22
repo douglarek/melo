@@ -32,23 +32,14 @@ const (
 
 // Client is the YouTube Music API client.
 type Client struct {
-	mu         sync.RWMutex
-	httpClient *http.Client
-	language   string
-	region     string
-	cookie     string
-	authOwner  string
-	authGen    uint64
-	sabrTokens POTProvider
-	webSolver  WebPlayerSolver
-	sabrDir    string
-	// sabrCred is the visitor the SABR path speaks as, one serving many
-	// tracks; sabrCredGen names it, so that a refusal invalidates the
-	// visitor it was playing with and not a newer one.
-	sabrCred    *sabrCredential
-	sabrCredGen uint64
-	// sabrCredMu holds the one lookup at a time a session does.
-	sabrCredMu sync.Mutex
+	mu             sync.RWMutex
+	httpClient     *http.Client
+	language       string
+	region         string
+	cookie         string
+	authOwner      string
+	authGen        uint64
+	tvPlayerSolver TVPlayerSolver
 }
 
 // DefaultClient is the package-level client.

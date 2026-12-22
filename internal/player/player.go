@@ -209,7 +209,7 @@ func (p *Player) Loading() bool {
 }
 
 // StreamFallback reports whether the current stream is a lower quality
-// substitute for SABR.
+// substitute for the preferred stream.
 func (p *Player) StreamFallback() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -568,26 +568,7 @@ func (p *Player) playCurrent() {
 		}
 
 		var st stream
-		if info.Sabr != nil {
-			defer func() {
-				if st == nil {
-					_ = info.Sabr.Close()
-				}
-			}()
-		}
 		switch {
-		case info.Sabr != nil:
-			st, err = openSabrPure(info.Sabr, info)
-			if err != nil {
-				waitCtx, waitCancel := context.WithTimeout(ctx, sabrWaitTimeout)
-				werr := info.Sabr.Wait(waitCtx)
-				waitCancel()
-				if werr != nil {
-					err = werr
-				} else {
-					st, err = openSabrStream(info.Sabr)
-				}
-			}
 		case info.LocalPath != "":
 			st, err = openMP4Stream(info.LocalPath)
 		case info.Format == "mp3" && info.DirectURL != "":

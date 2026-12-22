@@ -70,12 +70,10 @@ func TestCacheSizesCountEverythingTheCacheHolds(t *testing.T) {
 	writeCacheTestFile(t, filepath.Join(dir, "c.aac"), 5, 0)
 	writeCacheTestFile(t, filepath.Join(dir, "d.json"), 99, 0)
 	writeCacheTestFile(t, filepath.Join(dir, "e.part"), 7, 0)
-	writeCacheTestFile(t, filepath.Join(c.SabrDir(), "s.m4a"), 11, 0)
-	writeCacheTestFile(t, filepath.Join(c.SabrDir(), "s.m4a.ok"), 2, 0)
 	writeCacheTestFile(t, filepath.Join(c.ArtworkDir(), "cover.jpg"), 13, 0)
 
 	c.Refresh()
-	want := Sizes{Songs: 3 + 4 + 5 + 99 + 11 + 2, Artwork: 13, Temp: 7}
+	want := Sizes{Songs: 3 + 4 + 5 + 99, Artwork: 13, Temp: 7}
 	if got := c.Sizes(); got != want {
 		t.Fatalf("Sizes() = %+v, want %+v", got, want)
 	}
@@ -87,7 +85,7 @@ func TestCacheSizesCountEverythingTheCacheHolds(t *testing.T) {
 func TestCachePruneEvictsCoversBeforeTracks(t *testing.T) {
 	dir := t.TempDir()
 	c := NewCache(dir, 10)
-	song := filepath.Join(c.SabrDir(), "song.m4a")
+	song := filepath.Join(dir, "song.m4a")
 	cover := filepath.Join(c.ArtworkDir(), "cover.jpg")
 	writeCacheTestFile(t, song, 8, -2*time.Hour)
 	writeCacheTestFile(t, cover, 8, -time.Hour)
@@ -108,10 +106,9 @@ func TestCachePruneEvictsCoversBeforeTracks(t *testing.T) {
 func TestCachePruneKeepsTheTrackPlaying(t *testing.T) {
 	dir := t.TempDir()
 	c := NewCache(dir, 1)
-	playing := filepath.Join(c.SabrDir(), "playing.m4a")
-	other := filepath.Join(c.SabrDir(), "other.m4a")
+	playing := filepath.Join(dir, "playing.m4a")
+	other := filepath.Join(dir, "other.m4a")
 	writeCacheTestFile(t, playing, 8, -time.Hour)
-	writeCacheTestFile(t, playing+".ok", 2, -time.Hour)
 	writeCacheTestFile(t, other, 8, -2*time.Hour)
 
 	c.SetKeep("playing")
@@ -119,9 +116,6 @@ func TestCachePruneKeepsTheTrackPlaying(t *testing.T) {
 
 	if _, err := os.Stat(playing); err != nil {
 		t.Fatalf("the track playing was pruned: %v", err)
-	}
-	if _, err := os.Stat(playing + ".ok"); err != nil {
-		t.Fatalf("the marker of the track playing was pruned: %v", err)
 	}
 	if _, err := os.Stat(other); !os.IsNotExist(err) {
 		t.Fatal("the track used longest ago was not pruned")
@@ -146,17 +140,14 @@ func TestCachePruneDropsAbandonedDownloads(t *testing.T) {
 	}
 }
 
-func TestCacheClearExceptKeepsTheTrackPlayingEverywhere(t *testing.T) {
+func TestCacheClearExceptKeepsTheTrackPlaying(t *testing.T) {
 	dir := t.TempDir()
 	c := NewCache(dir, 1<<20)
 	keep := []string{
-		filepath.Join(c.SabrDir(), "keep.m4a"),
-		filepath.Join(c.SabrDir(), "keep.m4a.ok"),
+		filepath.Join(dir, "keep.m4a"),
 		filepath.Join(dir, "keep.json"),
 	}
 	drop := []string{
-		filepath.Join(c.SabrDir(), "drop.m4a"),
-		filepath.Join(c.SabrDir(), "drop.m4a.ok"),
 		filepath.Join(dir, "drop.mp4"),
 		filepath.Join(c.ArtworkDir(), "cover.jpg"),
 	}

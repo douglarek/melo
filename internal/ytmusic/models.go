@@ -303,11 +303,9 @@ type StreamInfo struct {
 	Channels      int
 	DurationMs    int64
 	ContentLength int64
-	// LocalPath is a downloaded file to play instead of a URL, and Sabr
-	// downloads it while it plays.
+	// LocalPath is a downloaded file to play instead of a URL.
 	LocalPath string
-	Sabr      *SabrSession
-	// Fallback says the stream is a lower quality substitute for SABR.
+	// Fallback says the stream is a lower quality substitute.
 	Fallback    bool
 	HLSPlaylist string
 	Segments    []StreamSegment

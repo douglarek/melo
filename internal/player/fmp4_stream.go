@@ -6,18 +6,14 @@ import (
 	"io"
 	"math"
 	"sync"
-	"time"
 
 	aacpcm "github.com/tphakala/go-aac/pcm"
-
-	"github.com/douglarek/melo/internal/ytmusic"
 )
 
-// fmp4Stream decodes a SABR download as it arrives: fmp4Reader demuxes the
-// growing fragmented MP4 into access units and go-aac decodes them.
+// fmp4Stream decodes a fragmented MP4 download as it arrives: fmp4Reader
+// demuxes the growing file into access units and go-aac decodes them.
 type fmp4Stream struct {
 	mu          sync.Mutex
-	sess        *ytmusic.SabrSession
 	closer      io.Closer
 	rd          *fmp4Reader
 	dec         *aacpcm.Decoder
@@ -27,42 +23,6 @@ type fmp4Stream struct {
 	curFrame    int64
 	spectrum    []float32
 	closed      bool
-}
-
-func openSabrPure(sess *ytmusic.SabrSession, info *ytmusic.StreamInfo) (*fmp4Stream, error) {
-	initOff, initLen := sess.InitRange()
-	if initLen <= 0 {
-		return nil, errors.New("fmp4: no init segment")
-	}
-	rd, err := newFMP4Reader(sess, sess.Total(), initOff, initLen, sess.SeekPoint)
-	if err != nil {
-		return nil, err
-	}
-	dec, err := aacpcm.NewDecoder(rd, aacpcm.WithRawStream(rd.ASC()))
-	if err != nil {
-		return nil, err
-	}
-	sr := info.SampleRate
-	if sr <= 0 {
-		sr = rd.init.sampleRate
-	}
-	ch := info.Channels
-	if ch <= 0 {
-		ch = rd.init.channels
-	}
-	total := int64(0)
-	if info.DurationMs > 0 {
-		total = info.DurationMs * int64(sr) / 1000
-	}
-	return &fmp4Stream{
-		sess:        sess,
-		rd:          rd,
-		dec:         dec,
-		sampleRate:  sr,
-		channels:    ch,
-		totalFrames: total,
-		spectrum:    make([]float32, 16),
-	}, nil
 }
 
 func (s *fmp4Stream) SampleRate() int { return s.sampleRate }
@@ -151,16 +111,10 @@ func (s *fmp4Stream) Close() error {
 	}
 	s.closed = true
 	s.mu.Unlock()
-	if s.sess != nil {
-		return s.sess.Close()
-	}
 	if s.closer != nil {
 		return s.closer.Close()
 	}
 	return nil
 }
-
-// sabrWaitTimeout bounds how long a fallback waits for the whole file.
-const sabrWaitTimeout = 5 * time.Minute
 
 var _ stream = (*fmp4Stream)(nil)

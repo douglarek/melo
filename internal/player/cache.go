@@ -14,9 +14,8 @@ import (
 
 // Sizes is what the disk cache holds, by kind.
 type Sizes struct {
-	// Songs is the audio of tracks, in the cache's directory and in SabrDir:
-	// the sidecar files of a track, its metadata and the marker of a complete
-	// download, count with it.
+	// Songs is the audio of tracks in the cache's directory; the sidecar files
+	// of a track count with it.
 	Songs int64
 	// Artwork is the covers the app downloaded.
 	Artwork int64
@@ -29,11 +28,11 @@ type Sizes struct {
 func (s Sizes) Total() int64 { return s.Songs + s.Artwork + s.Temp }
 
 // The cache keeps everything under one directory and one limit: the audio of
-// tracks in it and in sabrDirName, the covers in artworkDirName, and the
-// temporary files of downloads.
+// tracks in it, the covers in artworkDirName, and the temporary files of
+// downloads.
 const (
-	sabrDirName    = "sabr"
-	artworkDirName = "artwork"
+	legacySabrDirName = "sabr"
+	artworkDirName    = "artwork"
 
 	// tempGrace is how long after its last write pruning leaves a file
 	// alone: a download still writing one touches it, and the track just
@@ -71,15 +70,6 @@ func NewCache(dir string, limit int64) *Cache {
 		dir:   dir,
 		limit: limit,
 	}
-}
-
-// SabrDir returns where the SABR path drains tracks, inside the cache so that
-// its limit counts them.
-func (c *Cache) SabrDir() string {
-	if c == nil {
-		return ""
-	}
-	return filepath.Join(c.dir, sabrDirName)
 }
 
 // ArtworkDir returns where covers are cached, inside the cache so that its
@@ -201,7 +191,6 @@ func (c *Cache) ClearExcept(videoID string) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	clearExcept(c.SabrDir(), keep)
 	clearExcept(c.dir, keep)
 	_ = os.RemoveAll(c.ArtworkDir())
 	c.sizes = scanSizes(c.filesLocked())
@@ -357,8 +346,8 @@ const (
 	fileMeta
 )
 
-// filesLocked lists every file the cache holds: those of its directory, of
-// SabrDir and of ArtworkDir.
+// filesLocked lists every file the cache holds: those of its directory and of
+// ArtworkDir.
 func (c *Cache) filesLocked() []cacheFile {
 	var files []cacheFile
 	scan := func(dir string, classify func(string) fileKind) {
@@ -390,7 +379,6 @@ func (c *Cache) filesLocked() []cacheFile {
 		}
 	}
 	scan(c.dir, classifyTrack)
-	scan(c.SabrDir(), classifyTrack)
 	scan(c.ArtworkDir(), func(name string) fileKind {
 		if isTemp(name) {
 			return fileTemp
@@ -526,19 +514,16 @@ func (c *Cache) pruneLocked() {
 	c.sizes = scanSizes(c.filesLocked())
 }
 
-// sidecars returns the files that go with an audio file: its metadata, and
-// the marker of a complete SABR download.
+// sidecars returns the metadata file that goes with an audio file.
 func sidecars(path string) []string {
 	base := strings.TrimSuffix(path, filepath.Ext(path))
-	return []string{base + ".json", path + ".ok"}
+	return []string{base + ".json"}
 }
 
 // orphanedSidecar reports whether the track a sidecar belongs to is gone.
 func orphanedSidecar(path string) bool {
 	var candidates []string
-	if base, ok := strings.CutSuffix(path, ".ok"); ok {
-		candidates = append(candidates, base)
-	} else if base, ok := strings.CutSuffix(path, ".json"); ok {
+	if base, ok := strings.CutSuffix(path, ".json"); ok {
 		for _, ext := range []string{".aac", ".mp4", ".m4a"} {
 			candidates = append(candidates, base+ext)
 		}
@@ -593,8 +578,17 @@ func (c *Cache) Migrate() int64 {
 		}
 	}
 	scanDir(c.dir, true)
-	scanDir(c.SabrDir(), false)
 	scanDir(c.ArtworkDir(), false)
+	// SABR is gone; remove the directory older versions of Melo drained into.
+	legacySabrDir := filepath.Join(c.dir, legacySabrDirName)
+	if entries, err := os.ReadDir(legacySabrDir); err == nil {
+		for _, e := range entries {
+			if info, err := e.Info(); err == nil && !info.IsDir() {
+				freed += info.Size()
+			}
+		}
+		_ = os.RemoveAll(legacySabrDir)
+	}
 	c.sizes = scanSizes(c.filesLocked())
 	return freed
 }

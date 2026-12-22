@@ -29,19 +29,28 @@ type TVPlayerSolver interface {
 	SolveTVN(ctx context.Context, n, playerID string) (string, error)
 }
 
+// SetTVPlayerSolver sets the WebView solver for the TVHTML5 player script.
+func (c *Client) SetTVPlayerSolver(solver TVPlayerSolver) {
+	c.mu.Lock()
+	c.tvPlayerSolver = solver
+	c.mu.Unlock()
+}
+
 type tvPlayerResult struct {
 	response map[string]any
 	playerID string
 }
 
 // resolveTV gets the audio as the TVHTML5 client that yt-dlp uses for a
-// signed-in account. Unlike the WEB client's SABR stream, its formats are
-// ordinary direct media URLs; yt-dlp deciphers their signatures and n
-// challenges with the TV client's TCL player script.
+// signed-in account. Its formats are ordinary direct media URLs; their
+// signatures and n challenges are deciphered with the TV client's TCL player
+// script.
 func (c *Client) resolveTV(ctx context.Context, videoID string) (*StreamInfo, error) {
-	solver, err := c.tvSolver()
-	if err != nil {
-		return nil, err
+	c.mu.RLock()
+	solver := c.tvPlayerSolver
+	c.mu.RUnlock()
+	if solver == nil {
+		return nil, errors.New("tv player: no TV player solver")
 	}
 	res, err := c.tvPlayer(ctx, videoID, solver)
 	if err != nil {
@@ -72,17 +81,6 @@ func (c *Client) resolveTV(ctx context.Context, videoID string) (*StreamInfo, er
 		return info, nil
 	}
 	return nil, errors.New("tv player: no AAC audio format")
-}
-
-func (c *Client) tvSolver() (TVPlayerSolver, error) {
-	c.mu.RLock()
-	solver := c.webSolver
-	c.mu.RUnlock()
-	tv, ok := solver.(TVPlayerSolver)
-	if !ok {
-		return nil, errors.New("tv player: no TV player solver")
-	}
-	return tv, nil
 }
 
 func (c *Client) tvPlayer(ctx context.Context, videoID string, solver TVPlayerSolver) (*tvPlayerResult, error) {

@@ -655,7 +655,7 @@ func TestUnavailableTrackIsSkipped(t *testing.T) {
 	p.Resolve = func(ctx context.Context, track ytmusic.Track) (*ytmusic.StreamInfo, error) {
 		asked <- track.ID
 		if track.ID == "v1" {
-			return nil, fmt.Errorf("sabr player: %w", ytmusic.ErrUnavailable)
+			return nil, fmt.Errorf("tv player: %w", ytmusic.ErrUnavailable)
 		}
 		return nil, errors.New("network is down")
 	}

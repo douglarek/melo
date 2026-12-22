@@ -653,10 +653,6 @@ func openMP4Stream(filePath string) (*mp4Stream, error) {
 	return newMP4Stream(f, f)
 }
 
-func openSabrStream(sess *ytmusic.SabrSession) (*mp4Stream, error) {
-	return newMP4Stream(sess, sess)
-}
-
 func newMP4Stream(r io.ReadSeeker, closer io.Closer) (*mp4Stream, error) {
 	dec, info, err := aacm4a.NewSeekableDecoder(r)
 	if err != nil {

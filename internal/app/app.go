@@ -528,8 +528,7 @@ func Run() error {
 
 		a.art = newArtCache(a.post, songCache.ArtworkDir())
 		a.pot = newPOTProvider()
-		ytmusic.DefaultClient.SetSabr(a.pot, songCache.SabrDir())
-		ytmusic.DefaultClient.SetWebPlayerSolver(a.pot)
+		ytmusic.DefaultClient.SetTVPlayerSolver(a.pot)
 		a.pl = player.New(a.post)
 		a.pl.SetContext(a.ctx)
 		a.pl.Cache = songCache

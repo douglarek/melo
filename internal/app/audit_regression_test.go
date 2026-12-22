@@ -526,31 +526,31 @@ func TestAuditAccountIsolationAcrossBootRoutesLoginAndFeed(t *testing.T) {
 	})
 }
 
-func TestAuditPotProviderCloseDoesNotDeadlockWithToken(t *testing.T) {
+func TestAuditPotProviderCloseDoesNotDeadlockWithSolver(t *testing.T) {
 	p := newPOTProvider()
 
-	// Closing must set closed state immediately and cause subsequent Token calls
-	// to fail cleanly without touching GUI windows.
+	// Closing must set closed state immediately and cause subsequent solver
+	// calls to fail cleanly without touching GUI windows.
 	p.close()
 	if !p.isClosed() {
 		t.Fatal("potProvider.isClosed() = false after close()")
 	}
-	if _, err := p.Token(t.Context(), "vis-1"); err == nil {
-		t.Fatal("Token succeeded after potProvider.close()")
+	if _, err := p.TVSignatureTimestamp(t.Context(), "abcdef12"); err == nil {
+		t.Fatal("TVSignatureTimestamp succeeded after potProvider.close()")
 	}
 
-	// Verify lock-order freedom: hold mintMu (as Token does while opening/minting);
-	// idleClose releases p.mu before waiting on mintMu, so concurrent close()/armIdle()/
-	// stopIdle() complete immediately without deadlocking against idleClose or mintMu.
+	// Verify lock-order freedom: hold solveMu (as a solve does while opening);
+	// idleClose releases p.mu before waiting on solveMu, so concurrent close()/armIdle()/
+	// stopIdle() complete immediately without deadlocking against idleClose or solveMu.
 	p2 := newPOTProvider()
-	p2.mintMu.Lock()
+	p2.solveMu.Lock()
 
 	idleDone := make(chan struct{})
 	go func() {
 		p2.idleClose()
 		close(idleDone)
 	}()
-	// Give idleClose a moment to acquire & release p.mu and block on mintMu.
+	// Give idleClose a moment to acquire & release p.mu and block on solveMu.
 	time.Sleep(20 * time.Millisecond)
 
 	var wg sync.WaitGroup
@@ -571,14 +571,14 @@ func TestAuditPotProviderCloseDoesNotDeadlockWithToken(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(2 * time.Second):
-		p2.mintMu.Unlock()
-		t.Fatal("potProvider.close deadlocked while mintMu was held and idleClose was waiting")
+		p2.solveMu.Unlock()
+		t.Fatal("potProvider.close deadlocked while solveMu was held and idleClose was waiting")
 	}
-	p2.mintMu.Unlock()
+	p2.solveMu.Unlock()
 	select {
 	case <-idleDone:
 	case <-time.After(2 * time.Second):
-		t.Fatal("idleClose did not finish after mintMu unlocked")
+		t.Fatal("idleClose did not finish after solveMu unlocked")
 	}
 	if raced.Load() != 4 || !p2.isClosed() {
 		t.Fatalf("unexpected close state: raced=%d closed=%v", raced.Load(), p2.isClosed())
