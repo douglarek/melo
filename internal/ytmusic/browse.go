@@ -619,13 +619,17 @@ func (c *Client) BrowsePlaylist(ctx context.Context, playlistID string) (*Playli
 	if pl.TrackCount == 0 && continuation == "" {
 		pl.TrackCount = len(pl.Tracks)
 	}
-	// A show's page is browsed as a playlist, but it lists episodes. Say so,
-	// and treat a playlist that holds episodes the same way.
+	// A show's page is browsed as a playlist, but it lists episodes. Say so.
+	// A music playlist can hold a stray episode, which YouTube marks on a
+	// song, so only a playlist made entirely of episodes is a podcast page.
 	pl.Podcast = IsPodcastShowID(browseID)
-	for _, t := range pl.Tracks {
-		if t.Podcast {
-			pl.Podcast = true
-			break
+	if !pl.Podcast && len(pl.Tracks) > 0 {
+		pl.Podcast = true
+		for _, t := range pl.Tracks {
+			if !t.Podcast {
+				pl.Podcast = false
+				break
+			}
 		}
 	}
 

@@ -150,6 +150,11 @@ const podcastShowPageJSON = `{
 
 func browsePlaylistWith(t *testing.T, raw string) *Playlist {
 	t.Helper()
+	return browsePlaylistAt(t, "MPSPPLshow", raw)
+}
+
+func browsePlaylistAt(t *testing.T, id, raw string) *Playlist {
+	t.Helper()
 	c := NewClient()
 	c.httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		return &http.Response{
@@ -158,7 +163,7 @@ func browsePlaylistWith(t *testing.T, raw string) *Playlist {
 			Body:       io.NopCloser(strings.NewReader(raw)),
 		}, nil
 	})}
-	pl, err := c.BrowsePlaylist(context.Background(), "MPSPPLshow")
+	pl, err := c.BrowsePlaylist(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,6 +233,53 @@ func TestBrowsePlaylistMarksEpisodesAsAPodcast(t *testing.T) {
 	}
 	if !pl.Podcast {
 		t.Fatalf("a playlist of episodes came back as songs: %+v", pl)
+	}
+}
+
+// mixedPlaylistJSON is a music playlist whose second row is an episode.
+const mixedPlaylistJSON = `{
+	"contents": {
+		"singleColumnBrowseResultsRenderer": {
+			"tabs": [{
+				"tabRenderer": {
+					"content": {
+						"sectionListRenderer": {
+							"contents": [{
+								"musicPlaylistShelfRenderer": {
+									"contents": [{
+										"musicMultiRowListItemRenderer": {
+											"title": {"runs": [{"text": "普通歌曲"}]},
+											"onTap": {"watchEndpoint": {"videoId": "song"}}
+										}
+									}, {
+										"musicMultiRowListItemRenderer": {
+											"title": {"runs": [{"text": "第 1 期"}]},
+											"onTap": {"watchEndpoint": {
+												"videoId": "ep",
+												"watchEndpointMusicSupportedConfigs": {"watchEndpointMusicConfig": {
+													"musicVideoType": "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
+												}}
+											}}
+										}
+									}]
+								}
+							}]
+						}
+					}
+				}
+			}]
+		}
+	}
+}`
+
+// One episode among songs must not turn the playlist into a podcast.
+func TestBrowsePlaylistKeepsAMusicPlaylistAPlaylist(t *testing.T) {
+	pl := browsePlaylistAt(t, "VLPLmixed", mixedPlaylistJSON)
+	if pl.Podcast {
+		t.Fatalf("a music playlist with one episode came back as a podcast: %+v", pl)
+	}
+	if len(pl.Tracks) != 2 || pl.Tracks[0].Podcast || !pl.Tracks[1].Podcast {
+		t.Fatalf("tracks = %+v", pl.Tracks)
 	}
 }
 
