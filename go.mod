@@ -26,7 +26,3 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 )
-
-// Temporary: egoist/mygo#4264 fixes backgroundaudio's notification click.
-// Switch back to upstream main once the fix merges.
-replace github.com/egoist/mygo => github.com/douglarek/mygo v0.0.0-20261222015022-9ca15ebd916c
