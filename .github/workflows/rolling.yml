@@ -335,4 +335,4 @@ jobs:
             echo "::notice::latest is ${tag_sha}, not ${GITHUB_SHA}; skipping the macOS package"
             exit 0
           fi
-          gh release upload latest dist/*.dmg --clobber
+          gh release upload latest dist/*.dmg --repo "$GITHUB_REPOSITORY" --clobber
