@@ -1278,7 +1278,8 @@ func (a *app) syncNowPlayingLyrics() {
 	// search rather than spend a request per episode on finding none.
 	a.lyricsLoading = !cur.Podcast
 	a.npLyricScroll.ScrollTo(0, 0)
-	a.npQueueScroll.ScrollTo(0, 0)
+	// The queue keeps its place when the song changes: choosing a row
+	// must not throw the visible list back to its top.
 	a.npLyricsManual = false
 	a.npRelatedScroll.ScrollTo(0, 0)
 	a.relatedVideoID = ""

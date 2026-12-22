@@ -2637,6 +2637,37 @@ func TestQueuePaneOpensAtWhatPlays(t *testing.T) {
 	}
 }
 
+func TestQueuePaneKeepsItsPlaceWhenChoosingATrack(t *testing.T) {
+	a := newTestApp(t)
+	// Player callbacks run through the window loop in the app; run them here
+	// as they come so the test sees a track change as the app does.
+	a.postFn = func(fn func()) { fn() }
+	a.pl.SetQueue(queueOf(20), 5)
+	a.choosePane(paneQueue)
+	a.setNowPlaying(true)
+
+	tt := ui.NewTester(a.view, 1200, 800)
+	frames(tt, 5)
+	before := a.npQueueScroll.Y()
+	if before == 0 {
+		t.Fatal("the queue did not open scrolled to the song playing")
+	}
+
+	if err := tt.Click("歌曲 6"); err != nil {
+		t.Fatalf("click the next song in the queue: %v", err)
+	}
+	frames(tt, 5)
+	if got := a.pl.At(); got != 6 {
+		t.Fatalf("playing index = %d, want 6", got)
+	}
+	if after := a.npQueueScroll.Y(); after != before {
+		t.Fatalf("the queue scrolled from %v to %v after choosing a visible song", before, after)
+	}
+	if !tt.HasText("歌曲 6") {
+		t.Fatal("the song chosen is no longer where the queue shows")
+	}
+}
+
 // frames lays out and paints what the app made since the last frame.
 func frames(tt *ui.Tester, n int) {
 	for range n {
