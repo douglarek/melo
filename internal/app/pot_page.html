@@ -34,7 +34,7 @@ self.onmessage = (event) => {
     if (msg.type === 'solveN' || msg.type === 'solveSig') {
       if (!player) throw new Error('player not prepared');
       const kind = msg.type === 'solveSig' ? 'sig' : 'n';
-      const challenge = msg[kind];
+      const challenge = kind === 'sig' ? msg.s : msg.n;
       const out = jsc.default({
         type: 'preprocessed',
         preprocessed_player: player,
