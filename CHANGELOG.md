@@ -3,6 +3,19 @@
 Melo 的版本说明。更新窗口显示的说明就是当前版本这一节的内容：`mygo build` 把它写进
 更新清单，见 [updates](https://github.com/egoist/mygo/blob/main/docs/updates.md)。
 
+## [0.7.3] - 2026-12-22
+
+### 修复
+
+- **YouTube 播放**：改用 TVHTML5 客户端的直链音频，修复当前 YouTube 接口下的播放问题；
+  不再使用 SABR 和 PO Token。新的播放链路会处理签名挑战和 n 参数，媒体地址返回 403 时
+  自动退避重试，并保持拖动进度、歌词点击跳转可用。
+
+### 改进
+
+- 升级 MyGo 到 main 分支提交；Android 登录后的 Cookie 改由 MyGo 读取，媒体会话继续由
+  Melo 自己的插件提供。
+
 ## [0.7.2] - 2026-12-21
 
 ### 修复
