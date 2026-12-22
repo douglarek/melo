@@ -2639,14 +2639,15 @@ func TestQueuePaneOpensAtWhatPlays(t *testing.T) {
 
 func TestQueuePaneKeepsItsPlaceWhenChoosingATrack(t *testing.T) {
 	a := newTestApp(t)
-	// Player callbacks run through the window loop in the app; run them here
-	// as they come so the test sees a track change as the app does.
-	a.postFn = func(fn func()) { fn() }
+	uiQ := queueOnTest(t, a)
 	a.pl.SetQueue(queueOf(20), 5)
 	a.choosePane(paneQueue)
 	a.setNowPlaying(true)
 
 	tt := ui.NewTester(a.view, 1200, 800)
+	waitOnTest(t, uiQ, "the player to report the queued track", func() bool {
+		return a.uiTrackID == "queue-5"
+	})
 	frames(tt, 5)
 	before := a.npQueueScroll.Y()
 	if before == 0 {
@@ -2656,6 +2657,9 @@ func TestQueuePaneKeepsItsPlaceWhenChoosingATrack(t *testing.T) {
 	if err := tt.Click("歌曲 6"); err != nil {
 		t.Fatalf("click the next song in the queue: %v", err)
 	}
+	waitOnTest(t, uiQ, "the player to report the chosen track", func() bool {
+		return a.uiTrackID == "queue-6"
+	})
 	frames(tt, 5)
 	if got := a.pl.At(); got != 6 {
 		t.Fatalf("playing index = %d, want 6", got)
