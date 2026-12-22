@@ -1204,13 +1204,22 @@ func openStreamingMP4(ctx context.Context, u string, cachePath string, durationM
 	dl.mu.Unlock()
 
 	if contentLength > 0 {
-		if initLen, ok := detectFragmentedMP4Init(dl.file, avail); ok {
-			st, err := openStreamingFMP4(dl, contentLength, initLen, durationMs)
+		if _, ok := detectFragmentedMP4Init(dl.file, avail); ok {
+			// A fragmented MP4 only seeks over the complete file. Wait for
+			// the direct download to finish, then open the seekable decoder:
+			// lyrics clicks and the progress bar need CanSeek to be true.
+			dl.mu.Lock()
+			for !dl.done {
+				dl.cond.Wait()
+			}
+			err = dl.err
+			dl.mu.Unlock()
 			if err != nil {
 				dl.close(true)
 				return nil, err
 			}
-			return st, nil
+			dl.close(false)
+			return openMP4Stream(cachePath)
 		}
 	}
 

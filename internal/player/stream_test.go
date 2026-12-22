@@ -558,6 +558,20 @@ func TestOpenStreamingMP4FragmentedDashRangeOnly(t *testing.T) {
 		_ = st.Close()
 		t.Fatalf("format = %dHz %dch, want 44100Hz 2ch", st.SampleRate(), st.Channels())
 	}
+	if !streamCanSeek(st) {
+		_ = st.Close()
+		t.Fatal("the fragmented MP4 stream is not seekable after its download")
+	}
+	sm, ok := st.(*mp4Stream)
+	if !ok {
+		_ = st.Close()
+		t.Fatalf("stream is %T, want *mp4Stream", st)
+	}
+	// A lyrics click seeks to an arbitrary time while the track plays.
+	if err := sm.SetPosition(int64(500) * int64(sm.SampleRate()) / 1000); err != nil {
+		_ = st.Close()
+		t.Fatalf("SetPosition(500ms): %v", err)
+	}
 
 	buf := make([]float32, 4096)
 	totalSamples := 0
