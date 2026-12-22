@@ -26,7 +26,13 @@ import (
 const (
 	hlsPrefetchWindow  = 4
 	maxHLSSegmentBytes = 16 << 20
+	// The googlevideo URLs a client returns are bound to the browser-like
+	// User-Agent its downloader uses; yt-dlp succeeds with this one.
+	directMediaUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
 )
+
+// directMediaClient keeps direct media downloads on their own connection pool.
+var directMediaClient = &http.Client{Transport: http.DefaultTransport.(*http.Transport).Clone()}
 
 type stream interface {
 	audio.Decoder
@@ -878,9 +884,9 @@ func (d *download) downloadAll(ctx context.Context, u string) error {
 	if err != nil {
 		return err
 	}
-	req.Header.Set("User-Agent", "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip")
+	req.Header.Set("User-Agent", directMediaUserAgent)
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := directMediaClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -903,15 +909,26 @@ func (d *download) downloadChunks(ctx context.Context, u string, total int64) er
 		if err != nil {
 			return err
 		}
-		req.Header.Set("User-Agent", "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip")
+		req.Header.Set("User-Agent", directMediaUserAgent)
 		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", start, end))
 
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			return err
-		}
-		if resp.StatusCode != http.StatusPartialContent {
+		var resp *http.Response
+		for attempt := 0; ; attempt++ {
+			resp, err = directMediaClient.Do(req)
+			if err != nil {
+				return err
+			}
+			if resp.StatusCode == http.StatusPartialContent {
+				break
+			}
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 512))
 			resp.Body.Close()
+			// A freshly issued TVHTML5 media URL can answer its first
+			// requests with 403 before the same range is accepted.
+			if resp.StatusCode == http.StatusForbidden && attempt < 2 {
+				time.Sleep(500 * time.Millisecond)
+				continue
+			}
 			if resp.StatusCode == http.StatusOK {
 				return fmt.Errorf("server ignored range request")
 			}
@@ -1256,9 +1273,9 @@ func DownloadToFile(ctx context.Context, u string, destPath string) error {
 	if err != nil {
 		return err
 	}
-	req.Header.Set("User-Agent", "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip")
+	req.Header.Set("User-Agent", directMediaUserAgent)
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := directMediaClient.Do(req)
 	if err != nil {
 		return err
 	}

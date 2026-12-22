@@ -49,6 +49,22 @@ self.onmessage = (event) => {
       self.postMessage({ id: msg.id, ok: true, value: solved });
       return;
     }
+    if (msg.type === 'solveSig') {
+      if (!player) throw new Error('player not prepared');
+      const out = jsc.default({
+        type: 'preprocessed',
+        preprocessed_player: player,
+        requests: [{ type: 'sig', challenges: [msg.s] }],
+      });
+      const response = out && out.responses && out.responses[0];
+      if (!response || response.type !== 'result') {
+        throw new Error('sig solver: ' + ((response && response.error) || 'no result'));
+      }
+      const solved = response.data && response.data[msg.s];
+      if (!solved) throw new Error('sig solver: empty solution');
+      self.postMessage({ id: msg.id, ok: true, value: solved });
+      return;
+    }
     throw new Error('unknown worker request');
   } catch (e) {
     self.postMessage({ id: msg.id, ok: false, error: String((e && e.stack) || e) });
@@ -154,7 +170,9 @@ self.onmessage = (event) => {
   // The player script sets window.location when it runs, so it runs in a
   // worker: that keeps the page and its globals intact.
   let playerSTS = 0;
-  let playerLoaded = false;
+  let preparedSource = '';
+  const playerSources = {};
+  const playerSTSByKind = {};
   let worker = null;
   let workerSeq = 0;
   const workerPending = new Map();
@@ -191,22 +209,52 @@ self.onmessage = (event) => {
     });
   }
 
+  async function preparePlayer(kind) {
+    const source = playerSources[kind];
+    if (preparedSource !== source) {
+      await callWorker({ type: 'prepare', player: source });
+      preparedSource = source;
+    }
+    playerSTS = playerSTSByKind[kind];
+  }
+
   async function loadNPlayer() {
-    if (playerLoaded) return;
-    const home = await potFetch('https://www.youtube.com/');
-    if (!home.ok) throw new Error('n solver: home page HTTP ' + home.status);
-    const html = await home.text();
-    const match = html.match(/"jsUrl":"(\/s\/player\/[^"]+\/base\.js)"/);
-    if (!match) throw new Error('n solver: no player script in home page');
-    const url = 'https://www.youtube.com' + match[1];
-    const player = await potFetch(url);
-    if (!player.ok) throw new Error('n solver: player script HTTP ' + player.status);
-    const source = await player.text();
-    const sts = source.match(/signatureTimestamp\s*:\s*(\d{5,8})/);
-    if (!sts) throw new Error('n solver: no signature timestamp in player script');
-    await callWorker({ type: 'prepare', player: source });
-    playerSTS = Number(sts[1]);
-    playerLoaded = true;
+    if (!playerSources.web) {
+      const home = await potFetch('https://www.youtube.com/');
+      if (!home.ok) throw new Error('n solver: home page HTTP ' + home.status);
+      const html = await home.text();
+      const match = html.match(/"jsUrl":"(\/s\/player\/[^"]+\/base\.js)"/);
+      if (!match) throw new Error('n solver: no player script in home page');
+      const url = 'https://www.youtube.com' + match[1];
+      const player = await potFetch(url);
+      if (!player.ok) throw new Error('n solver: player script HTTP ' + player.status);
+      const source = await player.text();
+      const sts = source.match(/signatureTimestamp\s*:\s*(\d{5,8})/);
+      if (!sts) throw new Error('n solver: no signature timestamp in player script');
+      playerSources.web = source;
+      playerSTSByKind.web = Number(sts[1]);
+    }
+    await preparePlayer('web');
+  }
+
+  // The TV client signs its playback request with the TCL variant of the
+  // player script, not the one the home page's web player uses. The TV page
+  // only shows its player id to a signed-in request, so Go passes it in.
+  async function loadTVPlayer(playerID) {
+    if (!playerID) throw new Error('tv solver: no player id');
+    if (!playerSources.tv || playerSources.tvID !== playerID) {
+      const url = 'https://www.youtube.com/s/player/' + playerID +
+        '/player_ias_tcl.vflset/en_US/base.js';
+      const player = await potFetch(url);
+      if (!player.ok) throw new Error('tv solver: player script HTTP ' + player.status);
+      const source = await player.text();
+      const sts = source.match(/signatureTimestamp\s*:\s*(\d{5,8})/);
+      if (!sts) throw new Error('tv solver: no signature timestamp in player script');
+      playerSources.tv = source;
+      playerSources.tvID = playerID;
+      playerSTSByKind.tv = Number(sts[1]);
+    }
+    await preparePlayer('tv');
   }
 
   window.__meloSignatureTimestamp = async () => {
@@ -217,6 +265,21 @@ self.onmessage = (event) => {
   window.__meloSolveN = async (n) => {
     await loadNPlayer();
     return callWorker({ type: 'solveN', n });
+  };
+
+  window.__meloTVSignatureTimestamp = async (playerID) => {
+    await loadTVPlayer(playerID);
+    return playerSTSByKind.tv;
+  };
+
+  window.__meloTVSolveN = async (n, playerID) => {
+    await loadTVPlayer(playerID);
+    return callWorker({ type: 'solveN', n });
+  };
+
+  window.__meloTVSolveSig = async (s, playerID) => {
+    await loadTVPlayer(playerID);
+    return callWorker({ type: 'solveSig', s });
   };
 
   window.potReady = true;

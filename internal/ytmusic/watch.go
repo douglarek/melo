@@ -672,6 +672,9 @@ func (c *Client) ResolveStream(ctx context.Context, track Track) (*StreamInfo, e
 	if track.Podcast {
 		return c.resolvePodcastStream(ctx, videoID)
 	}
+	if info, err := c.resolveTV(ctx, videoID); err == nil {
+		return info, nil
+	}
 	sabrErr := error(nil)
 	if info, err := c.resolveSabrFile(ctx, videoID); err == nil {
 		return info, nil

@@ -333,6 +333,52 @@ func (p *potProvider) SolveN(ctx context.Context, n string) (string, error) {
 	return solved, nil
 }
 
+// TVSignatureTimestamp returns the signature timestamp of the TCL player
+// script the TVHTML5 client expects.
+func (p *potProvider) TVSignatureTimestamp(ctx context.Context, playerID string) (int, error) {
+	v, err := p.withPage(ctx, "return await window.__meloTVSignatureTimestamp("+strconv.Quote(playerID)+")")
+	if err != nil {
+		return 0, err
+	}
+	switch n := v.(type) {
+	case int64:
+		return int(n), nil
+	case int:
+		return n, nil
+	case float64:
+		return int(n), nil
+	default:
+		return 0, errors.New("pot: no TV signature timestamp")
+	}
+}
+
+// SolveTVN solves the n challenge with the TV client's TCL player script.
+func (p *potProvider) SolveTVN(ctx context.Context, n, playerID string) (string, error) {
+	v, err := p.withPage(ctx, "return await window.__meloTVSolveN("+strconv.Quote(n)+", "+strconv.Quote(playerID)+")")
+	if err != nil {
+		return "", err
+	}
+	solved, _ := v.(string)
+	if solved == "" {
+		return "", errors.New("pot: empty TV n solution")
+	}
+	return solved, nil
+}
+
+// SolveTVSignature solves a signatureCipher signature with the TV client's
+// TCL player script.
+func (p *potProvider) SolveTVSignature(ctx context.Context, s, playerID string) (string, error) {
+	v, err := p.withPage(ctx, "return await window.__meloTVSolveSig("+strconv.Quote(s)+", "+strconv.Quote(playerID)+")")
+	if err != nil {
+		return "", err
+	}
+	solved, _ := v.(string)
+	if solved == "" {
+		return "", errors.New("pot: empty TV signature solution")
+	}
+	return solved, nil
+}
+
 // withPage runs one expression on the hidden page, opening the window for it
 // and keeping it for the idle period after.
 func (p *potProvider) withPage(ctx context.Context, script string) (any, error) {
