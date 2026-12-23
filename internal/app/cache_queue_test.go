@@ -342,6 +342,24 @@ func TestSongRowsShowTheCacheState(t *testing.T) {
 	if !tt.HasText(locales.CacheWaiting()) {
 		t.Fatalf("no %q label on the waiting song", locales.CacheWaiting())
 	}
+	// The cache mark takes its own column after the like buttons, and
+	// whether a row has one does not move the like button.
+	like1, ok1 := tt.AccessNamed(locales.LikePrefix() + "晴天")
+	like2, ok2 := tt.AccessNamed(locales.LikePrefix() + "七里香")
+	like3, ok3 := tt.AccessNamed(locales.LikePrefix() + "搁浅")
+	if !ok1 || !ok2 || !ok3 {
+		t.Fatal("the like buttons of the rows were not found")
+	}
+	if like1.Bounds.X != like2.Bounds.X || like1.Bounds.X != like3.Bounds.X {
+		t.Fatalf("like buttons are out of line: %v, %v, %v", like1.Bounds.X, like2.Bounds.X, like3.Bounds.X)
+	}
+	mark, ok := tt.AccessNamed(locales.Cached())
+	if !ok {
+		t.Fatalf("no %q mark to compare with the like column", locales.Cached())
+	}
+	if mark.Bounds.X < like1.Bounds.X+like1.Bounds.W {
+		t.Fatalf("the cache mark at %v is not after the like column ending at %v", mark.Bounds, like1.Bounds.X+like1.Bounds.W)
+	}
 	row, ok := tt.Find("晴天")
 	if !ok {
 		t.Fatal("the cached song's row was not found")

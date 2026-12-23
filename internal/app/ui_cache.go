@@ -9,24 +9,33 @@ import (
 	"github.com/douglarek/melo/locales"
 )
 
+// cacheBadgeWidth is the room every song row gives its cache state, empty or
+// not. Keeping the slot makes the rows' like buttons and durations line up
+// however some of their cache marks do.
+const cacheBadgeWidth = 36
+
 // cacheBadge shows what the cache is doing with a song: a check once its
 // audio is fully on disk, a spinner while it downloads, and a wait label
-// while it waits its turn. A song the cache has never touched shows nothing.
+// while it waits its turn. A song the cache has never touched shows nothing,
+// but still holds the slot its column takes.
 func (a *app) cacheBadge(id string, ink style.Color) {
-	ui.DynamicOn(func() cacheState {
-		_ = a.cacheSig.Get()
-		return a.cacheStateOf(id)
-	}, func(st cacheState) {
-		switch st {
-		case cacheCached:
-			badge := ui.Icon(iconCached).Label(locales.Cached()).Style(style.Width(15), style.Height(15), style.TextColor(ink), style.NoShrink(true))
-			badge.Tooltip(locales.Cached())
-		case cacheCaching:
-			spinner := ui.Spinner().Label(locales.Caching()).Style(style.Width(14), style.Height(14), style.TextColor(ink), style.NoShrink(true))
-			spinner.Tooltip(locales.Caching())
-		case cacheWaiting:
-			ui.Text(locales.CacheWaiting()).Style(style.FontSize(11), style.TextColor(ink), style.NoShrink(true))
-		}
+	slot := ui.Box().Style(style.Width(cacheBadgeWidth), style.Height(20), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true))
+	slot.Children(func() {
+		ui.DynamicOn(func() cacheState {
+			_ = a.cacheSig.Get()
+			return a.cacheStateOf(id)
+		}, func(st cacheState) {
+			switch st {
+			case cacheCached:
+				badge := ui.Icon(iconCached).Label(locales.Cached()).Style(style.Width(15), style.Height(15), style.TextColor(ink), style.NoShrink(true))
+				badge.Tooltip(locales.Cached())
+			case cacheCaching:
+				spinner := ui.Spinner().Label(locales.Caching()).Style(style.Width(14), style.Height(14), style.TextColor(ink), style.NoShrink(true))
+				spinner.Tooltip(locales.Caching())
+			case cacheWaiting:
+				ui.Text(locales.CacheWaiting()).Style(style.FontSize(11), style.TextColor(ink), style.NoShrink(true))
+			}
+		})
 	})
 }
 
