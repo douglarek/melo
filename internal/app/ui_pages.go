@@ -702,25 +702,33 @@ func (a *app) renderCardWithArt(item ytmusic.CardItem, loadArt bool) {
 // cards of the shelf's width allow, with each card taking its share.
 func (a *app) cardGrid(items []ytmusic.CardItem, gap float32) {
 	c := ui.Current()
-	available := c.Size().Get().Width
-	narrow := a.narrow(c)
-	if narrow {
-		available -= 2 * 16
-	} else {
-		available -= sidebarWidth + 2*32
-	}
-	cols, cardWidth := cardGridLayout(available, narrow, gap)
-
-	ui.Column().Style(style.Width(style.Fill), style.Gap(gap)).Children(func() {
-		for start := 0; start < len(items); start += cols {
-			end := min(start+cols, len(items))
-			ui.Row().Style(style.Width(style.Fill), style.Gap(gap), style.Align(style.Start)).Children(func() {
-				for _, item := range items[start:end] {
-					a.renderCardAt(item, true, cardWidth)
-				}
-			})
+	ui.DynamicOn(func() cardGridDims {
+		available := c.Size().Get().Width
+		narrow := a.narrow(c)
+		if narrow {
+			available -= 2 * 16
+		} else {
+			available -= sidebarWidth + 2*32
 		}
+		cols, cardWidth := cardGridLayout(available, narrow, gap)
+		return cardGridDims{cols: cols, width: cardWidth}
+	}, func(dims cardGridDims) {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(gap)).Children(func() {
+			for start := 0; start < len(items); start += dims.cols {
+				end := min(start+dims.cols, len(items))
+				ui.Row().Style(style.Width(style.Fill), style.Gap(gap), style.Align(style.Start)).Children(func() {
+					for _, item := range items[start:end] {
+						a.renderCardAt(item, true, dims.width)
+					}
+				})
+			}
+		})
 	})
+}
+
+type cardGridDims struct {
+	cols  int
+	width float32
 }
 
 const (

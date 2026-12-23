@@ -577,6 +577,13 @@ func TestSectionMoreGridFillsPhoneWidth(t *testing.T) {
 	if !ok || third.Y <= first.Y {
 		t.Fatal("the third card did not wrap to the next row")
 	}
+
+	tt.Resize(430, 800)
+	tt.Frame()
+	secondWide, ok := tt.Find("卡片 1")
+	if !ok || secondWide.X <= second.X {
+		t.Fatalf("the grid did not reflow after the window became wider: %+v", secondWide)
+	}
 }
 
 func TestCardGridLayoutFillsWidth(t *testing.T) {
