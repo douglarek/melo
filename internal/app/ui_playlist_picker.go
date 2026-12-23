@@ -202,6 +202,13 @@ func (a *app) playlistPickerLayer(c *ui.Context) {
 
 	ui.Overlay(func() {
 		backdrop := ui.Box().Key("playlist-picker-backdrop").Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGBA(0, 0, 0, 0.65)), s.Align(s.Center), s.Justify(s.Center))
+		// This layer covers the window, not only the room the root leaves
+		// inside its safe area. Keep the dialog clear of the status bar and
+		// of the keyboard that the name field raises.
+		backdrop.Style(s.Dynamic(func() s.Attr {
+			area := c.SafeArea().Get()
+			return s.Of(s.Padding(area.Top, area.Right, area.Bottom, area.Left))
+		}))
 		backdrop.OnClick(func() {
 			a.closePlaylistPicker()
 			a.touch()

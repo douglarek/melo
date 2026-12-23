@@ -184,3 +184,42 @@ func TestLongPressAddToPlaylistShowsSignIn(t *testing.T) {
 		t.Fatal("a signed-out long press did not offer the sign-in prompt")
 	}
 }
+
+// TestPlaylistPickerStaysClearOfTheKeyboard: the picker is an overlay over
+// the whole window, so it has to keep to the safe area the keyboard leaves
+// on its own. Typing a new playlist's name must leave its field and button
+// above the keyboard, still focused.
+func TestPlaylistPickerStaysClearOfTheKeyboard(t *testing.T) {
+	a := newTestApp(t)
+	a.profile = &ytmusic.Profile{Name: "测试用户"}
+	// Enough playlists to fill the dialog: a short one would fit above the
+	// keyboard whether it kept to the safe area or not.
+	for i := range 8 {
+		id := fmt.Sprintf("VLPL%d", i)
+		a.libraryPlaylists = append(a.libraryPlaylists, ytmusic.PlaylistItem{ID: id, Title: "歌单 " + id})
+		a.playlists[id] = &ytmusic.Playlist{ID: id, Title: "歌单 " + id, TrackCount: 1, Tracks: []ytmusic.Track{{ID: "x" + id, Title: "x"}}}
+	}
+	tt, _ := openPlaylistPickerForTest(t, a)
+
+	if err := tt.Focus(locales.NewPlaylistName()); err != nil {
+		t.Fatalf("focus the new playlist name: %v", err)
+	}
+	tt.Type("夜跑歌单")
+	tt.Frame()
+	tt.SetInsets(24, 0, 300, 0)
+	tt.Frame()
+
+	if !tt.TextInputState().Active {
+		t.Fatal("the playlist name lost its focus as the keyboard came up")
+	}
+	button, ok := tt.Find(locales.CreatePlaylistAndAdd())
+	if !ok {
+		t.Fatal("the create playlist button went away")
+	}
+	if button.Y+button.H > 844-300 {
+		t.Fatalf("the create playlist button at y %.0f-%.0f is under the keyboard at 544", button.Y, button.Y+button.H)
+	}
+	if _, ok := tt.Find(locales.AddToPlaylistTitle()); !ok {
+		t.Fatal("the picker title is out of view")
+	}
+}
