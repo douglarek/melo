@@ -177,13 +177,7 @@ func (a *app) settingsModalView() {
 						})
 					})
 
-					// 3. Audio quality
-					ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-						ui.Text(locales.AudioQuality()).Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(p.text))
-						ui.Text(locales.AudioQualityHint()).Style(s.FontSize(12), s.TextColor(p.muted))
-					})
-
-					// 4. Cache
+					// 3. Cache
 					ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
 						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 							ui.Text(locales.Cache()).Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(p.text))
@@ -251,7 +245,7 @@ func (a *app) settingsModalView() {
 						})
 					})
 
-					// 5. Close behavior
+					// 4. Close behavior
 					ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
 						ui.Text(locales.WhenTheWindowCloses()).Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(p.text))
 						ui.Text(locales.CloseToTrayHint()).Style(s.FontSize(12), s.TextColor(p.muted))
@@ -292,7 +286,7 @@ func (a *app) settingsModalView() {
 						}
 					})
 
-					// 6. Track notifications: Android has the media notification
+					// 5. Track notifications: Android has the media notification
 					// instead, so the desktop section is left out there.
 					if !a.update.android {
 						ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
@@ -306,7 +300,7 @@ func (a *app) settingsModalView() {
 						})
 					}
 
-					// 7. Software updates: none for a development build,
+					// 6. Software updates: none for a development build,
 					// which cannot install one, and whose reader builds it.
 					if !a.update.dev {
 						ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
@@ -347,7 +341,7 @@ func (a *app) settingsModalView() {
 						})
 					}
 
-					// 8. About
+					// 7. About
 					ui.Column().Style(s.Width(s.Fill), s.Background(p.card), s.Radius(10), s.Padding(12), s.Gap(4)).Children(func() {
 						ui.Text("Melo").Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(p.text))
 						ui.Text(a.versionLabel()+locales.ThirdPartyClientSuffix()).Style(s.FontSize(11), s.TextColor(p.muted))

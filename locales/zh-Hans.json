@@ -7,8 +7,6 @@
   "appearance": "外观主题",
   "artists": "音乐人",
   "audioFellBackTo96Kbps": "音质已回退至 96 kbps",
-  "audioQuality": "音质设置",
-  "audioQualityHint": "AAC 128 kbps 自适应流（边下边播），不可用时回退 96 kbps。",
   "autoChecksHint": "开启后每天自动检查一次。",
   "autoChecksToggle": "自动检查更新",
   "autoPlaylist": "自动播放列表",

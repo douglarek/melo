@@ -118,30 +118,6 @@ func (msgs Messages) AudioFellBackTo96Kbps() string {
 	return Catalog.Format(msgs.locale, "audioFellBackTo96Kbps", nil)
 }
 
-// AudioQuality says "音质设置"
-// in the language the app shows.
-func AudioQuality() string {
-	return Catalog.Say("audioQuality", nil)
-}
-
-// AudioQuality says "音质设置"
-// in the language of msgs.
-func (msgs Messages) AudioQuality() string {
-	return Catalog.Format(msgs.locale, "audioQuality", nil)
-}
-
-// AudioQualityHint says "AAC 128 kbps 自适应流（边下边播），不可用时回退 96 kbps。"
-// in the language the app shows.
-func AudioQualityHint() string {
-	return Catalog.Say("audioQualityHint", nil)
-}
-
-// AudioQualityHint says "AAC 128 kbps 自适应流（边下边播），不可用时回退 96 kbps。"
-// in the language of msgs.
-func (msgs Messages) AudioQualityHint() string {
-	return Catalog.Format(msgs.locale, "audioQualityHint", nil)
-}
-
 // AutoChecksHint says "开启后每天自动检查一次。"
 // in the language the app shows.
 func AutoChecksHint() string {

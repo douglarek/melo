@@ -7,8 +7,6 @@
   "appearance": "Appearance",
   "artists": "Artists",
   "audioFellBackTo96Kbps": "Audio fell back to 96 kbps",
-  "audioQuality": "Audio quality",
-  "audioQualityHint": "AAC 128 kbps adaptive streaming (played as it downloads), falling back to 96 kbps.",
   "autoChecksHint": "Checks once a day when on.",
   "autoChecksToggle": "Check for updates automatically",
   "autoPlaylist": "Auto playlist",
