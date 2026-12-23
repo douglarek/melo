@@ -92,3 +92,50 @@ func TestCreatePlaylistPayload(t *testing.T) {
 		t.Fatalf("videoIds = %#v, want vid1", body["videoIds"])
 	}
 }
+
+func TestRemoveFromPlaylistPayload(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		setID    string
+		action   string
+		wantSet  string
+		hasSetID bool
+	}{
+		{name: "entry setVideoId", setID: "set1", action: "ACTION_REMOVE_VIDEO", wantSet: "set1", hasSetID: true},
+		{name: "by video id", action: "ACTION_REMOVE_VIDEO_BY_VIDEO_ID"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := NewClient()
+			var body map[string]any
+			old := c.SetTestTransport(roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if !strings.HasSuffix(req.URL.Path, "/browse/edit_playlist") {
+					t.Errorf("path = %q, want browse/edit_playlist", req.URL.Path)
+				}
+				if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+					t.Errorf("decode request: %v", err)
+				}
+				return writeResponse(`{"status":"STATUS_SUCCEEDED"}`), nil
+			}))
+			defer old()
+
+			if err := c.RemoveFromPlaylist(t.Context(), "VLPL123", "vid1", tc.setID); err != nil {
+				t.Fatalf("RemoveFromPlaylist: %v", err)
+			}
+			if body["playlistId"] != "PL123" {
+				t.Fatalf("playlistId = %v, want the unprefixed PL123", body["playlistId"])
+			}
+			actions, ok := body["actions"].([]any)
+			if !ok || len(actions) != 1 {
+				t.Fatalf("actions = %#v, want one action", body["actions"])
+			}
+			action, _ := actions[0].(map[string]any)
+			if action["action"] != tc.action || action["removedVideoId"] != "vid1" {
+				t.Fatalf("action = %#v, want %s vid1", action, tc.action)
+			}
+			gotSet, hasSet := action["setVideoId"]
+			if hasSet != tc.hasSetID || (tc.hasSetID && gotSet != tc.wantSet) {
+				t.Fatalf("setVideoId = %v (present %v), want %q (present %v)", gotSet, hasSet, tc.wantSet, tc.hasSetID)
+			}
+		})
+	}
+}

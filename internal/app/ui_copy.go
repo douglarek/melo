@@ -24,7 +24,11 @@ func (a *app) trackMenu(t ytmusic.Track) func(*ui.Menu) {
 }
 
 func (a *app) trackMenuWithList(t ytmusic.Track, playList func(), playListLabel string) func(*ui.Menu) {
-	return a.trackMenuWithOptions(t, trackMenuOptions{playList: playList, playListLabel: playListLabel})
+	opts := trackMenuOptions{playList: playList, playListLabel: playListLabel}
+	if a.route.page == pagePlaylist && a.editablePlaylist(a.route.id) {
+		opts.removeFromPlaylist = a.route.id
+	}
+	return a.trackMenuWithOptions(t, opts)
 }
 
 func (a *app) trackMenuInQueue(t ytmusic.Track) func(*ui.Menu) {
@@ -32,9 +36,10 @@ func (a *app) trackMenuInQueue(t ytmusic.Track) func(*ui.Menu) {
 }
 
 type trackMenuOptions struct {
-	playList      func()
-	playListLabel string
-	inQueue       bool
+	playList           func()
+	playListLabel      string
+	inQueue            bool
+	removeFromPlaylist string
 }
 
 func (a *app) trackMenuWithOptions(t ytmusic.Track, opts trackMenuOptions) func(*ui.Menu) {
@@ -56,6 +61,11 @@ func (a *app) trackMenuWithOptions(t ytmusic.Track, opts trackMenuOptions) func(
 		m.Item(locales.AddToPlaylist()).OnClick(func() {
 			a.openPlaylistPicker(t)
 		})
+		if opts.removeFromPlaylist != "" {
+			m.Item(locales.RemoveFromPlaylist()).OnClick(func() {
+				a.removeTrackFromPlaylist(opts.removeFromPlaylist, t)
+			})
+		}
 		if a.cacheStateOf(t.ID) == cacheAbsent {
 			m.Item(locales.CacheSong()).OnClick(func() {
 				if n := a.cacheTracks([]ytmusic.Track{t}); n > 0 {

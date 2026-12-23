@@ -152,6 +152,7 @@ func (a *app) rememberTrackInPlaylist(playlistID string, track ytmusic.Track) {
 		if slices.ContainsFunc(pl.Tracks, func(t ytmusic.Track) bool { return t.ID == track.ID }) {
 			continue
 		}
+		track.SetVideoID = ""
 		pl.Tracks = append(pl.Tracks, track)
 		if pl.TrackCount > 0 {
 			pl.TrackCount++
@@ -175,6 +176,9 @@ func (a *app) rememberCreatedPlaylist(id, title string, track ytmusic.Track) {
 			Type:     "playlist",
 		})
 	}
+	// A new entry has no setVideoId of its own yet; the one that named the
+	// song in another playlist must not go with it.
+	track.SetVideoID = ""
 	a.playlists[id] = &ytmusic.Playlist{
 		ID:         id,
 		Title:      title,

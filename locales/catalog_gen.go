@@ -226,6 +226,42 @@ func (msgs Messages) SignInToAddToPlaylist() string {
 	return Catalog.Format(msgs.locale, "signInToAddToPlaylist", nil)
 }
 
+// RemoveFromPlaylist says "从此歌单移除"
+// in the language the app shows.
+func RemoveFromPlaylist() string {
+	return Catalog.Say("removeFromPlaylist", nil)
+}
+
+// RemoveFromPlaylist says "从此歌单移除"
+// in the language of msgs.
+func (msgs Messages) RemoveFromPlaylist() string {
+	return Catalog.Format(msgs.locale, "removeFromPlaylist", nil)
+}
+
+// RemovedFromPlaylist says "已从此歌单移除：%s"
+// in the language the app shows.
+func RemovedFromPlaylist() string {
+	return Catalog.Say("removedFromPlaylist", nil)
+}
+
+// RemovedFromPlaylist says "已从此歌单移除：%s"
+// in the language of msgs.
+func (msgs Messages) RemovedFromPlaylist() string {
+	return Catalog.Format(msgs.locale, "removedFromPlaylist", nil)
+}
+
+// RemoveFromPlaylistFailed says "移出歌单失败：%s"
+// in the language the app shows.
+func RemoveFromPlaylistFailed() string {
+	return Catalog.Say("removeFromPlaylistFailed", nil)
+}
+
+// RemoveFromPlaylistFailed says "移出歌单失败：%s"
+// in the language of msgs.
+func (msgs Messages) RemoveFromPlaylistFailed() string {
+	return Catalog.Format(msgs.locale, "removeFromPlaylistFailed", nil)
+}
+
 // AddToQueue says "加入待播清单"
 // in the language the app shows.
 func AddToQueue() string {

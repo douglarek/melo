@@ -464,12 +464,16 @@ func parseResponsiveAsCard(r map[string]any) CardItem {
 	thumbs := extractThumbnail(r)
 	thumbURL := BestThumbnail(thumbs)
 
-	var videoID string
+	var videoID, setVideoID string
 	if pid, ok := r["playlistItemData"].(map[string]any); ok {
 		videoID, _ = pid["videoId"].(string)
+		setVideoID, _ = pid["playlistSetVideoId"].(string)
 	}
 	if videoID == "" {
 		videoID = extractOverlayVideoID(r)
+	}
+	if setVideoID == "" {
+		setVideoID = playlistMenuSetVideoID(r)
 	}
 
 	var browseID, pageType string
@@ -529,6 +533,7 @@ func parseResponsiveAsCard(r map[string]any) CardItem {
 			Artists:    artists,
 			Video:      itemHasMusicVideo(r),
 			Podcast:    itemHasPodcastEpisode(r),
+			SetVideoID: setVideoID,
 		}
 	}
 
@@ -912,12 +917,16 @@ func parseTrackFromListItem(r map[string]any) Track {
 
 	durationMs := extractDuration(r, flexCols)
 
-	var videoID string
+	var videoID, setVideoID string
 	if pid, ok := r["playlistItemData"].(map[string]any); ok {
 		videoID, _ = pid["videoId"].(string)
+		setVideoID, _ = pid["playlistSetVideoId"].(string)
 	}
 	if videoID == "" {
 		videoID = extractOverlayVideoID(r)
+	}
+	if setVideoID == "" {
+		setVideoID = playlistMenuSetVideoID(r)
 	}
 
 	thumbs := extractThumbnail(r)
@@ -932,7 +941,27 @@ func parseTrackFromListItem(r map[string]any) Track {
 		Thumbnails: thumbs,
 		Video:      itemHasMusicVideo(r),
 		Podcast:    itemHasPodcastEpisode(r),
+		SetVideoID: setVideoID,
 	}
+}
+
+// playlistMenuSetVideoID reads a playlist entry's setVideoId from the edit
+// action its menu carries, for responses that leave it out of
+// playlistItemData.
+func playlistMenuSetVideoID(r map[string]any) string {
+	for _, it := range navSlice(r, "menu", "menuRenderer", "items") {
+		service := navMap(asMap(it), "menuServiceItemRenderer", "serviceEndpoint")
+		for _, act := range navSlice(service, "playlistEditEndpoint", "actions") {
+			action := asMap(act)
+			if action["action"] != "ACTION_REMOVE_VIDEO" {
+				continue
+			}
+			if id, _ := action["setVideoId"].(string); id != "" {
+				return id
+			}
+		}
+	}
+	return ""
 }
 
 // BrowseAlbum loads album metadata and track listing.

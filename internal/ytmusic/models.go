@@ -95,6 +95,9 @@ type Track struct {
 	Liked      bool        `json:"liked"`
 	Explicit   bool        `json:"explicit"`
 	Video      bool        `json:"video,omitempty"`
+	// SetVideoID names this entry in the playlist it was loaded from, when
+	// the playlist has the song more than once.
+	SetVideoID string `json:"setVideoId,omitempty"`
 	// Podcast marks an RSS-hosted podcast episode, whose sound YouTube
 	// serves from the show's feed rather than its own.
 	Podcast bool `json:"podcast,omitempty"`

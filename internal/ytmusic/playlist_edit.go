@@ -36,6 +36,42 @@ func (c *Client) AddToPlaylist(ctx context.Context, playlistID, videoID string) 
 	return nil
 }
 
+// RemoveFromPlaylist removes a video from a playlist of the signed-in
+// account. setVideoID names the particular entry when the playlist holds the
+// same video more than once; an empty one falls back to the video's ID.
+func (c *Client) RemoveFromPlaylist(ctx context.Context, playlistID, videoID, setVideoID string) error {
+	playlistID = strings.TrimPrefix(playlistID, "VL")
+	if playlistID == "" || videoID == "" {
+		return fmt.Errorf("playlist and video are required")
+	}
+	action := map[string]any{
+		"action":         "ACTION_REMOVE_VIDEO",
+		"removedVideoId": videoID,
+		"setVideoId":     setVideoID,
+	}
+	if setVideoID == "" {
+		action["action"] = "ACTION_REMOVE_VIDEO_BY_VIDEO_ID"
+		delete(action, "setVideoId")
+	}
+	data, err := c.post(ctx, "browse/edit_playlist", map[string]any{
+		"playlistId": playlistID,
+		"actions":    []any{action},
+	}, nil)
+	if err != nil {
+		return err
+	}
+	var result struct {
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(data, &result); err != nil {
+		return fmt.Errorf("playlist edit response: %w", err)
+	}
+	if result.Status != "STATUS_SUCCEEDED" {
+		return fmt.Errorf("playlist edit: %s", playlistWriteFailure(data, result.Status))
+	}
+	return nil
+}
+
 // CreatePlaylist creates a private playlist of the signed-in account. Any
 // videoIDs are put in it as it is made, saving a second edit request.
 func (c *Client) CreatePlaylist(ctx context.Context, title string, videoIDs ...string) (string, error) {

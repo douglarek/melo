@@ -738,3 +738,47 @@ func TestParseTwoRowItemKeepsLinkedArtist(t *testing.T) {
 		t.Fatalf("artists = %+v, want the linked name", item.Artists)
 	}
 }
+
+// A playlist response names the entry to remove when the song is there more
+// than once. The entry is in playlistItemData, or in the edit menu when the
+// response leaves it out.
+func TestPlaylistTrackKeepsItsSetVideoID(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{
+			name: "playlist item data",
+			raw: `{
+				"flexColumns": [{"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "晴天"}]}}}],
+				"playlistItemData": {"videoId": "vid1", "playlistSetVideoId": "from-data"}
+			}`,
+			want: "from-data",
+		},
+		{
+			name: "edit menu",
+			raw: `{
+				"flexColumns": [{"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "晴天"}]}}}],
+				"playlistItemData": {"videoId": "vid1"},
+				"menu": {"menuRenderer": {"items": [{"menuServiceItemRenderer": {"serviceEndpoint": {
+					"playlistEditEndpoint": {"actions": [{
+						"action": "ACTION_REMOVE_VIDEO", "removedVideoId": "vid1", "setVideoId": "from-menu"
+					}]}
+				}}}]}}
+			}`,
+			want: "from-menu",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var r map[string]any
+			if err := json.Unmarshal([]byte(tc.raw), &r); err != nil {
+				t.Fatal(err)
+			}
+			got := parseTrackFromListItem(r)
+			if got.ID != "vid1" || got.SetVideoID != tc.want {
+				t.Fatalf("track = id %q setVideoId %q, want vid1 %q", got.ID, got.SetVideoID, tc.want)
+			}
+		})
+	}
+}
