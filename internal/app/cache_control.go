@@ -27,6 +27,9 @@ func (a *app) maintenanceLoop(ctx context.Context) {
 		case <-ticker.C:
 			a.savePlayerSession()
 			a.maintainCache()
+			// A streaming download can finish a track behind the queue's
+			// back; let the rows pick its cached mark up.
+			a.postQuiet(a.refreshCacheMarks)
 		}
 	}
 }
@@ -57,6 +60,7 @@ func (a *app) applyCacheLimit() {
 	limit := cacheLimitBytes(a.settings.CacheMB)
 	a.pl.Cache.SetLimit(limit)
 	if limit == 0 {
+		a.cancelCacheQueue()
 		a.maintainCache()
 	}
 }

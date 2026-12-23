@@ -614,6 +614,59 @@ func TestOpenStreamingMP4FragmentedDashRangeOnly(t *testing.T) {
 	}
 }
 
+// TestDownloadToFileWritesOnlyWhenComplete: the cached download reads its
+// ranges like a streamed one, and only puts the finished audio in place.
+func TestDownloadToFileWritesOnlyWhenComplete(t *testing.T) {
+	data := bytes.Repeat([]byte("0123456789abcdef"), 20<<10)
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		spec, ok := strings.CutPrefix(r.Header.Get("Range"), "bytes=")
+		if !ok {
+			http.Error(w, "a full GET is not expected", http.StatusForbidden)
+			return
+		}
+		startStr, endStr, ok := strings.Cut(spec, "-")
+		if !ok {
+			http.Error(w, "bad range", http.StatusBadRequest)
+			return
+		}
+		start, err1 := strconv.ParseInt(startStr, 10, 64)
+		end, err2 := strconv.ParseInt(endStr, 10, 64)
+		if err1 != nil || err2 != nil || start < 0 || end < start || end >= int64(len(data)) {
+			http.Error(w, "range out of bounds", http.StatusRequestedRangeNotSatisfiable)
+			return
+		}
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(data)))
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write(data[start : end+1])
+	}))
+	t.Cleanup(srv.Close)
+
+	dest := filepath.Join(t.TempDir(), "track.mp4")
+	var last int64
+	err := DownloadToFile(t.Context(), srv.URL, dest, int64(len(data)), func(n int64) { last = n })
+	if err != nil {
+		t.Fatalf("DownloadToFile: %v", err)
+	}
+	got, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, data) {
+		t.Fatalf("cached %d bytes, want %d", len(got), len(data))
+	}
+	if last != int64(len(data)) {
+		t.Fatalf("progress stopped at %d, want %d", last, len(data))
+	}
+	if _, err := os.Stat(dest + ".cache.part"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the temporary part is still there: %v", err)
+	}
+	if requests.Load() < 2 {
+		t.Fatalf("range requests = %d, want the chunked path", requests.Load())
+	}
+}
+
 // TestDownloadChunksRefusesATruncatedChunk: a range answered short leaves no
 // complete file behind, so a truncated track is never played from the cache.
 func TestDownloadChunksRefusesATruncatedChunk(t *testing.T) {

@@ -2913,3 +2913,219 @@ func UpdateDownloadOpened() string {
 func (msgs Messages) UpdateDownloadOpened() string {
 	return Catalog.Format(msgs.locale, "updateDownloadOpened", nil)
 }
+
+// CacheSong says "缓存歌曲"
+// in the language the app shows.
+func CacheSong() string {
+	return Catalog.Say("cacheSong", nil)
+}
+
+// CacheSong says "缓存歌曲"
+// in the language of msgs.
+func (msgs Messages) CacheSong() string {
+	return Catalog.Format(msgs.locale, "cacheSong", nil)
+}
+
+// CacheAlbum says "缓存专辑"
+// in the language the app shows.
+func CacheAlbum() string {
+	return Catalog.Say("cacheAlbum", nil)
+}
+
+// CacheAlbum says "缓存专辑"
+// in the language of msgs.
+func (msgs Messages) CacheAlbum() string {
+	return Catalog.Format(msgs.locale, "cacheAlbum", nil)
+}
+
+// CachePlaylist says "缓存歌单"
+// in the language the app shows.
+func CachePlaylist() string {
+	return Catalog.Say("cachePlaylist", nil)
+}
+
+// CachePlaylist says "缓存歌单"
+// in the language of msgs.
+func (msgs Messages) CachePlaylist() string {
+	return Catalog.Format(msgs.locale, "cachePlaylist", nil)
+}
+
+// UncacheSong says "取消缓存"
+// in the language the app shows.
+func UncacheSong() string {
+	return Catalog.Say("uncacheSong", nil)
+}
+
+// UncacheSong says "取消缓存"
+// in the language of msgs.
+func (msgs Messages) UncacheSong() string {
+	return Catalog.Format(msgs.locale, "uncacheSong", nil)
+}
+
+// Cached says "已缓存"
+// in the language the app shows.
+func Cached() string {
+	return Catalog.Say("cached", nil)
+}
+
+// Cached says "已缓存"
+// in the language of msgs.
+func (msgs Messages) Cached() string {
+	return Catalog.Format(msgs.locale, "cached", nil)
+}
+
+// Caching says "缓存中"
+// in the language the app shows.
+func Caching() string {
+	return Catalog.Say("caching", nil)
+}
+
+// Caching says "缓存中"
+// in the language of msgs.
+func (msgs Messages) Caching() string {
+	return Catalog.Format(msgs.locale, "caching", nil)
+}
+
+// CacheWaiting says "等待中"
+// in the language the app shows.
+func CacheWaiting() string {
+	return Catalog.Say("cacheWaiting", nil)
+}
+
+// CacheWaiting says "等待中"
+// in the language of msgs.
+func (msgs Messages) CacheWaiting() string {
+	return Catalog.Format(msgs.locale, "cacheWaiting", nil)
+}
+
+// CacheQueuedNotice says "已加入缓存队列：%d 首"
+// in the language the app shows.
+func CacheQueuedNotice() string {
+	return Catalog.Say("cacheQueuedNotice", nil)
+}
+
+// CacheQueuedNotice says "已加入缓存队列：%d 首"
+// in the language of msgs.
+func (msgs Messages) CacheQueuedNotice() string {
+	return Catalog.Format(msgs.locale, "cacheQueuedNotice", nil)
+}
+
+// CacheNothingToDo says "没有需要缓存的歌曲"
+// in the language the app shows.
+func CacheNothingToDo() string {
+	return Catalog.Say("cacheNothingToDo", nil)
+}
+
+// CacheNothingToDo says "没有需要缓存的歌曲"
+// in the language of msgs.
+func (msgs Messages) CacheNothingToDo() string {
+	return Catalog.Format(msgs.locale, "cacheNothingToDo", nil)
+}
+
+// CacheUnavailable says "缓存已关闭，请在设置中开启"
+// in the language the app shows.
+func CacheUnavailable() string {
+	return Catalog.Say("cacheUnavailable", nil)
+}
+
+// CacheUnavailable says "缓存已关闭，请在设置中开启"
+// in the language of msgs.
+func (msgs Messages) CacheUnavailable() string {
+	return Catalog.Format(msgs.locale, "cacheUnavailable", nil)
+}
+
+// CacheFailed says "缓存《%s》失败"
+// in the language the app shows.
+func CacheFailed() string {
+	return Catalog.Say("cacheFailed", nil)
+}
+
+// CacheFailed says "缓存《%s》失败"
+// in the language of msgs.
+func (msgs Messages) CacheFailed() string {
+	return Catalog.Format(msgs.locale, "cacheFailed", nil)
+}
+
+// CacheFinished says "缓存完成"
+// in the language the app shows.
+func CacheFinished() string {
+	return Catalog.Say("cacheFinished", nil)
+}
+
+// CacheFinished says "缓存完成"
+// in the language of msgs.
+func (msgs Messages) CacheFinished() string {
+	return Catalog.Format(msgs.locale, "cacheFinished", nil)
+}
+
+// CacheResumeTitle says "继续上次的缓存？"
+// in the language the app shows.
+func CacheResumeTitle() string {
+	return Catalog.Say("cacheResumeTitle", nil)
+}
+
+// CacheResumeTitle says "继续上次的缓存？"
+// in the language of msgs.
+func (msgs Messages) CacheResumeTitle() string {
+	return Catalog.Format(msgs.locale, "cacheResumeTitle", nil)
+}
+
+// CacheResumeBody says "上次还有 %d 首歌曲没缓存完。"
+// in the language the app shows.
+func CacheResumeBody() string {
+	return Catalog.Say("cacheResumeBody", nil)
+}
+
+// CacheResumeBody says "上次还有 %d 首歌曲没缓存完。"
+// in the language of msgs.
+func (msgs Messages) CacheResumeBody() string {
+	return Catalog.Format(msgs.locale, "cacheResumeBody", nil)
+}
+
+// CacheResumeContinue says "继续缓存"
+// in the language the app shows.
+func CacheResumeContinue() string {
+	return Catalog.Say("cacheResumeContinue", nil)
+}
+
+// CacheResumeContinue says "继续缓存"
+// in the language of msgs.
+func (msgs Messages) CacheResumeContinue() string {
+	return Catalog.Format(msgs.locale, "cacheResumeContinue", nil)
+}
+
+// CacheResumeDiscard says "不继续"
+// in the language the app shows.
+func CacheResumeDiscard() string {
+	return Catalog.Say("cacheResumeDiscard", nil)
+}
+
+// CacheResumeDiscard says "不继续"
+// in the language of msgs.
+func (msgs Messages) CacheResumeDiscard() string {
+	return Catalog.Format(msgs.locale, "cacheResumeDiscard", nil)
+}
+
+// CacheNotifyTitle says "正在缓存 %d 首歌曲"
+// in the language the app shows.
+func CacheNotifyTitle() string {
+	return Catalog.Say("cacheNotifyTitle", nil)
+}
+
+// CacheNotifyTitle says "正在缓存 %d 首歌曲"
+// in the language of msgs.
+func (msgs Messages) CacheNotifyTitle() string {
+	return Catalog.Format(msgs.locale, "cacheNotifyTitle", nil)
+}
+
+// CacheNotifyWaiting says "另有 %d 首等待中"
+// in the language the app shows.
+func CacheNotifyWaiting() string {
+	return Catalog.Say("cacheNotifyWaiting", nil)
+}
+
+// CacheNotifyWaiting says "另有 %d 首等待中"
+// in the language of msgs.
+func (msgs Messages) CacheNotifyWaiting() string {
+	return Catalog.Format(msgs.locale, "cacheNotifyWaiting", nil)
+}

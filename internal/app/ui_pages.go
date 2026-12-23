@@ -1565,6 +1565,9 @@ func (a *app) renderTrackRow(tracks []ytmusic.Track, idx int, cur *ytmusic.Track
 			})
 		})
 
+		// What the cache is doing with this song, when it is doing anything.
+		a.cacheBadge(t.ID, p.muted)
+
 		// Duration
 		durStr := t.DurationString()
 		if t.DurationMs <= 0 {

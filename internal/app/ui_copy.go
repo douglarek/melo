@@ -56,6 +56,18 @@ func (a *app) trackMenuWithOptions(t ytmusic.Track, opts trackMenuOptions) func(
 		m.Item(locales.AddToPlaylist()).OnClick(func() {
 			a.openPlaylistPicker(t)
 		})
+		if a.cacheStateOf(t.ID) == cacheAbsent {
+			m.Item(locales.CacheSong()).OnClick(func() {
+				if n := a.cacheTracks([]ytmusic.Track{t}); n > 0 {
+					c.Toast(fmt.Sprintf(locales.CacheQueuedNotice(), n))
+				}
+				a.touch()
+			})
+		} else {
+			m.Item(locales.UncacheSong()).OnClick(func() {
+				a.uncacheTrack(t.ID)
+			})
+		}
 		m.Separator()
 
 		fallback := ytmusic.SearchArtists
@@ -127,10 +139,18 @@ func (a *app) cardMenu(item ytmusic.CardItem) func(*ui.Menu) {
 				a.playPlaylistCard(item)
 				a.touch()
 			})
+			m.Item(locales.CachePlaylist()).OnClick(func() {
+				a.cachePlaylistByID(item.ID)
+				a.touch()
+			})
 			playable = true
 		case "album":
 			m.Item(locales.PlayThisAlbum()).OnClick(func() {
 				a.playAlbumCard(item)
+				a.touch()
+			})
+			m.Item(locales.CacheAlbum()).OnClick(func() {
+				a.cacheAlbumByID(item.ID)
 				a.touch()
 			})
 			playable = true
@@ -165,13 +185,19 @@ func (a *app) cardMenu(item ytmusic.CardItem) func(*ui.Menu) {
 	}
 }
 
-func (a *app) playlistMenu(title string, play func()) func(*ui.Menu) {
+func (a *app) playlistMenu(title string, play, cache func()) func(*ui.Menu) {
 	c := ui.Current()
 	return func(m *ui.Menu) {
 		m.Item(locales.PlayThisPlaylist()).OnClick(func() {
 			play()
 			a.touch()
 		})
+		if cache != nil {
+			m.Item(locales.CachePlaylist()).OnClick(func() {
+				cache()
+				a.touch()
+			})
+		}
 		m.Separator()
 		m.Item(locales.CopyPlaylistName()).OnClick(func() {
 			c.Clipboard().SetText(title)

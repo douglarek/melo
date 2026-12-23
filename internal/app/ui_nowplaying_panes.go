@@ -206,6 +206,7 @@ func (a *app) npTrackRow(key string, t ytmusic.Track, playing bool, inQueue bool
 		if playing {
 			ui.Icon(iconVolume).Style(s.Width(14), s.Height(14), s.TextColor(npWhite.Alpha(0.75)))
 		}
+		a.cacheBadge(t.ID, npWhite.Alpha(0.5))
 		if t.DurationMs > 0 {
 			ui.Text(t.DurationString()).Style(s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(npWhite.Alpha(0.4)))
 		}

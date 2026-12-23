@@ -226,6 +226,7 @@ func (a *app) settingsModalView() {
 							ui.Spacer()
 							clearBtn := ui.Row().Key("clear-cache-btn").Style(s.Height(30), s.Radius(15), s.Background(p.card), s.Padding(0, 12), s.Align(s.Center), s.Cursor(s.CursorPointer))
 							clearBtn.OnClick(func() {
+								a.cancelCacheQueue()
 								if a.pl != nil && a.pl.Cache != nil {
 									keep := ""
 									if cur := a.pl.Current(); cur != nil {

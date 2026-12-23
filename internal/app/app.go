@@ -143,6 +143,19 @@ type app struct {
 	playlistName           *ui.Signal[string]
 	playlistPickerScroll   *ui.ScrollState
 
+	// Caching queue: what the user asked to keep, the songs downloading
+	// now, and the ones waiting their turn.
+	cacheMu      sync.Mutex
+	cacheSaveMu  sync.Mutex
+	cacheWait    []ytmusic.Track
+	cacheQueued  map[string]bool
+	cacheActive  map[string]*cacheJob
+	cacheRunning int
+	cacheResume  bool
+	cacheSig     *ui.Signal[uint64]
+	cacheNote    *mygo.Notification
+	cacheNoteKey string
+
 	// Content data
 	homeSections    []ytmusic.Section
 	homeLoading     bool
@@ -394,6 +407,13 @@ func (a *app) initView() {
 	a.pageSig = ui.NewSignal(uint64(0))
 	a.lyricSig = ui.NewSignal(uint64(0))
 	a.chromeSig = ui.NewSignal(uint64(0))
+	a.cacheSig = ui.NewSignal(uint64(0))
+	if a.cacheQueued == nil {
+		a.cacheQueued = map[string]bool{}
+	}
+	if a.cacheActive == nil {
+		a.cacheActive = map[string]*cacheJob{}
+	}
 	a.volSig = ui.NewSignal(float64(0))
 	a.mobileMenuShown = ui.NewSignal(false)
 	a.drawerShown = ui.NewSignal(false)
@@ -614,6 +634,7 @@ func Run() error {
 				a.pl.Cache.Clear()
 			}
 		})
+		a.restoreCacheQueue()
 		a.restorePlayerSession()
 		a.boot()
 		go a.playerTickerLoop(a.ctx)

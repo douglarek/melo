@@ -93,6 +93,32 @@ func (c *Cache) Path(videoID, ext string) string {
 	return filepath.Join(c.dir, videoID+"."+ext)
 }
 
+// HasAudio reports whether videoID's audio is fully cached. A download in
+// progress lives under another name and is not counted.
+func (c *Cache) HasAudio(videoID string) bool {
+	if c == nil {
+		return false
+	}
+	fi, err := os.Stat(filepath.Join(c.dir, sanitizeID(videoID)+".mp4"))
+	return err == nil && fi.Size() > 0
+}
+
+// RemoveAudio removes a track's cached audio and an unfinished cached
+// download of it, reporting whether anything was removed.
+func (c *Cache) RemoveAudio(videoID string) bool {
+	if c == nil {
+		return false
+	}
+	base := filepath.Join(c.dir, sanitizeID(videoID))
+	removed := false
+	for _, path := range []string{base + ".mp4", base + ".mp4.cache.part"} {
+		if err := os.Remove(path); err == nil {
+			removed = true
+		}
+	}
+	return removed
+}
+
 // sanitizeID returns a video id that names a file of the cache's directory.
 func sanitizeID(videoID string) string {
 	videoID = filepath.Base(strings.TrimSpace(videoID))

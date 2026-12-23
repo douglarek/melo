@@ -832,7 +832,14 @@ func (c *downloadCloser) Close() error {
 }
 
 func startDownload(ctx context.Context, u string, destPath string, contentLength int64) (*download, error) {
-	partPath := destPath + ".part"
+	return startDownloadAt(ctx, u, destPath, destPath+".part", contentLength)
+}
+
+// startDownloadAt starts a download writing to partPath and publishing
+// destPath when the whole body arrived. The part path is separate so that a
+// cached download and a streaming one of the same track never write the same
+// file.
+func startDownloadAt(ctx context.Context, u, destPath, partPath string, contentLength int64) (*download, error) {
 	f, err := os.Create(partPath)
 	if err != nil {
 		return nil, err
@@ -1288,36 +1295,38 @@ func openStreamingMP4(ctx context.Context, u string, cachePath string, durationM
 	}, nil
 }
 
-// DownloadToFile downloads url directly to destPath.
-func DownloadToFile(ctx context.Context, u string, destPath string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+// DownloadToFile downloads the audio at u to destPath through a temporary
+// sibling, calling progress with the bytes written so far. The file appears
+// at destPath only once the whole body arrived. The download reuses the
+// chunked path of a streamed track, so a fresh media URL that refuses its
+// first ranges is retried rather than lost.
+func DownloadToFile(ctx context.Context, u, destPath string, contentLength int64, progress func(int64)) error {
+	dl, err := startDownloadAt(ctx, u, destPath, destPath+".cache.part", contentLength)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("User-Agent", directMediaUserAgent)
-
-	resp, err := directMediaClient.Do(req)
-	if err != nil {
-		return err
+	tick := time.NewTicker(200 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		dl.mu.Lock()
+		n, done, dlErr := dl.n, dl.done, dl.err
+		dl.mu.Unlock()
+		if progress != nil {
+			progress(n)
+		}
+		if done {
+			if dlErr != nil {
+				dl.close(true)
+				return dlErr
+			}
+			dl.close(false)
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			dl.close(true)
+			return ctx.Err()
+		case <-tick.C:
+		}
 	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 400 {
-		return fmt.Errorf("download HTTP %d", resp.StatusCode)
-	}
-
-	partPath := destPath + ".part"
-	out, err := os.Create(partPath)
-	if err != nil {
-		return err
-	}
-
-	_, err = io.Copy(out, resp.Body)
-	out.Close()
-	if err != nil {
-		_ = os.Remove(partPath)
-		return err
-	}
-
-	return os.Rename(partPath, destPath)
 }
