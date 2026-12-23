@@ -225,7 +225,11 @@ internal object MediaPlayback {
         }
     }
 
-    fun onServiceStopped() {
+    fun onServiceDestroyed() {
+        if (hasTrack) {
+            command("pause")
+            clear()
+        }
         serviceStarted = false
     }
 
@@ -509,8 +513,21 @@ class MediaPlaybackService : Service() {
         return START_NOT_STICKY
     }
 
+    /**
+     * stopWithTask normally stops the service without calling this; Android
+     * builds that still deliver the callback get the same cleanup here.
+     * Swiping the app's task away is the user ending it, not a request to
+     * keep a headless playback service alive.
+     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        MediaPlayback.command("pause")
+        MediaPlayback.clear()
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
-        MediaPlayback.onServiceStopped()
+        MediaPlayback.onServiceDestroyed()
         super.onDestroy()
     }
 }

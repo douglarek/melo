@@ -1,11 +1,41 @@
 package mediasession
 
 import (
+	"encoding/json"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo"
 )
+
+func TestAndroidPlaybackServiceStopsWithTask(t *testing.T) {
+	data, err := os.ReadFile("mygo-plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct {
+		Mobile struct {
+			Android struct {
+				Application []string `json:"application"`
+			} `json:"android"`
+		} `json:"mobile"`
+	}
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range manifest.Mobile.Android.Application {
+		if !strings.Contains(entry, `android:name="dev.mygo.MediaPlaybackService"`) {
+			continue
+		}
+		if strings.Contains(entry, `android:stopWithTask="true"`) {
+			return
+		}
+		t.Fatalf("the media playback service should stop with its task: %s", entry)
+	}
+	t.Fatal("the media playback service is not declared in mygo-plugin.json")
+}
 
 func TestDecodeCommand(t *testing.T) {
 	tests := []struct {
