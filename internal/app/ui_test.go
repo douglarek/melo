@@ -1724,6 +1724,12 @@ func TestNowPlayingRelatedTab(t *testing.T) {
 		}
 	}
 
+	tt.RightClickAt(pointAt(t, tt, "推荐歌单"))
+	if !slices.Contains(tt.Menu(), locales.PlayThisPlaylist()) {
+		t.Fatalf("a related playlist card has no play action: %v", tt.Menu())
+	}
+	tt.CloseMenu()
+
 	if err := tt.Click("相关歌曲"); err != nil {
 		t.Fatalf("click related track failed: %v", err)
 	}

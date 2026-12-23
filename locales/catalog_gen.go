@@ -142,6 +142,30 @@ func (msgs Messages) CreatingPlaylist() string {
 	return Catalog.Format(msgs.locale, "creatingPlaylist", nil)
 }
 
+// CouldNotLoadAlbum says "无法加载专辑"
+// in the language the app shows.
+func CouldNotLoadAlbum() string {
+	return Catalog.Say("couldNotLoadAlbum", nil)
+}
+
+// CouldNotLoadAlbum says "无法加载专辑"
+// in the language of msgs.
+func (msgs Messages) CouldNotLoadAlbum() string {
+	return Catalog.Format(msgs.locale, "couldNotLoadAlbum", nil)
+}
+
+// CouldNotLoadPlaylist says "无法加载歌单"
+// in the language the app shows.
+func CouldNotLoadPlaylist() string {
+	return Catalog.Say("couldNotLoadPlaylist", nil)
+}
+
+// CouldNotLoadPlaylist says "无法加载歌单"
+// in the language of msgs.
+func (msgs Messages) CouldNotLoadPlaylist() string {
+	return Catalog.Format(msgs.locale, "couldNotLoadPlaylist", nil)
+}
+
 // NewPlaylist says "新建歌单"
 // in the language the app shows.
 func NewPlaylist() string {

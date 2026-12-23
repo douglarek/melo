@@ -305,19 +305,11 @@ func (a *app) npRelatedCards(items []ytmusic.CardItem, paneW float32) {
 }
 
 func (a *app) npRelatedCard(key string, item ytmusic.CardItem, width float32) {
-	card := ui.Column().Key(key).Style(s.Width(width), s.Gap(8), s.Cursor(s.CursorPointer))
+	card := ui.Column().Key(key).Style(s.Width(width), s.Gap(8), s.Cursor(s.CursorPointer)).ContextMenu(a.cardMenu(item))
 	card.OnClick(func() {
 		a.closeNowPlaying()
-		switch item.Type {
-		case "playlist":
-			a.open(route{page: pagePlaylist, id: item.ID})
-		case "album":
-			a.open(route{page: pageAlbum, id: item.ID})
-		case "artist":
-			a.open(route{page: pageArtist, id: item.ID})
-		case "podcast":
-			a.open(route{page: pagePlaylist, id: item.ID})
-		}
+		a.openCard(item)
+		a.touch()
 	})
 	card.Children(func() {
 		a.coverImageTinted(item.Thumbnail, width, 10, true, npCard, npWhite.Alpha(0.35))

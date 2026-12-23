@@ -776,34 +776,9 @@ func cardGridLayout(available float32, narrow bool, gap float32) (int, float32) 
 func (a *app) renderCardAt(item ytmusic.CardItem, loadArt bool, width float32) {
 	p := a.pal
 
-	card := ui.Column().Style(style.Width(width), style.Gap(8), style.Cursor(style.CursorPointer)).ContextMenu(a.cardCopyMenu(item))
+	card := ui.Column().Style(style.Width(width), style.Gap(8), style.Cursor(style.CursorPointer)).ContextMenu(a.cardMenu(item))
 	card.OnClick(func() {
-		switch item.Type {
-		case "track":
-			if item.Track != nil {
-				a.playTrackNow(*item.Track)
-			} else {
-				a.playTrackNow(ytmusic.Track{ID: item.ID, Title: item.Title})
-			}
-		case "playlist":
-			if isLikedPlaylistID(item.ID) {
-				a.open(route{page: pageLiked})
-			} else {
-				a.open(route{page: pagePlaylist, id: item.ID})
-			}
-		case "album":
-			a.open(route{page: pageAlbum, id: item.ID})
-		case "artist":
-			a.open(route{page: pageArtist, id: item.ID})
-		case "podcast":
-			a.open(route{page: pagePlaylist, id: item.ID})
-		case "profile":
-			a.openSettings()
-		default:
-			if item.Track != nil {
-				a.playTrackNow(*item.Track)
-			}
-		}
+		a.openCard(item)
 		a.touch()
 	})
 

@@ -9,6 +9,8 @@
   "createPlaylistAndAdd": "Create and add",
   "createPlaylistFailed": "Couldn't create the playlist: %s",
   "creatingPlaylist": "Creating playlist…",
+  "couldNotLoadAlbum": "Could not load the album",
+  "couldNotLoadPlaylist": "Could not load the playlist",
   "newPlaylist": "New playlist",
   "newPlaylistName": "Playlist name",
   "noPlaylistsToAddTo": "No playlists yet. Create one below.",

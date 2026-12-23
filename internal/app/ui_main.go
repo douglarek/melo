@@ -209,7 +209,7 @@ func (a *app) raiseToasts(c *ui.Context) {
 }
 
 // sidebarPlaylist is one entry under 我的歌单: its page opens on a click.
-func (a *app) sidebarPlaylist(key, label string, active bool, open func()) {
+func (a *app) sidebarPlaylist(key, label string, active bool, open, play func()) {
 	p := a.pal
 	bg, col := style.Transparent, p.muted
 	weight := style.Regular
@@ -224,7 +224,7 @@ func (a *app) sidebarPlaylist(key, label string, active bool, open func()) {
 	if !active {
 		attrs = append(attrs, style.Hover(style.Background(p.hover)))
 	}
-	b := ui.Row().Key(key).Style(attrs...).ContextMenu(a.playlistCopyMenu(label))
+	b := ui.Row().Key(key).Style(attrs...).ContextMenu(a.playlistMenu(label, play))
 	b.OnClick(func() {
 		open()
 		a.touch()
@@ -622,6 +622,8 @@ func (a *app) sidebar(c *ui.Context, drag bool) {
 				if a.profile != nil {
 					a.sidebarPlaylist("side-liked", locales.LikedMusicCached(), a.route.page == pageLiked, func() {
 						a.open(route{page: pageLiked})
+					}, func() {
+						a.playPlaylistByID("LM")
 					})
 				}
 				for _, pl := range a.libraryPlaylists {
@@ -631,6 +633,8 @@ func (a *app) sidebar(c *ui.Context, drag bool) {
 					}
 					a.sidebarPlaylist("side-pl-"+item.ID, item.Title, a.route.page == pagePlaylist && a.route.id == item.ID, func() {
 						a.open(route{page: pagePlaylist, id: item.ID})
+					}, func() {
+						a.playPlaylistByID(item.ID)
 					})
 				}
 				if a.libraryLoading {

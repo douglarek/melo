@@ -105,9 +105,51 @@ func (a *app) trackMenuWithOptions(t ytmusic.Track, opts trackMenuOptions) func(
 	}
 }
 
-func (a *app) cardCopyMenu(item ytmusic.CardItem) func(*ui.Menu) {
+func (a *app) cardMenu(item ytmusic.CardItem) func(*ui.Menu) {
+	if item.Type == "track" || item.Track != nil {
+		track := ytmusic.Track{
+			ID:        item.ID,
+			Title:     item.Title,
+			Thumbnail: item.Thumbnail,
+			Artists:   item.Artists,
+		}
+		if item.Track != nil {
+			track = *item.Track
+		}
+		return a.trackMenu(track)
+	}
 	c := ui.Current()
 	return func(m *ui.Menu) {
+		playable := false
+		switch item.Type {
+		case "playlist":
+			m.Item(locales.PlayThisPlaylist()).OnClick(func() {
+				a.playPlaylistCard(item)
+				a.touch()
+			})
+			playable = true
+		case "album":
+			m.Item(locales.PlayThisAlbum()).OnClick(func() {
+				a.playAlbumCard(item)
+				a.touch()
+			})
+			playable = true
+		case "podcast":
+			m.Item(locales.PlayThisPodcast()).OnClick(func() {
+				a.playPlaylistCard(item)
+				a.touch()
+			})
+			playable = true
+		case "artist":
+			m.Item(fmt.Sprintf(locales.GoToArtist(), item.Title)).OnClick(func() {
+				a.openCard(item)
+				a.touch()
+			})
+			playable = true
+		}
+		if playable {
+			m.Separator()
+		}
 		m.Item(locales.CopyTitle()).OnClick(func() {
 			c.Clipboard().SetText(item.Title)
 		})
@@ -123,9 +165,14 @@ func (a *app) cardCopyMenu(item ytmusic.CardItem) func(*ui.Menu) {
 	}
 }
 
-func (a *app) playlistCopyMenu(title string) func(*ui.Menu) {
+func (a *app) playlistMenu(title string, play func()) func(*ui.Menu) {
 	c := ui.Current()
 	return func(m *ui.Menu) {
+		m.Item(locales.PlayThisPlaylist()).OnClick(func() {
+			play()
+			a.touch()
+		})
+		m.Separator()
 		m.Item(locales.CopyPlaylistName()).OnClick(func() {
 			c.Clipboard().SetText(title)
 		})

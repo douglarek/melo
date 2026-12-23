@@ -9,6 +9,8 @@
   "createPlaylistAndAdd": "新建并添加",
   "createPlaylistFailed": "新建歌单失败：%s",
   "creatingPlaylist": "正在新建歌单…",
+  "couldNotLoadAlbum": "无法加载专辑",
+  "couldNotLoadPlaylist": "无法加载歌单",
   "newPlaylist": "新建歌单",
   "newPlaylistName": "歌单名称",
   "noPlaylistsToAddTo": "还没有歌单，可以在下方新建。",
