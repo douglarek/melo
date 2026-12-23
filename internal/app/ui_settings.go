@@ -245,46 +245,48 @@ func (a *app) settingsModalView() {
 						})
 					})
 
-					// 4. Close behavior
-					ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
-						ui.Text(locales.WhenTheWindowCloses()).Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(p.text))
-						ui.Text(locales.CloseToTrayHint()).Style(s.FontSize(12), s.TextColor(p.muted))
+					if !a.update.android {
+						// 4. Close behavior (desktop only)
+						ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
+							ui.Text(locales.WhenTheWindowCloses()).Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(p.text))
+							ui.Text(locales.CloseToTrayHint()).Style(s.FontSize(12), s.TextColor(p.muted))
 
-						options := []struct {
-							key   string
-							label string
-							tray  bool
-						}{
-							{"exit", locales.QuitTheApp(), false},
-							{"tray", locales.KeepInTheMenuBar(), true},
-						}
-						ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-							for _, opt := range options {
-								opt := opt
-								active := a.settings.CloseToTray == opt.tray
-								bg := p.card
-								txtCol := p.muted
-								weight := s.Regular
-								if active {
-									bg = p.accent
-									txtCol = p.onAccent
-									weight = s.Bold
+							options := []struct {
+								key   string
+								label string
+								tray  bool
+							}{
+								{"exit", locales.QuitTheApp(), false},
+								{"tray", locales.KeepInTheMenuBar(), true},
+							}
+							ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+								for _, opt := range options {
+									opt := opt
+									active := a.settings.CloseToTray == opt.tray
+									bg := p.card
+									txtCol := p.muted
+									weight := s.Regular
+									if active {
+										bg = p.accent
+										txtCol = p.onAccent
+										weight = s.Bold
+									}
+									btn := ui.Box().Key("close-"+opt.key).Style(s.Grow(1), s.Height(36), s.Radius(8), s.Background(bg), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer))
+									btn.OnClick(func() {
+										a.settings.CloseToTray = opt.tray
+										a.settings.save()
+										a.touch()
+									})
+									btn.Children(func() {
+										ui.Text(opt.label).Style(s.FontSize(13), s.FontWeight(weight), s.TextColor(txtCol))
+									})
 								}
-								btn := ui.Box().Key("close-"+opt.key).Style(s.Grow(1), s.Height(36), s.Radius(8), s.Background(bg), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer))
-								btn.OnClick(func() {
-									a.settings.CloseToTray = opt.tray
-									a.settings.save()
-									a.touch()
-								})
-								btn.Children(func() {
-									ui.Text(opt.label).Style(s.FontSize(13), s.FontWeight(weight), s.TextColor(txtCol))
-								})
+							})
+							if a.settings.CloseToTray && a.trayErr != nil {
+								ui.Text(locales.TrayUnavailableHint()).Style(s.FontSize(11), s.TextColor(p.muted))
 							}
 						})
-						if a.settings.CloseToTray && a.trayErr != nil {
-							ui.Text(locales.TrayUnavailableHint()).Style(s.FontSize(11), s.TextColor(p.muted))
-						}
-					})
+					}
 
 					// 5. Track notifications: Android has the media notification
 					// instead, so the desktop section is left out there.
