@@ -11,7 +11,8 @@ import (
 )
 
 // TestNowPlayingMoreButtonOpensTheSongMenu: the three dots beside the
-// playing song's heart open the same song menu a long press does.
+// playing song's heart open its song menu, without adding the song that is
+// already playing to the queue.
 func TestNowPlayingMoreButtonOpensTheSongMenu(t *testing.T) {
 	a := newTestApp(t)
 	a.pl.SetQueue([]ytmusic.Track{{
@@ -32,7 +33,10 @@ func TestNowPlayingMoreButtonOpensTheSongMenu(t *testing.T) {
 	if len(menu) == 0 {
 		t.Fatal("the three-dot button opened no menu")
 	}
-	for _, want := range []string{locales.AddToQueue(), locales.AddToPlaylist(), locales.CopySongName()} {
+	if slices.Contains(menu, locales.AddToQueue()) {
+		t.Fatalf("menu = %v, want no %q for the song already playing", menu, locales.AddToQueue())
+	}
+	for _, want := range []string{locales.AddToPlaylist(), locales.CopySongName()} {
 		if !slices.Contains(menu, want) {
 			t.Fatalf("menu = %v, want %q", menu, want)
 		}

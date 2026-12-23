@@ -634,7 +634,7 @@ func (a *app) npMoreButton(t ytmusic.Track) {
 		style.Cursor(style.CursorPointer), style.NoShrink(true),
 		style.Hover(style.Background(style.RGBA(255, 255, 255, 0.1))),
 	).
-		Menu(a.trackMenu(t))
+		Menu(a.trackMenuInQueue(t))
 	btn.Children(func() {
 		ui.Icon(iconMore).Style(style.Width(18), style.Height(18), style.TextColor(npWhite.Alpha(0.65)))
 	})
