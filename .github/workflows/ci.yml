@@ -51,6 +51,10 @@ jobs:
       - name: Test
         run: go test -race -count=1 ./...
 
+      - name: Test Android UI
+        if: runner.os == 'Linux'
+        run: go test -race -tags androidtest -count=1 ./internal/app -run '^TestAndroid'
+
       - name: Vulnerability scan
         if: runner.os == 'Linux'
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...

@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"runtime"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -58,9 +57,6 @@ type updateStatus struct {
 	dev bool
 	// version is the version that runs.
 	version string
-	// android reports an Android build, whose APK MyGo cannot replace:
-	// Melo checks its own releases and opens the download in the browser.
-	android bool
 }
 
 // Replaced by tests.
@@ -178,7 +174,7 @@ func (a *app) adoptWindowState() {
 // page, and drops a version that the previous launch found and that this one
 // runs: it is not news.
 func (a *app) refreshUpdates() {
-	a.update = updateStatus{supported: updatesEnabled(), dev: isDev(), version: appVersion(), android: runtime.GOOS == "android"}
+	a.update = updateStatus{supported: updatesEnabled(), dev: isDev(), version: appVersion()}
 	if v := a.settings.UpdateAvailable; v != "" && v == a.update.version {
 		a.settings.UpdateAvailable = ""
 		a.settings.save()

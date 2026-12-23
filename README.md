@@ -19,6 +19,13 @@ Melo 是用 Go 和 [MyGo](https://github.com/egoist/mygo) 实现的第三方 You
 
 默认输出 `info` 及以上日志；设置环境变量 `MELO_DEBUG=1` 可额外输出 `debug` 日志。
 
+Android 专属界面用 `android` build tag 分文件；在开发机上测试这些界面时用
+`androidtest` tag：
+
+```sh
+go test -tags androidtest ./internal/app -run '^TestAndroid'
+```
+
 ## 致谢
 
 - [MyGo](https://github.com/egoist/mygo)：原生 UI 与桌面应用框架

@@ -160,9 +160,7 @@ func (a *app) npQueuePane() {
 	})
 	list.RowHeight(npQueueRowHeight)
 	list.TrackScroll(a.npQueueScroll).Style(s.Width(s.Fill), s.Height(s.Fill))
-	if a.update.android {
-		list.Scrollbars(false)
-	}
+	a.hideScrollbars(list.Element)
 }
 
 // npTrackRow is a row of a pane's list: its cover, what it is, and how long

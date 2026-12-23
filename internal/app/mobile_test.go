@@ -428,47 +428,6 @@ func TestMobileTrackRowKeepsLongTextInOneLine(t *testing.T) {
 	}
 }
 
-// Android's media notification already follows the song, so the desktop
-// song notification section has nothing to set there.
-func TestAndroidSettingsHideSongNotifications(t *testing.T) {
-	a := newTestApp(t)
-	a.update = updateStatus{android: true, version: "0.7.1"}
-	a.settingsModalOpen = true
-	tt := ui.NewTester(a.view, 390, 2400)
-	tt.Frame()
-
-	for _, text := range []string{
-		locales.SongNotifications(),
-		locales.NotificationsToggle(),
-		locales.NotificationsHint(),
-	} {
-		if tt.HasText(text) {
-			t.Fatalf("the Android settings still show the desktop song notification section (%q)", text)
-		}
-	}
-}
-
-// Android has no menu-bar tray: closing the window leaves the app in the
-// background under the system's control rather than quitting or minimizing.
-func TestAndroidSettingsHideCloseBehavior(t *testing.T) {
-	a := newTestApp(t)
-	a.update = updateStatus{android: true, version: "0.7.3"}
-	a.settingsModalOpen = true
-	tt := ui.NewTester(a.view, 390, 2400)
-	tt.Frame()
-
-	for _, text := range []string{
-		locales.WhenTheWindowCloses(),
-		locales.CloseToTrayHint(),
-		locales.QuitTheApp(),
-		locales.KeepInTheMenuBar(),
-	} {
-		if tt.HasText(text) {
-			t.Fatalf("the Android settings still show the desktop close-behavior section (%q)", text)
-		}
-	}
-}
-
 // A phone turned sideways has the width of a desktop window but only the
 // compact height class. The liked page's cover must not push its list out of
 // reach, and a finger on the list must still be able to scroll it.
@@ -485,7 +444,6 @@ func TestLandscapeLikedHeaderLeavesRoomForTheList(t *testing.T) {
 			})
 		}
 		a.route = route{page: pageLiked}
-		a.update = updateStatus{android: true, version: "0.7.4"}
 		return a
 	}
 
@@ -574,7 +532,6 @@ func TestLandscapeDetailHeadersStayCompact(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			a := newTestApp(t)
 			tc.setup(a)
-			a.update = updateStatus{android: true, version: "0.7.4"}
 			tt := ui.NewTester(a.view, 915, 412)
 			tt.SetInsets(24, 0, 24, 0)
 			tt.Frame()

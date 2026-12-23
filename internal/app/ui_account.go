@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -195,35 +194,8 @@ func (a *app) openWebLogin() {
 	var doneOnce sync.Once
 	stop := func() { doneOnce.Do(func() { close(done) }) }
 
-	loginURL := googleLoginURL
-	ua := googleLoginUA
-	if runtime.GOOS == "android" || runtime.GOOS == "ios" {
-		// Phones use the WebView's own UA; Google's sign-in page behaves
-		// differently when a desktop Safari UA is presented by a phone
-		// WebView.
-		loginURL = googleLoginURLMobile
-		ua = ""
-	}
-
-	var loginSession *mygo.Session
-	if runtime.GOOS != "android" {
-		// Keep Google's login cookies in memory instead of the persistent
-		// cookie store. Android's web view keeps one cookie jar for the app
-		// and has no other sessions, so its login window uses the default
-		// session and mygo.Cookies.
-		loginSession = mygo.NewEphemeralSession()
-		a.loginSession = loginSession
-	} else {
-		a.loginSession = nil
-	}
-	page := mygo.PageOptions{UserAgent: ua}
-	if runtime.GOOS == "android" {
-		page.PreloadScript = loginFetchGuard
-		page.PreloadAllFrames = true
-	}
-	if loginSession != nil {
-		page.Session = loginSession
-	}
+	loginURL, page, loginSession := a.loginPlatformPage()
+	a.loginSession = loginSession
 
 	win := mygo.NewWindow(mygo.WindowOptions{
 		Title:     locales.SignInToYouTubeMusic(),

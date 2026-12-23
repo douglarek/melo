@@ -930,9 +930,7 @@ func (a *app) trackList(tracks []ytmusic.Track, key string, cur *ytmusic.Track) 
 	a.listEl = list
 	a.touchPullToRefresh(list)
 	list.TrackScroll(a.trackListScroll(key)).Style(style.Grow(1), style.Width(style.Fill), style.Gap(2))
-	if a.update.android {
-		list.Scrollbars(false)
-	}
+	a.hideScrollbars(list.Element)
 }
 
 func (a *app) playlistHeader(pl *ytmusic.Playlist, tracks []ytmusic.Track) {
