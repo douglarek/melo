@@ -119,7 +119,7 @@ func (a *app) chartCountrySelector() {
 	})
 	sel.Popup(func(panel ui.Element) {
 		panel.Style(style.Width(260), style.Padding(6), style.Background(p.card), style.Radius(10), style.BorderWidth(1, 1, 1, 1), style.BorderColor(p.hairline))
-		ui.ScrollView().Style(style.MaxHeight(400)).Children(func() {
+		a.scrollView().Style(style.MaxHeight(400)).Children(func() {
 			for _, country := range a.chartCountries {
 				item := sel.Item(country.Code).Style(style.Height(32), style.Radius(6), style.Padding(0, 10), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorPointer), style.Focused(style.Background(p.hover)))
 				item.Children(func() {
@@ -206,7 +206,7 @@ func (a *app) renderSectionWithArt(key string, sec ytmusic.Section, loadArt bool
 			items = items[:40]
 		}
 		var shelf ui.Element
-		ui.ScrollView().Ref(&shelf).Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill)).TrackScroll(state).Children(func() {
+		a.scrollView().Ref(&shelf).Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill)).TrackScroll(state).Children(func() {
 			ui.Row().Style(style.Gap(16), style.Padding(0, 0, 10, 0), style.Align(style.Start)).Children(func() {
 				// Load covers for the visible cards and a small buffer. Loading
 				// every cover in a long shelf floods the art cache and forces a
@@ -349,11 +349,7 @@ func (a *app) libraryGrid() {
 		return
 	}
 
-	ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(24), style.Align(style.Start)).Children(func() {
-		for _, item := range items {
-			a.renderCard(item)
-		}
-	})
+	a.cardGrid(items, 24)
 }
 
 func (a *app) libraryFilterItems() []ytmusic.CardItem {
@@ -646,11 +642,7 @@ func (a *app) viewSection() {
 			a.renderMoodGrid(sec.Items, 0)
 			return
 		}
-		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(16), style.Align(style.Start)).Children(func() {
-			for _, item := range sec.Items {
-				a.renderCard(item)
-			}
-		})
+		a.cardGrid(sec.Items, cardGridGap)
 	})
 }
 
@@ -701,14 +693,54 @@ func (a *app) renderMoodGrid(items []ytmusic.CardItem, limit int) {
 	}
 }
 
-func (a *app) renderCard(item ytmusic.CardItem) {
-	a.renderCardWithArt(item, true)
+func (a *app) renderCardWithArt(item ytmusic.CardItem, loadArt bool) {
+	a.renderCardAt(item, loadArt, 150)
 }
 
-func (a *app) renderCardWithArt(item ytmusic.CardItem, loadArt bool) {
+// cardGrid lays cards out in rows that share the content width. On a phone
+// two columns fill it edge to edge; wider windows get as many columns as
+// cards of the shelf's width allow, with each card taking its share.
+func (a *app) cardGrid(items []ytmusic.CardItem, gap float32) {
+	c := ui.Current()
+	available := c.Size().Get().Width
+	narrow := a.narrow(c)
+	if narrow {
+		available -= 2 * 16
+	} else {
+		available -= sidebarWidth + 2*32
+	}
+	cols, cardWidth := cardGridLayout(available, narrow, gap)
+
+	ui.Column().Style(style.Width(style.Fill), style.Gap(gap)).Children(func() {
+		for start := 0; start < len(items); start += cols {
+			end := min(start+cols, len(items))
+			ui.Row().Style(style.Width(style.Fill), style.Gap(gap), style.Align(style.Start)).Children(func() {
+				for _, item := range items[start:end] {
+					a.renderCardAt(item, true, cardWidth)
+				}
+			})
+		}
+	})
+}
+
+const (
+	cardGridMinWidth = float32(150)
+	cardGridGap      = float32(16)
+)
+
+func cardGridLayout(available float32, narrow bool, gap float32) (int, float32) {
+	cols := int((available + gap) / (cardGridMinWidth + gap))
+	if narrow {
+		cols = max(2, cols)
+	}
+	cols = max(1, cols)
+	return cols, max(1, (available-gap*float32(cols-1))/float32(cols))
+}
+
+func (a *app) renderCardAt(item ytmusic.CardItem, loadArt bool, width float32) {
 	p := a.pal
 
-	card := ui.Column().Style(style.Width(150), style.Gap(8), style.Cursor(style.CursorPointer)).ContextMenu(a.cardCopyMenu(item))
+	card := ui.Column().Style(style.Width(width), style.Gap(8), style.Cursor(style.CursorPointer)).ContextMenu(a.cardCopyMenu(item))
 	card.OnClick(func() {
 		switch item.Type {
 		case "track":
@@ -742,7 +774,7 @@ func (a *app) renderCardWithArt(item ytmusic.CardItem, loadArt bool) {
 	card.Children(func() {
 		// Cover image
 		if isLikedPlaylistID(item.ID) {
-			liked := ui.Box().Style(style.Width(150), style.Height(150), style.Radius(8), ui.GradientFill(ui.LinearGradient{
+			liked := ui.Box().Style(style.Width(width), style.Height(width), style.Radius(8), ui.GradientFill(ui.LinearGradient{
 				From:  style.RGB(236, 64, 122),
 				To:    style.RGB(156, 39, 176),
 				Angle: 135,
@@ -751,9 +783,9 @@ func (a *app) renderCardWithArt(item ytmusic.CardItem, loadArt bool) {
 				ui.Icon(iconHeartFill).Style(style.Width(48), style.Height(48), style.TextColor(style.RGBA(1, 1, 1, 0.92)))
 			})
 		} else if loadArt {
-			a.coverImage(item.Thumbnail, 150, 8)
+			a.coverImage(item.Thumbnail, width, 8)
 		} else {
-			a.coverImageCached(item.Thumbnail, 150, 8)
+			a.coverImageCached(item.Thumbnail, width, 8)
 		}
 
 		// Titles
@@ -890,6 +922,9 @@ func (a *app) trackList(tracks []ytmusic.Track, key string, cur *ytmusic.Track) 
 	a.listEl = list
 	a.touchPullToRefresh(list)
 	list.TrackScroll(a.trackListScroll(key)).Style(style.Grow(1), style.Width(style.Fill), style.Gap(2))
+	if a.update.android {
+		list.Scrollbars(false)
+	}
 }
 
 func (a *app) playlistHeader(pl *ytmusic.Playlist, tracks []ytmusic.Track) {
@@ -1043,7 +1078,7 @@ func (a *app) viewArtist() {
 		a.artistHeader(art)
 		// The songs and the page's other carousels scroll together under the
 		// header, which stays where it is.
-		scroll := ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill)).TrackScroll(a.trackListScroll("artist:" + art.ID))
+		scroll := a.scrollView().Style(style.Grow(1), style.Width(style.Fill)).TrackScroll(a.trackListScroll("artist:" + art.ID))
 		a.touchPullToRefresh(scroll)
 		scroll.Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.Gap(2)).Children(func() {

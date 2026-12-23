@@ -330,7 +330,7 @@ func (a *app) pageArea(c *ui.Context) {
 			if narrow {
 				padding = style.Padding(12, 16, playerHeight+16, 16)
 			}
-			scroll := ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill)).TrackScroll(a.contentScroll)
+			scroll := a.scrollView().Style(style.Grow(1), style.Width(style.Fill)).TrackScroll(a.contentScroll)
 			a.touchPullToRefresh(scroll)
 			scroll.Children(func() {
 				ui.Column().Style(style.Width(style.Fill), padding).Children(func() {
@@ -571,7 +571,7 @@ func (a *app) sidebar(c *ui.Context, drag bool) {
 	}
 
 	// Middle scrollable area for navigation & playlists
-	ui.ScrollView().Key("sidebar-scroll").Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
+	a.scrollView().Key("sidebar-scroll").Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
 			navItem := func(label string, icon *ui.SVG, page pageKind) {
 				active := a.route.page == page && a.route.query == ""

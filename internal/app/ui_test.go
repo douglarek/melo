@@ -540,6 +540,68 @@ func TestSectionMoreOpensAllItems(t *testing.T) {
 	}
 }
 
+func TestSectionMoreGridFillsPhoneWidth(t *testing.T) {
+	a := newTestApp(t)
+	var items []ytmusic.CardItem
+	for i := 0; i < 6; i++ {
+		items = append(items, ytmusic.CardItem{ID: fmt.Sprintf("p%d", i), Title: fmt.Sprintf("卡片 %d", i), Type: "playlist"})
+	}
+	a.homeSections = []ytmusic.Section{{Title: "更多测试", Items: items}}
+
+	tt := ui.NewTester(a.view, 390, 800)
+	tt.Frame()
+	if err := tt.Click("更多"); err != nil {
+		t.Fatalf("click more: %v", err)
+	}
+	tt.Frame()
+
+	first, ok := tt.Find("卡片 0")
+	if !ok {
+		t.Fatal("the first card is not shown")
+	}
+	second, ok := tt.Find("卡片 1")
+	if !ok || second.Y != first.Y {
+		t.Fatalf("the second card is not beside the first: %+v", second)
+	}
+	cols, cardWidth := cardGridLayout(390-2*16, true, cardGridGap)
+	if cols != 2 {
+		t.Fatalf("phone columns = %d, want 2", cols)
+	}
+	if got, want := second.X-first.X, cardWidth+cardGridGap; got < want-1 || got > want+1 {
+		t.Fatalf("second column starts %v from the first, want %v", got, want)
+	}
+	if right := second.X + cardWidth; right < 390-16-1 || right > 390-16+1 {
+		t.Fatalf("the grid ends at %v, want the right content edge 374", right)
+	}
+	third, ok := tt.Find("卡片 2")
+	if !ok || third.Y <= first.Y {
+		t.Fatal("the third card did not wrap to the next row")
+	}
+}
+
+func TestCardGridLayoutFillsWidth(t *testing.T) {
+	for _, tt := range []struct {
+		available float32
+		narrow    bool
+		wantCols  int
+	}{
+		{358, true, 2},
+		{300, true, 2},
+		{916, false, 5},
+		{636, false, 3},
+		{1156, false, 7},
+	} {
+		cols, width := cardGridLayout(tt.available, tt.narrow, cardGridGap)
+		if cols != tt.wantCols {
+			t.Fatalf("available %v narrow %v: %d columns, want %d", tt.available, tt.narrow, cols, tt.wantCols)
+		}
+		total := width*float32(cols) + cardGridGap*float32(cols-1)
+		if total < tt.available-0.01 || total > tt.available+0.01 {
+			t.Fatalf("available %v narrow %v: columns fill %v, want %v", tt.available, tt.narrow, total, tt.available)
+		}
+	}
+}
+
 func TestSectionArrowsPageCarousel(t *testing.T) {
 	a := newTestApp(t)
 	var items []ytmusic.CardItem

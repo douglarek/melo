@@ -48,7 +48,7 @@ func (a *app) npLyricsPane() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			viewport := ui.Box().Key("np-lyrics-box").Style(s.Grow(1), s.Width(s.Fill))
 			viewport.Children(func() {
-				scroll := ui.ScrollView().Key("np-lyrics-scroll").TrackScroll(a.npLyricScroll).
+				scroll := a.scrollView().Key("np-lyrics-scroll").TrackScroll(a.npLyricScroll).
 					Label(locales.LyricsContent()).Style(s.Width(s.Fill), s.Height(s.Fill))
 				// Scrolling the lines by hand stops them following playback,
 				// until the listener asks them to again.
@@ -160,6 +160,9 @@ func (a *app) npQueuePane() {
 	})
 	list.RowHeight(npQueueRowHeight)
 	list.TrackScroll(a.npQueueScroll).Style(s.Width(s.Fill), s.Height(s.Fill))
+	if a.update.android {
+		list.Scrollbars(false)
+	}
 }
 
 // npTrackRow is a row of a pane's list: its cover, what it is, and how long
@@ -242,7 +245,7 @@ func (a *app) npRelatedPane(paneW float32) {
 		return
 	}
 
-	ui.ScrollView().Key("np-related-scroll").TrackScroll(a.npRelatedScroll).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+	a.scrollView().Key("np-related-scroll").TrackScroll(a.npRelatedScroll).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(28), s.Padding(0, 0, 24, npPaneInset)).Children(func() {
 			if trackShelf != nil {
 				var tracks []ytmusic.Track

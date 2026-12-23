@@ -50,7 +50,7 @@ func (a *app) settingsModalView() {
 
 			// The sections scroll when they do not fit the window, as at
 			// the smallest window size.
-			ui.ScrollView().Key("settings-scroll").Style(s.Width(s.Fill), s.Grow(1)).TrackScroll(a.settingsScroll).Children(func() {
+			a.scrollView().Key("settings-scroll").Style(s.Width(s.Fill), s.Grow(1)).TrackScroll(a.settingsScroll).Children(func() {
 				// The right inset keeps the scroll bar clear of the sections.
 				ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(0, 10, 0, 0)).Children(func() {
 					// 0. Account Info Section
