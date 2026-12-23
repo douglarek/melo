@@ -2,12 +2,14 @@ package app
 
 import (
 	"context"
-	"github.com/douglarek/melo/locales"
+	"fmt"
 	"runtime"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/updater"
+
+	"github.com/douglarek/melo/locales"
 )
 
 // useUpdatePlugin adds the update window of github.com/egoist/mygo/plugins/updater,
@@ -216,10 +218,20 @@ func (a *app) versionLabel() string {
 func (a *app) updateStatusLine() string {
 	switch {
 	case a.settings.UpdateAvailable != "":
-		return locales.NewVersionPrefix() + a.settings.UpdateAvailable + locales.IsAvailableWordSuffix()
+		return availableVersionStatus(a.settings.UpdateAvailable, a.update.version)
 	case a.settings.UpdateLastCheck.IsZero():
 		return locales.NotCheckedYet()
 	default:
 		return locales.LastCheckedPrefix() + a.settings.UpdateLastCheck.Local().Format("2006-01-02 15:04")
 	}
+}
+
+// availableVersionStatus names the new version, and the one it replaces so
+// a reader can compare them; the static version lives only in About.
+func availableVersionStatus(available, current string) string {
+	status := locales.NewVersionPrefix() + available + locales.IsAvailableWordSuffix()
+	if current != "" {
+		status += fmt.Sprintf(locales.CurrentVersionSuffix(), current)
+	}
+	return status
 }

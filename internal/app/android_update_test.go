@@ -197,6 +197,9 @@ func TestAndroidUpdateSettings(t *testing.T) {
 	if _, ok := tt.Find(locales.AutoChecksToggle()); ok {
 		t.Fatal("an Android build offers no automatic check it cannot run")
 	}
+	if tt.HasExactText(a.versionLabel()) {
+		t.Fatal("the software update section repeats the static version shown in About")
+	}
 
 	if err := tt.Click(locales.UpdateChannelCanary()); err != nil {
 		t.Fatalf("choose the canary channel: %v", err)
@@ -236,7 +239,8 @@ func TestAndroidUpdateSettings(t *testing.T) {
 		t.Fatalf("the check read channel %q, want canary", checkedChannel)
 	}
 	tt.Frame()
-	wantStatus := locales.NewVersionPrefix() + canaryVersion + locales.IsAvailableWordSuffix()
+	wantStatus := locales.NewVersionPrefix() + canaryVersion + locales.IsAvailableWordSuffix() +
+		fmt.Sprintf(locales.CurrentVersionSuffix(), "0.7.0")
 	if !tt.HasText(wantStatus) {
 		t.Fatalf("settings show no %q, texts: %v", wantStatus, tt.Texts())
 	}

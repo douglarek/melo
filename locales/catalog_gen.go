@@ -442,6 +442,18 @@ func (msgs Messages) CreatedByPrefix() string {
 	return Catalog.Format(msgs.locale, "createdByPrefix", nil)
 }
 
+// CurrentVersionSuffix says "（当前 %s）"
+// in the language the app shows.
+func CurrentVersionSuffix() string {
+	return Catalog.Say("currentVersionSuffix", nil)
+}
+
+// CurrentVersionSuffix says "（当前 %s）"
+// in the language of msgs.
+func (msgs Messages) CurrentVersionSuffix() string {
+	return Catalog.Format(msgs.locale, "currentVersionSuffix", nil)
+}
+
 // Cut says "剪切"
 // in the language the app shows.
 func Cut() string {

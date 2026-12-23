@@ -34,6 +34,7 @@
   "copySubtitle": "复制副标题",
   "copyTitle": "复制标题",
   "createdByPrefix": "创建者：",
+  "currentVersionSuffix": "（当前 %s）",
   "cut": "剪切",
   "cycleRepeatMode": "切换循环模式",
   "dark": "深色外观",

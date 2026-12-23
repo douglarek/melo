@@ -34,6 +34,7 @@
   "copySubtitle": "Copy Subtitle",
   "copyTitle": "Copy Title",
   "createdByPrefix": "Created by: ",
+  "currentVersionSuffix": " (current %s)",
   "cut": "Cut",
   "cycleRepeatMode": "Cycle Repeat Mode",
   "dark": "Dark",

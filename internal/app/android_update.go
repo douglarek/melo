@@ -325,7 +325,7 @@ func (a *app) androidUpdateStatusLine() string {
 	case a.androidCheck.err != "":
 		return locales.UpdateCheckFailedPrefix() + a.androidCheck.err
 	case a.androidCheck.available != nil:
-		return locales.NewVersionPrefix() + a.androidCheck.available.Version + locales.IsAvailableWordSuffix()
+		return availableVersionStatus(a.androidCheck.available.Version, a.update.version)
 	case a.androidCheck.lastCheck.IsZero():
 		return locales.NotCheckedYet()
 	default:

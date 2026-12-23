@@ -306,11 +306,7 @@ func (a *app) settingsModalView() {
 					// which cannot install one, and whose reader builds it.
 					if !a.update.dev {
 						ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-							ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
-								ui.Text(locales.SoftwareUpdate()).Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(p.text))
-								ui.Spacer()
-								ui.Text(a.versionLabel()).Style(s.FontSize(11), s.TextColor(p.muted))
-							})
+							ui.Text(locales.SoftwareUpdate()).Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(p.text))
 
 							if a.update.supported {
 								ui.Checkbox(a.checkUpdatesSig, locales.AutoChecksToggle()).OnChange(func() {

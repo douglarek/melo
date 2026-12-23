@@ -135,8 +135,8 @@ func TestUpdateStatusLines(t *testing.T) {
 	}
 
 	a.settings.UpdateAvailable = "0.3.0"
-	if got := a.updateStatusLine(); got != "新版本 0.3.0 可用" {
-		t.Fatalf("updateStatusLine = %q, want 新版本 0.3.0 可用", got)
+	if got := a.updateStatusLine(); got != "新版本 0.3.0 可用（当前 0.2.0）" {
+		t.Fatalf("updateStatusLine = %q, want 新版本 0.3.0 可用（当前 0.2.0）", got)
 	}
 	if got := a.updateMenuLabel(); got != "更新到 0.3.0…" {
 		t.Fatalf("updateMenuLabel = %q, want 更新到 0.3.0…", got)
