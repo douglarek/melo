@@ -112,6 +112,7 @@ type app struct {
 	authAttempt      uint64
 	authErr          string
 	playbackErr      string
+	notice           string
 
 	// Persistence
 	saveMu    sync.Mutex
@@ -131,6 +132,16 @@ type app struct {
 	settingsScroll    *ui.ScrollState
 	trackNotifSig     *ui.Signal[bool]
 	checkUpdatesSig   *ui.Signal[bool]
+
+	// Playlist picker modal
+	playlistPickerOpen     bool
+	playlistPickerTrack    ytmusic.Track
+	playlistPickerBusy     bool
+	playlistPickerBusyText string
+	playlistPickerErr      string
+	playlistPickerSeq      uint64
+	playlistName           *ui.Signal[string]
+	playlistPickerScroll   *ui.ScrollState
 
 	// Content data
 	homeSections    []ytmusic.Section
@@ -394,6 +405,8 @@ func (a *app) initView() {
 	a.trackNotifSig = ui.NewSignal(a.settings.TrackNotifications)
 	a.checkUpdatesSig = ui.NewSignal(a.settings.CheckUpdates)
 	a.contentScroll = ui.NewScrollState()
+	a.playlistName = ui.NewSignal("")
+	a.playlistPickerScroll = ui.NewScrollState()
 	a.settingsScroll = ui.NewScrollState()
 	a.pullSig = ui.NewSignal(false)
 	a.npLyricScroll = ui.NewScrollState()

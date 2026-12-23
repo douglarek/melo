@@ -53,6 +53,9 @@ func (a *app) trackMenuWithOptions(t ytmusic.Track, opts trackMenuOptions) func(
 				a.touch()
 			})
 		}
+		m.Item(locales.AddToPlaylist()).OnClick(func() {
+			a.openPlaylistPicker(t)
+		})
 		m.Separator()
 
 		fallback := ytmusic.SearchArtists

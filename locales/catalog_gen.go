@@ -46,6 +46,162 @@ func (msgs Messages) AboutPrefix() string {
 	return Catalog.Format(msgs.locale, "aboutPrefix", nil)
 }
 
+// AddToPlaylist says "添加到歌单…"
+// in the language the app shows.
+func AddToPlaylist() string {
+	return Catalog.Say("addToPlaylist", nil)
+}
+
+// AddToPlaylist says "添加到歌单…"
+// in the language of msgs.
+func (msgs Messages) AddToPlaylist() string {
+	return Catalog.Format(msgs.locale, "addToPlaylist", nil)
+}
+
+// AddToPlaylistTitle says "添加到歌单"
+// in the language the app shows.
+func AddToPlaylistTitle() string {
+	return Catalog.Say("addToPlaylistTitle", nil)
+}
+
+// AddToPlaylistTitle says "添加到歌单"
+// in the language of msgs.
+func (msgs Messages) AddToPlaylistTitle() string {
+	return Catalog.Format(msgs.locale, "addToPlaylistTitle", nil)
+}
+
+// AddedToPlaylist says "已添加到歌单：%s"
+// in the language the app shows.
+func AddedToPlaylist() string {
+	return Catalog.Say("addedToPlaylist", nil)
+}
+
+// AddedToPlaylist says "已添加到歌单：%s"
+// in the language of msgs.
+func (msgs Messages) AddedToPlaylist() string {
+	return Catalog.Format(msgs.locale, "addedToPlaylist", nil)
+}
+
+// AddToPlaylistFailed says "添加到歌单失败：%s"
+// in the language the app shows.
+func AddToPlaylistFailed() string {
+	return Catalog.Say("addToPlaylistFailed", nil)
+}
+
+// AddToPlaylistFailed says "添加到歌单失败：%s"
+// in the language of msgs.
+func (msgs Messages) AddToPlaylistFailed() string {
+	return Catalog.Format(msgs.locale, "addToPlaylistFailed", nil)
+}
+
+// AddingToPlaylist says "正在添加到歌单…"
+// in the language the app shows.
+func AddingToPlaylist() string {
+	return Catalog.Say("addingToPlaylist", nil)
+}
+
+// AddingToPlaylist says "正在添加到歌单…"
+// in the language of msgs.
+func (msgs Messages) AddingToPlaylist() string {
+	return Catalog.Format(msgs.locale, "addingToPlaylist", nil)
+}
+
+// CreatePlaylistAndAdd says "新建并添加"
+// in the language the app shows.
+func CreatePlaylistAndAdd() string {
+	return Catalog.Say("createPlaylistAndAdd", nil)
+}
+
+// CreatePlaylistAndAdd says "新建并添加"
+// in the language of msgs.
+func (msgs Messages) CreatePlaylistAndAdd() string {
+	return Catalog.Format(msgs.locale, "createPlaylistAndAdd", nil)
+}
+
+// CreatePlaylistFailed says "新建歌单失败：%s"
+// in the language the app shows.
+func CreatePlaylistFailed() string {
+	return Catalog.Say("createPlaylistFailed", nil)
+}
+
+// CreatePlaylistFailed says "新建歌单失败：%s"
+// in the language of msgs.
+func (msgs Messages) CreatePlaylistFailed() string {
+	return Catalog.Format(msgs.locale, "createPlaylistFailed", nil)
+}
+
+// CreatingPlaylist says "正在新建歌单…"
+// in the language the app shows.
+func CreatingPlaylist() string {
+	return Catalog.Say("creatingPlaylist", nil)
+}
+
+// CreatingPlaylist says "正在新建歌单…"
+// in the language of msgs.
+func (msgs Messages) CreatingPlaylist() string {
+	return Catalog.Format(msgs.locale, "creatingPlaylist", nil)
+}
+
+// NewPlaylist says "新建歌单"
+// in the language the app shows.
+func NewPlaylist() string {
+	return Catalog.Say("newPlaylist", nil)
+}
+
+// NewPlaylist says "新建歌单"
+// in the language of msgs.
+func (msgs Messages) NewPlaylist() string {
+	return Catalog.Format(msgs.locale, "newPlaylist", nil)
+}
+
+// NewPlaylistName says "歌单名称"
+// in the language the app shows.
+func NewPlaylistName() string {
+	return Catalog.Say("newPlaylistName", nil)
+}
+
+// NewPlaylistName says "歌单名称"
+// in the language of msgs.
+func (msgs Messages) NewPlaylistName() string {
+	return Catalog.Format(msgs.locale, "newPlaylistName", nil)
+}
+
+// NoPlaylistsToAddTo says "还没有歌单，可以在下方新建。"
+// in the language the app shows.
+func NoPlaylistsToAddTo() string {
+	return Catalog.Say("noPlaylistsToAddTo", nil)
+}
+
+// NoPlaylistsToAddTo says "还没有歌单，可以在下方新建。"
+// in the language of msgs.
+func (msgs Messages) NoPlaylistsToAddTo() string {
+	return Catalog.Format(msgs.locale, "noPlaylistsToAddTo", nil)
+}
+
+// PlaylistNameRequired says "请输入歌单名称"
+// in the language the app shows.
+func PlaylistNameRequired() string {
+	return Catalog.Say("playlistNameRequired", nil)
+}
+
+// PlaylistNameRequired says "请输入歌单名称"
+// in the language of msgs.
+func (msgs Messages) PlaylistNameRequired() string {
+	return Catalog.Format(msgs.locale, "playlistNameRequired", nil)
+}
+
+// SignInToAddToPlaylist says "登录后才能把歌曲添加到歌单。"
+// in the language the app shows.
+func SignInToAddToPlaylist() string {
+	return Catalog.Say("signInToAddToPlaylist", nil)
+}
+
+// SignInToAddToPlaylist says "登录后才能把歌曲添加到歌单。"
+// in the language of msgs.
+func (msgs Messages) SignInToAddToPlaylist() string {
+	return Catalog.Format(msgs.locale, "signInToAddToPlaylist", nil)
+}
+
 // AddToQueue says "加入待播清单"
 // in the language the app shows.
 func AddToQueue() string {

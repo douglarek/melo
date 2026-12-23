@@ -185,6 +185,9 @@ func (a *app) view() {
 		// closing it moves it on its own signal, and a rebuild of the window
 		// under it never restarts its slide.
 		a.nowPlayingLayer(c)
+		ui.DynamicOn(rk, func(regionKey) {
+			a.playlistPickerLayer(c)
+		})
 	})
 }
 
@@ -198,6 +201,10 @@ func (a *app) raiseToasts(c *ui.Context) {
 	if a.playbackErr != "" {
 		c.Toast(a.playbackErr)
 		a.playbackErr = ""
+	}
+	if a.notice != "" {
+		c.Toast(a.notice)
+		a.notice = ""
 	}
 }
 
@@ -230,7 +237,7 @@ func (a *app) sidebarPlaylist(key, label string, active bool, open func()) {
 
 // togglePlay starts or stops playback, unless an overlay holds the keys.
 func (a *app) togglePlay() {
-	if a.nowPlayingOpen || a.settingsModalOpen || a.accountModalOpen {
+	if a.nowPlayingOpen || a.settingsModalOpen || a.accountModalOpen || a.playlistPickerOpen {
 		return
 	}
 	if a.pl == nil {
@@ -242,6 +249,9 @@ func (a *app) togglePlay() {
 
 func (a *app) goBack() {
 	switch {
+	case a.playlistPickerOpen:
+		a.closePlaylistPicker()
+		a.touch()
 	case a.nowPlayingOpen:
 		a.closeNowPlaying()
 	case a.settingsModalOpen:
@@ -272,7 +282,7 @@ func (a *app) goForward() {
 }
 
 func (a *app) refreshShortcut() {
-	if a.nowPlayingOpen || a.settingsModalOpen || a.accountModalOpen {
+	if a.nowPlayingOpen || a.settingsModalOpen || a.accountModalOpen || a.playlistPickerOpen {
 		return
 	}
 	a.refreshCurrentRoute()
@@ -387,7 +397,7 @@ func (a *app) navScroll(ev ui.ScrollEvent) bool {
 			break
 		}
 	}
-	if overShelf || a.nowPlayingOpen || a.settingsModalOpen || a.accountModalOpen {
+	if overShelf || a.nowPlayingOpen || a.settingsModalOpen || a.accountModalOpen || a.playlistPickerOpen {
 		a.navDX, a.navDY = 0, 0
 		a.navFired = false
 		return false
@@ -439,7 +449,7 @@ func (a *app) pullScroll(ev ui.ScrollEvent) bool {
 	if ev.Mods != 0 {
 		return false
 	}
-	if a.nowPlayingOpen || a.settingsModalOpen || a.accountModalOpen || !a.canRefreshCurrentRoute() {
+	if a.nowPlayingOpen || a.settingsModalOpen || a.accountModalOpen || a.playlistPickerOpen || !a.canRefreshCurrentRoute() {
 		return false
 	}
 	if r := a.pageEl.Bounds(); r.W > 0 && r.H > 0 {

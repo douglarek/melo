@@ -399,6 +399,7 @@ func (a *app) signOut() {
 	a.profile = nil
 	a.accountModalOpen = false
 	a.settingsModalOpen = false
+	a.closePlaylistPicker()
 
 	// Clear authenticated library & all account-derived cached data
 	a.libraryPlaylists = nil
