@@ -192,6 +192,32 @@ func TestLibraryPageRendersPlaylists(t *testing.T) {
 	}
 }
 
+func TestLibraryFiltersStayOnOneLineInLandscape(t *testing.T) {
+	a := newTestApp(t)
+	a.route = route{page: pageLibrary}
+
+	tt := ui.NewTester(a.view, 1280, 576)
+	tt.Frame()
+	for _, label := range []string{
+		locales.All(),
+		locales.Playlist(),
+		locales.Songs(),
+		locales.Albums(),
+		locales.Artists(),
+		locales.Profile(),
+		locales.Podcasts(),
+		locales.RecentActivity(),
+	} {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("the library filter %q is not shown", label)
+		}
+		if r.H > 22 {
+			t.Fatalf("the library filter %q wraps onto another line: %+v", label, r)
+		}
+	}
+}
+
 func TestLibraryFiltersUseLandingItems(t *testing.T) {
 	a := newTestApp(t)
 	a.route = route{page: pageLibrary}

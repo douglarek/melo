@@ -310,22 +310,22 @@ func (a *app) libraryFilters() {
 			if active {
 				bg, col = p.text, p.sidebar
 			}
-			pill := ui.Row().Key("lib-filter-"+f.key).Style(style.Height(height), style.Radius(15), style.Background(bg), style.Padding(0, 14), style.Align(style.Center), style.Cursor(style.CursorPointer))
+			pill := ui.Row().Key("lib-filter-"+f.key).Style(style.Height(height), style.Radius(15), style.Background(bg), style.Padding(0, 14), style.Align(style.Center), style.Cursor(style.CursorPointer), style.NoShrink(true))
 			pill.OnClick(func() {
 				a.libraryFilter = f.key
 				a.touch()
 			})
 			pill.Children(func() {
-				ui.Text(f.label).Style(style.FontSize(12.5), style.TextColor(col))
+				ui.Text(f.label).Style(style.FontSize(12.5), style.TextColor(col), style.SingleLine(true))
 			})
 		}
 		if narrow {
 			return
 		}
 		ui.Spacer()
-		sort := ui.Row().Key("lib-sort").Style(style.Height(30), style.Radius(15), style.Background(p.card), style.Padding(0, 12), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorPointer))
+		sort := ui.Row().Key("lib-sort").Style(style.Height(30), style.Radius(15), style.Background(p.card), style.Padding(0, 12), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorPointer), style.NoShrink(true))
 		sort.Children(func() {
-			ui.Text(locales.RecentActivity()).Style(style.FontSize(12.5), style.TextColor(p.text))
+			ui.Text(locales.RecentActivity()).Style(style.FontSize(12.5), style.TextColor(p.text), style.SingleLine(true))
 			ui.Icon(iconChevron).Style(style.Width(12), style.Height(12), style.TextColor(p.muted))
 		})
 	})
