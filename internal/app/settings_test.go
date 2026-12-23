@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -116,10 +115,18 @@ func TestClearCacheKeepsPlayingTrack(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "cache")
 	cache := player.NewCache(dir, 1<<30)
 	a.pl.Cache = cache
-	a.pl.Resolve = func(context.Context, ytmusic.Track) (*ytmusic.StreamInfo, error) {
-		return nil, errors.New("no stream in the test")
+	started := make(chan struct{})
+	a.pl.Resolve = func(ctx context.Context, _ ytmusic.Track) (*ytmusic.StreamInfo, error) {
+		close(started)
+		<-ctx.Done()
+		return nil, ctx.Err()
 	}
 	a.pl.SetQueue([]ytmusic.Track{{ID: "active", Title: "Active"}}, 0)
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the player did not try to resolve the active track")
+	}
 
 	active := []string{
 		filepath.Join(dir, "active.mp4"),

@@ -14,6 +14,10 @@ import (
 
 func openPlaylistPickerForTest(t *testing.T, a *app) (*ui.Tester, chan func()) {
 	t.Helper()
+	// Install the queue before SetQueue starts the player: its Changed
+	// callback posts from its own goroutine, so postFn has to be set before
+	// that goroutine can read it.
+	uiQ := queueOnTest(t, a)
 	a.liked = []ytmusic.Track{{ID: "track1", Title: "晴天"}}
 	a.pl.SetQueue([]ytmusic.Track{{ID: "current", Title: "当前歌曲"}}, 0)
 	a.route = route{page: pageLiked}
@@ -31,7 +35,6 @@ func openPlaylistPickerForTest(t *testing.T, a *app) (*ui.Tester, chan func()) {
 	if !tt.HasText(locales.AddToPlaylistTitle()) {
 		t.Fatal("the picker did not show its title")
 	}
-	uiQ := queueOnTest(t, a)
 	return tt, uiQ
 }
 
