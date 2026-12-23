@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strconv"
 	"sync/atomic"
@@ -764,6 +765,64 @@ func TestPlayerReportsResolvedDuration(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("player did not report its resolved duration")
+	}
+}
+
+// TestCachedTrackSkipsResolve: a track whose download finished plays from the
+// file on disk without asking YouTube to resolve a stream first. That round
+// trip, not decoding, is what stood between a click and the sound.
+func TestCachedTrackSkipsResolve(t *testing.T) {
+	p := newTestPlayer(t)
+	data := buildSyntheticDashMP4(t, 1.0, 0)
+	if err := os.WriteFile(p.Cache.Path("cached", "mp4"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var resolved atomic.Int32
+	p.Resolve = func(ctx context.Context, track ytmusic.Track) (*ytmusic.StreamInfo, error) {
+		resolved.Add(1)
+		return nil, errors.New("a cached track should not be resolved")
+	}
+	p.SetQueue([]ytmusic.Track{{ID: "cached", Title: "Song", DurationMs: 1000}}, 0)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for !p.Playing() && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !p.Playing() {
+		t.Fatal("a cached track did not start playing")
+	}
+	if got := resolved.Load(); got != 0 {
+		t.Fatalf("resolver called %d times for a cached track, want 0", got)
+	}
+	if info := p.StreamInfo(); info == nil || info.LocalPath == "" {
+		t.Fatalf("stream info = %+v, want the cached file picked", info)
+	}
+}
+
+// TestBrokenCachedTrackFallsBackToResolve: a cached file that no longer opens
+// is dropped and the track resolved, rather than failing playback.
+func TestBrokenCachedTrackFallsBackToResolve(t *testing.T) {
+	p := newTestPlayer(t)
+	path := p.Cache.Path("broken", "mp4")
+	if err := os.WriteFile(path, []byte("not an mp4"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var resolved atomic.Int32
+	p.Resolve = func(ctx context.Context, track ytmusic.Track) (*ytmusic.StreamInfo, error) {
+		resolved.Add(1)
+		return nil, errors.New("no network in this test")
+	}
+	p.SetQueue([]ytmusic.Track{{ID: "broken", Title: "Song", DurationMs: 1000}}, 0)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for resolved.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if resolved.Load() == 0 {
+		t.Fatal("a cached file that does not decode was not handed to the resolver")
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stat of the broken cache file = %v, want it removed", err)
 	}
 }
 

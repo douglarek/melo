@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"math/rand/v2"
+	"os"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -558,19 +559,28 @@ func (p *Player) playCurrent() {
 
 	// Load the stream asynchronously.
 	p.loadWG.Go(func() {
-		info, err := resolver(ctx, track)
-		if err != nil {
-			p.post(func() {
-				p.failLoad(gen, track, err)
-			})
-			return
-		}
+		st, info := p.cachedStream(track)
+		if st == nil {
+			var err error
+			info, err = resolver(ctx, track)
+			if err != nil {
+				p.post(func() {
+					p.failLoad(gen, track, err)
+				})
+				return
+			}
 
-		p.mu.Lock()
-		if gen == p.gen {
-			p.fallback = info.Fallback
+			p.mu.Lock()
+			if gen == p.gen {
+				p.fallback = info.Fallback
+			}
+			p.mu.Unlock()
+		} else if info.DurationMs <= 0 {
+			// The cached file knows its length though the track did not.
+			if sr := st.SampleRate(); sr > 0 && st.Len() > 0 {
+				info.DurationMs = st.Len() * 1000 / int64(sr)
+			}
 		}
-		p.mu.Unlock()
 
 		// Keep the queue entry complete when the source track had no duration.
 		resolved := int64(0)
@@ -592,32 +602,34 @@ func (p *Player) playCurrent() {
 			p.DurationResolved(track.ID, resolved)
 		}
 
-		var st stream
-		switch {
-		case info.LocalPath != "":
-			st, err = openMP4Stream(info.LocalPath)
-		case info.Format == "mp3" && info.DirectURL != "":
-			mp3Info := *info
-			if mp3Info.DurationMs <= 0 && track.DurationMs > 0 {
-				mp3Info.DurationMs = track.DurationMs
+		if st == nil {
+			var err error
+			switch {
+			case info.LocalPath != "":
+				st, err = openMP4Stream(info.LocalPath)
+			case info.Format == "mp3" && info.DirectURL != "":
+				mp3Info := *info
+				if mp3Info.DurationMs <= 0 && track.DurationMs > 0 {
+					mp3Info.DurationMs = track.DurationMs
+				}
+				st, err = openMP3Stream(ctx, &mp3Info)
+			case info.Format == "mp4" && info.DirectURL != "":
+				cachePath := p.Cache.Path(info.VideoID, "mp4")
+				durMs := track.DurationMs
+				if durMs <= 0 {
+					durMs = info.DurationMs
+				}
+				st, err = openStreamingMP4(ctx, info.DirectURL, cachePath, durMs, info.ContentLength, resumeAt)
+			default:
+				st, err = openHLSStream(ctx, info, p.Cache)
 			}
-			st, err = openMP3Stream(ctx, &mp3Info)
-		case info.Format == "mp4" && info.DirectURL != "":
-			cachePath := p.Cache.Path(info.VideoID, "mp4")
-			durMs := track.DurationMs
-			if durMs <= 0 {
-				durMs = info.DurationMs
-			}
-			st, err = openStreamingMP4(ctx, info.DirectURL, cachePath, durMs, info.ContentLength, resumeAt)
-		default:
-			st, err = openHLSStream(ctx, info, p.Cache)
-		}
 
-		if err != nil {
-			p.post(func() {
-				p.failLoad(gen, track, err)
-			})
-			return
+			if err != nil {
+				p.post(func() {
+					p.failLoad(gen, track, err)
+				})
+				return
+			}
 		}
 
 		p.mu.Lock()
@@ -705,6 +717,30 @@ func (p *Player) playCurrent() {
 	})
 	p.mu.Unlock()
 	p.changed()
+}
+
+// cachedStream opens a track whose audio is already downloaded in full. It
+// needs no stream resolved: asking YouTube for a fresh URL is a page fetch
+// and a player challenge, far slower than opening the file the download
+// already left on disk.
+func (p *Player) cachedStream(track ytmusic.Track) (stream, *ytmusic.StreamInfo) {
+	path := p.Cache.Path(track.ID, "mp4")
+	if fi, err := os.Stat(path); err != nil || fi.Size() == 0 {
+		return nil, nil
+	}
+	st, err := openMP4Stream(path)
+	if err != nil {
+		// A file that no longer decodes is no cache hit: drop it and let the
+		// resolver download the track again.
+		_ = os.Remove(path)
+		return nil, nil
+	}
+	return st, &ytmusic.StreamInfo{
+		VideoID:    track.ID,
+		Format:     "file",
+		LocalPath:  path,
+		DurationMs: track.DurationMs,
+	}
 }
 
 // takePendingSeekLocked returns a seek made while the stream loaded, and
