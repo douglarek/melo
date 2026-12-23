@@ -479,6 +479,11 @@ func (a *app) playTracksFromPage(tracks []ytmusic.Track, idx int) {
 		a.pl.PlayNow(tracks[idx])
 		return
 	}
+	a.playListFromPage(tracks, idx)
+}
+
+// playListFromPage replaces the queue with the page's list, starting at idx.
+func (a *app) playListFromPage(tracks []ytmusic.Track, idx int) {
 	if key := a.listedPlaylistKey(); key != "" {
 		if pl := a.playlists[key]; pl != nil && pl.Continuation != "" {
 			a.playListAt(key, tracks, idx)
@@ -486,6 +491,23 @@ func (a *app) playTracksFromPage(tracks []ytmusic.Track, idx int) {
 		}
 	}
 	a.pl.SetQueue(tracks, idx)
+}
+
+// trackListPlayLabel names the current page's list in a song's menu.
+func (a *app) trackListPlayLabel() string {
+	switch a.route.page {
+	case pageAlbum:
+		return locales.PlayThisAlbum()
+	case pagePlaylist:
+		if pl := a.playlists[a.route.id]; pl != nil && pl.Podcast {
+			return locales.PlayThisPodcast()
+		}
+		return locales.PlayThisPlaylist()
+	case pageLiked:
+		return locales.PlayThisPlaylist()
+	default:
+		return locales.PlayThisList()
+	}
 }
 
 // listedPlaylistKey is the cached playlist the current page lists, when it
@@ -1511,7 +1533,11 @@ func (a *app) renderTrackRow(tracks []ytmusic.Track, idx int, cur *ytmusic.Track
 	t := tracks[idx]
 	isPlaying := cur != nil && cur.ID == t.ID
 
-	row := ui.Row().Key(fmt.Sprintf("track-%s-%d", t.ID, idx)).Style(style.Width(style.Fill), style.Height(52), style.Radius(8), style.Padding(0, 12), style.Align(style.Center), style.Gap(14), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover))).ContextMenu(a.trackMenu(t))
+	playList := func() {
+		a.playListFromPage(tracks, idx)
+		a.touch()
+	}
+	row := ui.Row().Key(fmt.Sprintf("track-%s-%d", t.ID, idx)).Style(style.Width(style.Fill), style.Height(52), style.Radius(8), style.Padding(0, 12), style.Align(style.Center), style.Gap(14), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover))).ContextMenu(a.trackMenuWithList(t, playList, a.trackListPlayLabel()))
 	row.OnClick(func() {
 		a.playTracksFromPage(tracks, idx)
 		a.touch()

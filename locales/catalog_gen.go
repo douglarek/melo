@@ -1558,6 +1558,54 @@ func (msgs Messages) PlayAllEpisodes() string {
 	return Catalog.Format(msgs.locale, "playAllEpisodes", nil)
 }
 
+// PlayThisAlbum says "播放此专辑"
+// in the language the app shows.
+func PlayThisAlbum() string {
+	return Catalog.Say("playThisAlbum", nil)
+}
+
+// PlayThisAlbum says "播放此专辑"
+// in the language of msgs.
+func (msgs Messages) PlayThisAlbum() string {
+	return Catalog.Format(msgs.locale, "playThisAlbum", nil)
+}
+
+// PlayThisList says "播放此列表"
+// in the language the app shows.
+func PlayThisList() string {
+	return Catalog.Say("playThisList", nil)
+}
+
+// PlayThisList says "播放此列表"
+// in the language of msgs.
+func (msgs Messages) PlayThisList() string {
+	return Catalog.Format(msgs.locale, "playThisList", nil)
+}
+
+// PlayThisPlaylist says "播放此歌单"
+// in the language the app shows.
+func PlayThisPlaylist() string {
+	return Catalog.Say("playThisPlaylist", nil)
+}
+
+// PlayThisPlaylist says "播放此歌单"
+// in the language of msgs.
+func (msgs Messages) PlayThisPlaylist() string {
+	return Catalog.Format(msgs.locale, "playThisPlaylist", nil)
+}
+
+// PlayThisPodcast says "播放此播客"
+// in the language the app shows.
+func PlayThisPodcast() string {
+	return Catalog.Say("playThisPodcast", nil)
+}
+
+// PlayThisPodcast says "播放此播客"
+// in the language of msgs.
+func (msgs Messages) PlayThisPodcast() string {
+	return Catalog.Format(msgs.locale, "playThisPodcast", nil)
+}
+
 // PlayPause says "播放/暂停"
 // in the language the app shows.
 func PlayPause() string {

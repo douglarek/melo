@@ -20,6 +20,10 @@ func trackCopyText(t ytmusic.Track) string {
 // trackMenu is the long-press (or right-click) menu of a song: first the
 // artist and album pages it names, then the desktop copy actions.
 func (a *app) trackMenu(t ytmusic.Track) func(*ui.Menu) {
+	return a.trackMenuWithList(t, nil, "")
+}
+
+func (a *app) trackMenuWithList(t ytmusic.Track, playList func(), playListLabel string) func(*ui.Menu) {
 	c := ui.Current()
 	return func(m *ui.Menu) {
 		m.Item(locales.AddToQueue()).OnClick(func() {
@@ -27,6 +31,12 @@ func (a *app) trackMenu(t ytmusic.Track) func(*ui.Menu) {
 			c.Toast(fmt.Sprintf(locales.AddedToQueue(), t.Title))
 			a.touch()
 		})
+		if playList != nil {
+			m.Item(playListLabel).OnClick(func() {
+				playList()
+				a.touch()
+			})
+		}
 		m.Separator()
 
 		fallback := ytmusic.SearchArtists

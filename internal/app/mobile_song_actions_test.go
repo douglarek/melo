@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -192,6 +193,55 @@ func TestLongPressSongMenuAddsToQueue(t *testing.T) {
 			}
 			if !tt.HasText(fmt.Sprintf(locales.AddedToQueue(), track.Title)) {
 				t.Fatal("no confirmation that the song joined the queue")
+			}
+		})
+	}
+}
+
+func TestPlayThisListMenuClearsTheQueue(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		menuItem string
+		setup    func(*app)
+		want     []string
+	}{
+		{
+			name:     "playlist",
+			menuItem: locales.PlayThisPlaylist(),
+			setup:    func(a *app) { a.route = route{page: pagePlaylist, id: "pl1"} },
+			want:     []string{"track1", "track2", "track3"},
+		},
+		{
+			name:     "album",
+			menuItem: locales.PlayThisAlbum(),
+			setup:    func(a *app) { a.route = route{page: pageAlbum, id: "al1"} },
+			want:     []string{"track1", "track2"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newTestApp(t)
+			a.pl.SetQueue([]ytmusic.Track{
+				{ID: "queued-a", Title: "队列 A"},
+				{ID: "queued-b", Title: "队列 B"},
+			}, 0)
+			tc.setup(a)
+
+			tt := ui.NewTester(a.view, 1200, 800)
+			tt.SetInsets(24, 0, 24, 0)
+			tt.Frame()
+			tt.RightClickAt(pointAt(t, tt, "晴天"))
+			if err := tt.ChooseMenuItem(tc.menuItem); err != nil {
+				t.Fatalf("choose %q: %v", tc.menuItem, err)
+			}
+			tt.Frame()
+
+			view, at := a.pl.QueueView()
+			got := make([]string, len(view))
+			for i, track := range view {
+				got[i] = track.ID
+			}
+			if !slices.Equal(got, tc.want) || at != 0 || a.pl.Current() == nil || a.pl.Current().ID != tc.want[0] {
+				t.Fatalf("queue = %v at %d current %+v, want %v at 0", got, at, a.pl.Current(), tc.want)
 			}
 		})
 	}
