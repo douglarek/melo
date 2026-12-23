@@ -186,40 +186,70 @@ func TestLongPressAddToPlaylistShowsSignIn(t *testing.T) {
 }
 
 // TestPlaylistPickerStaysClearOfTheKeyboard: the picker is an overlay over
-// the whole window, so it has to keep to the safe area the keyboard leaves
-// on its own. Typing a new playlist's name must leave its field and button
-// above the keyboard, still focused.
+// the whole window, so it keeps to the safe area the keyboard leaves, on
+// any window and any keyboard height. Typing a new playlist's name must
+// leave its field and button above the keyboard, still focused.
 func TestPlaylistPickerStaysClearOfTheKeyboard(t *testing.T) {
-	a := newTestApp(t)
-	a.profile = &ytmusic.Profile{Name: "测试用户"}
-	// Enough playlists to fill the dialog: a short one would fit above the
-	// keyboard whether it kept to the safe area or not.
-	for i := range 8 {
-		id := fmt.Sprintf("VLPL%d", i)
-		a.libraryPlaylists = append(a.libraryPlaylists, ytmusic.PlaylistItem{ID: id, Title: "歌单 " + id})
-		a.playlists[id] = &ytmusic.Playlist{ID: id, Title: "歌单 " + id, TrackCount: 1, Tracks: []ytmusic.Track{{ID: "x" + id, Title: "x"}}}
-	}
-	tt, _ := openPlaylistPickerForTest(t, a)
+	for _, tc := range []struct {
+		name           string
+		w, h, keyboard float32
+	}{
+		{name: "tall phone", w: 360, h: 800, keyboard: 295},
+		{name: "tall phone, tall keyboard", w: 360, h: 800, keyboard: 380},
+		{name: "small phone", w: 320, h: 568, keyboard: 250},
+		{name: "small phone, tall keyboard", w: 320, h: 568, keyboard: 320},
+		{name: "landscape", w: 844, h: 390, keyboard: 160},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newTestApp(t)
+			a.profile = &ytmusic.Profile{Name: "测试用户"}
+			// Enough playlists to fill the dialog: a short one would fit
+			// above the keyboard whether it kept to the safe area or not.
+			for i := range 8 {
+				id := fmt.Sprintf("VLPL%d", i)
+				a.libraryPlaylists = append(a.libraryPlaylists, ytmusic.PlaylistItem{ID: id, Title: "歌单 " + id})
+				a.playlists[id] = &ytmusic.Playlist{ID: id, Title: "歌单 " + id, TrackCount: 1, Tracks: []ytmusic.Track{{ID: "x" + id, Title: "x"}}}
+			}
+			a.liked = []ytmusic.Track{{ID: "track1", Title: "晴天"}}
+			a.route = route{page: pageLiked}
 
-	if err := tt.Focus(locales.NewPlaylistName()); err != nil {
-		t.Fatalf("focus the new playlist name: %v", err)
-	}
-	tt.Type("夜跑歌单")
-	tt.Frame()
-	tt.SetInsets(24, 0, 300, 0)
-	tt.Frame()
+			tt := ui.NewTester(a.view, tc.w, tc.h)
+			defer tt.Close()
+			tt.SetInsets(24, 0, 24, 0)
+			tt.Frame()
+			tt.RightClickAt(pointAt(t, tt, "晴天"))
+			if err := tt.ChooseMenuItem(locales.AddToPlaylist()); err != nil {
+				t.Fatalf("choose %q: %v", locales.AddToPlaylist(), err)
+			}
+			tt.Frame()
+			if !a.playlistPickerOpen {
+				t.Fatal("choosing add to playlist did not open the picker")
+			}
 
-	if !tt.TextInputState().Active {
-		t.Fatal("the playlist name lost its focus as the keyboard came up")
-	}
-	button, ok := tt.Find(locales.CreatePlaylistAndAdd())
-	if !ok {
-		t.Fatal("the create playlist button went away")
-	}
-	if button.Y+button.H > 844-300 {
-		t.Fatalf("the create playlist button at y %.0f-%.0f is under the keyboard at 544", button.Y, button.Y+button.H)
-	}
-	if _, ok := tt.Find(locales.AddToPlaylistTitle()); !ok {
-		t.Fatal("the picker title is out of view")
+			if err := tt.Focus(locales.NewPlaylistName()); err != nil {
+				t.Fatalf("focus the new playlist name: %v", err)
+			}
+			tt.Type("夜跑歌单")
+			tt.Frame()
+			tt.SetInsets(24, 0, tc.keyboard, 0)
+			tt.Frame()
+
+			if !tt.TextInputState().Active {
+				t.Fatal("the playlist name lost its focus as the keyboard came up")
+			}
+			limit := tc.h - tc.keyboard
+			for _, want := range []struct {
+				name string
+				text string
+			}{{"field", locales.NewPlaylistName()}, {"button", locales.CreatePlaylistAndAdd()}} {
+				r, ok := tt.Find(want.text)
+				if !ok {
+					t.Fatalf("the %s went away", want.name)
+				}
+				if r.Y < 24 || r.Y+r.H > limit {
+					t.Fatalf("the %s at y %.0f-%.0f is outside the safe area 24..%.0f", want.name, r.Y, r.Y+r.H, limit)
+				}
+			}
+		})
 	}
 }

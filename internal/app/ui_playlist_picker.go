@@ -198,10 +198,9 @@ func (a *app) playlistPickerLayer(c *ui.Context) {
 		a.touch()
 	})
 	dialogWidth := func() float32 {
-		if a.narrow(c) {
-			return max(float32(280), c.Size().Get().Width-32)
-		}
-		return 420
+		area := c.SafeArea().Get()
+		room := c.Size().Get().Width - area.Left - area.Right
+		return min(float32(420), max(float32(0), room-32))
 	}
 
 	ui.Overlay(func() {
@@ -218,7 +217,7 @@ func (a *app) playlistPickerLayer(c *ui.Context) {
 			a.touch()
 		})
 		backdrop.Children(func() {
-			dialog := ui.Column().Key("playlist-picker-dialog").Style(s.Width(dialogWidth), s.MaxHeight(s.Percent(88)), s.Radius(16), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline), s.Padding(20), s.Gap(14), s.Shadow(s.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: s.RGBA(0, 0, 0, 0.5)}))
+			dialog := ui.Column().Key("playlist-picker-dialog").Style(s.Width(dialogWidth), s.MaxHeight(s.Fill), s.Radius(16), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline), s.Padding(20), s.Gap(14), s.Shadow(s.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: s.RGBA(0, 0, 0, 0.5)}))
 			dialog.OnClick(func() {})
 			dialog.Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
