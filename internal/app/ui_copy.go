@@ -46,35 +46,35 @@ func (a *app) trackMenuWithOptions(t ytmusic.Track, opts trackMenuOptions) func(
 	c := ui.Current()
 	return func(m *ui.Menu) {
 		if !opts.inQueue {
-			m.Item(locales.AddToQueue()).OnClick(func() {
+			m.Item(locales.AddToQueue()).Icon(menuIconQueue).OnClick(func() {
 				a.pl.Append(t)
 				c.Toast(fmt.Sprintf(locales.AddedToQueue(), t.Title))
 				a.touch()
 			})
 		}
 		if opts.playList != nil {
-			m.Item(opts.playListLabel).OnClick(func() {
+			m.Item(opts.playListLabel).Icon(menuIconPlay).OnClick(func() {
 				opts.playList()
 				a.touch()
 			})
 		}
-		m.Item(locales.AddToPlaylist()).OnClick(func() {
+		m.Item(locales.AddToPlaylist()).Icon(menuIconPlaylistAdd).OnClick(func() {
 			a.openPlaylistPicker(t)
 		})
 		if opts.removeFromPlaylist != "" {
-			m.Item(locales.RemoveFromPlaylist()).OnClick(func() {
+			m.Item(locales.RemoveFromPlaylist()).Icon(menuIconTrash).OnClick(func() {
 				a.removeTrackFromPlaylist(opts.removeFromPlaylist, t)
 			})
 		}
 		if a.cacheStateOf(t.ID) == cacheAbsent {
-			m.Item(locales.CacheSong()).OnClick(func() {
+			m.Item(locales.CacheSong()).Icon(menuIconDownload).OnClick(func() {
 				if n := a.cacheTracks([]ytmusic.Track{t}); n > 0 {
 					c.Toast(fmt.Sprintf(locales.CacheQueuedNotice(), n))
 				}
 				a.touch()
 			})
 		} else {
-			m.Item(locales.UncacheSong()).OnClick(func() {
+			m.Item(locales.UncacheSong()).Icon(menuIconTrash).OnClick(func() {
 				a.uncacheTrack(t.ID)
 			})
 		}
@@ -90,7 +90,7 @@ func (a *app) trackMenuWithOptions(t ytmusic.Track, opts trackMenuOptions) func(
 			if artist.Name == "" {
 				continue
 			}
-			m.Item(fmt.Sprintf(locales.GoToArtist(), artist.Name)).OnClick(func() {
+			m.Item(fmt.Sprintf(locales.GoToArtist(), artist.Name)).Icon(menuIconUser).OnClick(func() {
 				a.setNowPlaying(false)
 				a.open(artistRoute(artist, fallback))
 				a.touch()
@@ -102,7 +102,7 @@ func (a *app) trackMenuWithOptions(t ytmusic.Track, opts trackMenuOptions) func(
 			if t.Album.ID != "" {
 				albumRoute = route{page: pageAlbum, id: t.Album.ID}
 			}
-			m.Item(fmt.Sprintf(locales.GoToAlbum(), t.Album.Name)).OnClick(func() {
+			m.Item(fmt.Sprintf(locales.GoToAlbum(), t.Album.Name)).Icon(menuIconDisc).OnClick(func() {
 				a.setNowPlaying(false)
 				a.open(albumRoute)
 				a.touch()
@@ -112,16 +112,16 @@ func (a *app) trackMenuWithOptions(t ytmusic.Track, opts trackMenuOptions) func(
 		if navigable {
 			m.Separator()
 		}
-		m.Item(locales.CopySongName()).OnClick(func() {
+		m.Item(locales.CopySongName()).Icon(menuIconCopy).OnClick(func() {
 			c.Clipboard().SetText(t.Title)
 		})
 		if artists := t.ArtistNames(); artists != "" {
-			m.Item(locales.CopyArtist()).OnClick(func() {
+			m.Item(locales.CopyArtist()).Icon(menuIconCopy).OnClick(func() {
 				c.Clipboard().SetText(artists)
 			})
 		}
 		m.Separator()
-		m.Item(locales.CopySongInformation()).OnClick(func() {
+		m.Item(locales.CopySongInformation()).Icon(menuIconCopy).OnClick(func() {
 			c.Clipboard().SetText(trackCopyText(t))
 		})
 	}
@@ -145,33 +145,33 @@ func (a *app) cardMenu(item ytmusic.CardItem) func(*ui.Menu) {
 		playable := false
 		switch item.Type {
 		case "playlist":
-			m.Item(locales.PlayThisPlaylist()).OnClick(func() {
+			m.Item(locales.PlayThisPlaylist()).Icon(menuIconPlay).OnClick(func() {
 				a.playPlaylistCard(item)
 				a.touch()
 			})
-			m.Item(locales.CachePlaylist()).OnClick(func() {
+			m.Item(locales.CachePlaylist()).Icon(menuIconDownload).OnClick(func() {
 				a.cachePlaylistByID(item.ID)
 				a.touch()
 			})
 			playable = true
 		case "album":
-			m.Item(locales.PlayThisAlbum()).OnClick(func() {
+			m.Item(locales.PlayThisAlbum()).Icon(menuIconPlay).OnClick(func() {
 				a.playAlbumCard(item)
 				a.touch()
 			})
-			m.Item(locales.CacheAlbum()).OnClick(func() {
+			m.Item(locales.CacheAlbum()).Icon(menuIconDownload).OnClick(func() {
 				a.cacheAlbumByID(item.ID)
 				a.touch()
 			})
 			playable = true
 		case "podcast":
-			m.Item(locales.PlayThisPodcast()).OnClick(func() {
+			m.Item(locales.PlayThisPodcast()).Icon(menuIconPlay).OnClick(func() {
 				a.playPlaylistCard(item)
 				a.touch()
 			})
 			playable = true
 		case "artist":
-			m.Item(fmt.Sprintf(locales.GoToArtist(), item.Title)).OnClick(func() {
+			m.Item(fmt.Sprintf(locales.GoToArtist(), item.Title)).Icon(menuIconUser).OnClick(func() {
 				a.openCard(item)
 				a.touch()
 			})
@@ -180,15 +180,15 @@ func (a *app) cardMenu(item ytmusic.CardItem) func(*ui.Menu) {
 		if playable {
 			m.Separator()
 		}
-		m.Item(locales.CopyTitle()).OnClick(func() {
+		m.Item(locales.CopyTitle()).Icon(menuIconCopy).OnClick(func() {
 			c.Clipboard().SetText(item.Title)
 		})
 		if item.Subtitle != "" {
-			m.Item(locales.CopySubtitle()).OnClick(func() {
+			m.Item(locales.CopySubtitle()).Icon(menuIconCopy).OnClick(func() {
 				c.Clipboard().SetText(item.Subtitle)
 			})
 			m.Separator()
-			m.Item(locales.CopyInformation()).OnClick(func() {
+			m.Item(locales.CopyInformation()).Icon(menuIconCopy).OnClick(func() {
 				c.Clipboard().SetText(item.Title + " - " + item.Subtitle)
 			})
 		}
@@ -198,18 +198,18 @@ func (a *app) cardMenu(item ytmusic.CardItem) func(*ui.Menu) {
 func (a *app) playlistMenu(title string, play, cache func()) func(*ui.Menu) {
 	c := ui.Current()
 	return func(m *ui.Menu) {
-		m.Item(locales.PlayThisPlaylist()).OnClick(func() {
+		m.Item(locales.PlayThisPlaylist()).Icon(menuIconPlay).OnClick(func() {
 			play()
 			a.touch()
 		})
 		if cache != nil {
-			m.Item(locales.CachePlaylist()).OnClick(func() {
+			m.Item(locales.CachePlaylist()).Icon(menuIconDownload).OnClick(func() {
 				cache()
 				a.touch()
 			})
 		}
 		m.Separator()
-		m.Item(locales.CopyPlaylistName()).OnClick(func() {
+		m.Item(locales.CopyPlaylistName()).Icon(menuIconCopy).OnClick(func() {
 			c.Clipboard().SetText(title)
 		})
 	}

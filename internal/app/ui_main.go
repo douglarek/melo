@@ -108,6 +108,11 @@ func (a *app) view() {
 		a.initView()
 	}
 	c := ui.Current()
+	if androidUI {
+		// Android's system popup menus drop an item's icon. Menus drawn in
+		// the window keep it, for the song and card menus that have one.
+		c.SetMenuPresentation(ui.PopoverMenus)
+	}
 	a.syncMediaArtwork()
 	p := a.paletteOf(c)
 	a.pal = p
