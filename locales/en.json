@@ -1,6 +1,8 @@
 {
   "@@locale": "en",
   "aboutPrefix": "About ",
+  "addToQueue": "Add to queue",
+  "addedToQueue": "Added to queue: %s",
   "albums": "Albums",
   "all": "All",
   "allSongs": "All songs",

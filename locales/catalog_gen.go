@@ -46,6 +46,30 @@ func (msgs Messages) AboutPrefix() string {
 	return Catalog.Format(msgs.locale, "aboutPrefix", nil)
 }
 
+// AddToQueue says "加入待播清单"
+// in the language the app shows.
+func AddToQueue() string {
+	return Catalog.Say("addToQueue", nil)
+}
+
+// AddToQueue says "加入待播清单"
+// in the language of msgs.
+func (msgs Messages) AddToQueue() string {
+	return Catalog.Format(msgs.locale, "addToQueue", nil)
+}
+
+// AddedToQueue says "已加入待播清单：%s"
+// in the language the app shows.
+func AddedToQueue() string {
+	return Catalog.Say("addedToQueue", nil)
+}
+
+// AddedToQueue says "已加入待播清单：%s"
+// in the language of msgs.
+func (msgs Messages) AddedToQueue() string {
+	return Catalog.Format(msgs.locale, "addedToQueue", nil)
+}
+
 // Albums says "专辑"
 // in the language the app shows.
 func Albums() string {

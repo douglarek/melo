@@ -22,6 +22,13 @@ func trackCopyText(t ytmusic.Track) string {
 func (a *app) trackMenu(t ytmusic.Track) func(*ui.Menu) {
 	c := ui.Current()
 	return func(m *ui.Menu) {
+		m.Item(locales.AddToQueue()).OnClick(func() {
+			a.pl.Append(t)
+			c.Toast(fmt.Sprintf(locales.AddedToQueue(), t.Title))
+			a.touch()
+		})
+		m.Separator()
+
 		fallback := ytmusic.SearchArtists
 		if t.Podcast {
 			fallback = ytmusic.SearchPodcasts

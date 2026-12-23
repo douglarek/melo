@@ -1,6 +1,8 @@
 {
   "@@locale": "zh-Hans",
   "aboutPrefix": "关于 ",
+  "addToQueue": "加入待播清单",
+  "addedToQueue": "已加入待播清单：%s",
   "albums": "专辑",
   "all": "全部",
   "allSongs": "全部歌曲",
