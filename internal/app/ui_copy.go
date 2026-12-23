@@ -20,20 +20,36 @@ func trackCopyText(t ytmusic.Track) string {
 // trackMenu is the long-press (or right-click) menu of a song: first the
 // artist and album pages it names, then the desktop copy actions.
 func (a *app) trackMenu(t ytmusic.Track) func(*ui.Menu) {
-	return a.trackMenuWithList(t, nil, "")
+	return a.trackMenuWithOptions(t, trackMenuOptions{})
 }
 
 func (a *app) trackMenuWithList(t ytmusic.Track, playList func(), playListLabel string) func(*ui.Menu) {
+	return a.trackMenuWithOptions(t, trackMenuOptions{playList: playList, playListLabel: playListLabel})
+}
+
+func (a *app) trackMenuInQueue(t ytmusic.Track) func(*ui.Menu) {
+	return a.trackMenuWithOptions(t, trackMenuOptions{inQueue: true})
+}
+
+type trackMenuOptions struct {
+	playList      func()
+	playListLabel string
+	inQueue       bool
+}
+
+func (a *app) trackMenuWithOptions(t ytmusic.Track, opts trackMenuOptions) func(*ui.Menu) {
 	c := ui.Current()
 	return func(m *ui.Menu) {
-		m.Item(locales.AddToQueue()).OnClick(func() {
-			a.pl.Append(t)
-			c.Toast(fmt.Sprintf(locales.AddedToQueue(), t.Title))
-			a.touch()
-		})
-		if playList != nil {
-			m.Item(playListLabel).OnClick(func() {
-				playList()
+		if !opts.inQueue {
+			m.Item(locales.AddToQueue()).OnClick(func() {
+				a.pl.Append(t)
+				c.Toast(fmt.Sprintf(locales.AddedToQueue(), t.Title))
+				a.touch()
+			})
+		}
+		if opts.playList != nil {
+			m.Item(opts.playListLabel).OnClick(func() {
+				opts.playList()
 				a.touch()
 			})
 		}

@@ -154,47 +154,50 @@ func TestLongPressSongMenuOpensArtistAndAlbum(t *testing.T) {
 
 func TestLongPressSongMenuAddsToQueue(t *testing.T) {
 	track := ytmusic.Track{ID: "track1", Title: "晴天"}
-	for _, tc := range []struct {
-		name  string
-		queue bool
-	}{
-		{"track row", false},
-		{"queue row", true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			a := newTestApp(t)
-			if tc.queue {
-				a.pl.SetQueue([]ytmusic.Track{
-					{ID: "current", Title: "当前歌曲"},
-					track,
-				}, 0)
-				a.npPane = paneQueue
-				a.setNowPlaying(true)
-			} else {
-				a.pl.SetQueue([]ytmusic.Track{{ID: "current", Title: "当前歌曲"}}, 0)
-				a.liked = []ytmusic.Track{track}
-				a.route = route{page: pageLiked}
-			}
+	a := newTestApp(t)
+	a.pl.SetQueue([]ytmusic.Track{{ID: "current", Title: "当前歌曲"}}, 0)
+	a.liked = []ytmusic.Track{track}
+	a.route = route{page: pageLiked}
 
-			tt := ui.NewTester(a.view, 390, 844)
-			tt.SetInsets(24, 0, 24, 0)
-			tt.Frame()
-			fingerLongPress(tt, pointAt(t, tt, "晴天"))
-			if err := tt.ChooseMenuItem(locales.AddToQueue()); err != nil {
-				t.Fatalf("choose %q: %v", locales.AddToQueue(), err)
-			}
-			tt.Frame()
-			queue := a.pl.Queue()
-			if len(queue) < 2 || queue[len(queue)-1].ID != track.ID {
-				t.Fatalf("queue = %v, want %q added at the end", queue, track.ID)
-			}
-			if cur := a.pl.Current(); cur == nil || cur.ID != "current" {
-				t.Fatalf("current track = %+v, want it unchanged", cur)
-			}
-			if !tt.HasText(fmt.Sprintf(locales.AddedToQueue(), track.Title)) {
-				t.Fatal("no confirmation that the song joined the queue")
-			}
-		})
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.SetInsets(24, 0, 24, 0)
+	tt.Frame()
+	fingerLongPress(tt, pointAt(t, tt, "晴天"))
+	if err := tt.ChooseMenuItem(locales.AddToQueue()); err != nil {
+		t.Fatalf("choose %q: %v", locales.AddToQueue(), err)
+	}
+	tt.Frame()
+	queue := a.pl.Queue()
+	if len(queue) < 2 || queue[len(queue)-1].ID != track.ID {
+		t.Fatalf("queue = %v, want %q added at the end", queue, track.ID)
+	}
+	if cur := a.pl.Current(); cur == nil || cur.ID != "current" {
+		t.Fatalf("current track = %+v, want it unchanged", cur)
+	}
+	if !tt.HasText(fmt.Sprintf(locales.AddedToQueue(), track.Title)) {
+		t.Fatal("no confirmation that the song joined the queue")
+	}
+}
+
+func TestQueueRowMenuDoesNotOfferAddToQueue(t *testing.T) {
+	a := newTestApp(t)
+	a.pl.SetQueue([]ytmusic.Track{
+		{ID: "current", Title: "当前歌曲"},
+		{ID: "track1", Title: "晴天"},
+	}, 0)
+	a.npPane = paneQueue
+	a.setNowPlaying(true)
+
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.SetInsets(24, 0, 24, 0)
+	tt.Frame()
+	fingerLongPress(tt, pointAt(t, tt, "晴天"))
+	menu := tt.Menu()
+	if len(menu) == 0 {
+		t.Fatal("the queue row did not show its menu")
+	}
+	if slices.Contains(menu, locales.AddToQueue()) {
+		t.Fatalf("a queued song offered %q again; menu = %v", locales.AddToQueue(), menu)
 	}
 }
 
