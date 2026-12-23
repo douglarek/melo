@@ -1552,6 +1552,17 @@ func (a *app) playAllPlaylist(key string, tracks []ytmusic.Track) {
 	a.playListAt(key, tracks, 0)
 }
 
+// playTrackNow plays a clicked track without replacing a queue already built:
+// it goes right after the current track, and the rest of the queue follows it.
+// With no queue it starts the track alone, as before.
+func (a *app) playTrackNow(track ytmusic.Track) {
+	if len(a.pl.Queue()) > 0 {
+		a.pl.PlayNow(track)
+		return
+	}
+	a.pl.PlayTrack(track)
+}
+
 // playListAt starts a list of tracks at at, and keeps feeding its queue while
 // the list has more pages: the episodes of a show arrive a page at a time, so
 // clicking the last one of the page would otherwise end the queue there.

@@ -259,7 +259,7 @@ func (a *app) npRelatedPane(paneW float32) {
 						idx := i
 						tr := tracks[i]
 						a.npTrackRow(fmt.Sprintf("np-related-track-%d", idx), tr, false, func() {
-							a.pl.SetQueue(tracks, idx)
+							a.playTrackNow(tr)
 						})
 					}
 				})

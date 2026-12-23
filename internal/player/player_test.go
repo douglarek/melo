@@ -233,6 +233,61 @@ func TestInsertNextInsertsAfterCurrent(t *testing.T) {
 	}
 }
 
+func TestPlayNowKeepsTheQueueAroundTheCurrentTrack(t *testing.T) {
+	p := newTestPlayer(t)
+	p.SetQueue([]ytmusic.Track{{ID: "v1"}, {ID: "v2"}, {ID: "v3"}}, 1)
+	p.PlayNow(ytmusic.Track{ID: "x1"})
+
+	view, at := p.QueueView()
+	got := make([]string, len(view))
+	for i, track := range view {
+		got[i] = track.ID
+	}
+	want := []string{"v1", "v2", "x1", "v3"}
+	if !slices.Equal(got, want) || at != 2 || p.Current() == nil || p.Current().ID != "x1" {
+		t.Fatalf("queue = %v at %d current %+v, want %v at 2 playing x1", got, at, p.Current(), want)
+	}
+	p.Prev()
+	if cur := p.Current(); cur == nil || cur.ID != "v2" {
+		t.Fatalf("previous after the inserted song = %+v, want v2", cur)
+	}
+	p.Next()
+	if cur := p.Current(); cur == nil || cur.ID != "x1" {
+		t.Fatalf("next after previous = %+v, want x1", cur)
+	}
+	p.Next()
+	if cur := p.Current(); cur == nil || cur.ID != "v3" {
+		t.Fatalf("next after the inserted song = %+v, want v3", cur)
+	}
+}
+
+func TestPlayNowKeepsAnAppendedQueue(t *testing.T) {
+	p := newTestPlayer(t)
+	p.Append(ytmusic.Track{ID: "v1"})
+	p.PlayNow(ytmusic.Track{ID: "x1"})
+
+	view, at := p.QueueView()
+	if len(view) != 2 || view[0].ID != "x1" || view[1].ID != "v1" || at != 0 {
+		t.Fatalf("queue = %+v at %d, want x1 then the appended v1 at 0: %+v", view, at, p.Queue())
+	}
+	if cur := p.Current(); cur == nil || cur.ID != "x1" {
+		t.Fatalf("current = %+v, want x1", cur)
+	}
+}
+
+func TestPlayNowWithAnEmptyQueuePlaysTheTrack(t *testing.T) {
+	p := newTestPlayer(t)
+	p.PlayNow(ytmusic.Track{ID: "x1"})
+
+	view, at := p.QueueView()
+	if len(view) != 1 || view[0].ID != "x1" || at != 0 {
+		t.Fatalf("queue = %+v at %d, want x1 at 0", view, at)
+	}
+	if cur := p.Current(); cur == nil || cur.ID != "x1" {
+		t.Fatalf("current = %+v, want x1", cur)
+	}
+}
+
 func TestSetQueueEmptyClearsPlayback(t *testing.T) {
 	p := newTestPlayer(t)
 	p.SetQueue([]ytmusic.Track{{ID: "v1"}}, 0)

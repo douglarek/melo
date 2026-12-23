@@ -469,10 +469,16 @@ func (a *app) trackListScroll(key string) *ui.ScrollState {
 	return s
 }
 
-// playTracksFromPage starts a page's list at idx. A page that pages by
-// continuation — a show's episodes, a playlist's songs — keeps feeding the
-// queue, so a click near its end still holds what comes after.
+// playTracksFromPage plays a clicked track from a page's list. An existing
+// queue stays intact and the clicked track goes right after what plays now.
+// With no queue the list starts at idx; a page that pages by continuation —
+// a show's episodes, a playlist's songs — keeps feeding it, so a click near
+// its end still holds what comes after.
 func (a *app) playTracksFromPage(tracks []ytmusic.Track, idx int) {
+	if len(a.pl.Queue()) > 0 {
+		a.pl.PlayNow(tracks[idx])
+		return
+	}
 	if key := a.listedPlaylistKey(); key != "" {
 		if pl := a.playlists[key]; pl != nil && pl.Continuation != "" {
 			a.playListAt(key, tracks, idx)
@@ -753,9 +759,9 @@ func (a *app) renderCardAt(item ytmusic.CardItem, loadArt bool, width float32) {
 		switch item.Type {
 		case "track":
 			if item.Track != nil {
-				a.pl.PlayTrack(*item.Track)
+				a.playTrackNow(*item.Track)
 			} else {
-				a.pl.PlayTrack(ytmusic.Track{ID: item.ID, Title: item.Title})
+				a.playTrackNow(ytmusic.Track{ID: item.ID, Title: item.Title})
 			}
 		case "playlist":
 			if isLikedPlaylistID(item.ID) {
@@ -773,7 +779,7 @@ func (a *app) renderCardAt(item ytmusic.CardItem, loadArt bool, width float32) {
 			a.openSettings()
 		default:
 			if item.Track != nil {
-				a.pl.PlayTrack(*item.Track)
+				a.playTrackNow(*item.Track)
 			}
 		}
 		a.touch()

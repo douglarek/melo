@@ -431,6 +431,30 @@ func (p *Player) PlayTrack(track ytmusic.Track) {
 	p.SetQueue([]ytmusic.Track{track}, 0)
 }
 
+// PlayNow plays a track at once, putting it after the current track in the
+// playback order and leaving the rest of the queue intact. With no queue it
+// plays the track as the queue, like PlayTrack.
+func (p *Player) PlayNow(track ytmusic.Track) {
+	p.mu.Lock()
+	if len(p.queue) == 0 {
+		p.mu.Unlock()
+		p.SetQueue([]ytmusic.Track{track}, 0)
+		return
+	}
+	p.queue = append(p.queue, track)
+	at := 0
+	if p.at >= 0 && p.at < len(p.order) {
+		at = p.at
+		if p.track != nil {
+			at++
+		}
+	}
+	p.order = slices.Insert(p.order, at, len(p.queue)-1)
+	p.at = at
+	p.mu.Unlock()
+	p.playCurrent()
+}
+
 // Append adds tracks to the end of the queue.
 func (p *Player) Append(tracks ...ytmusic.Track) {
 	p.mu.Lock()

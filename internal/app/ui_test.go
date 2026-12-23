@@ -1055,6 +1055,32 @@ func TestPlaylistViewAndPlay(t *testing.T) {
 	}
 }
 
+func TestClickingASongKeepsTheExistingQueue(t *testing.T) {
+	a := newTestApp(t)
+	a.pl.SetQueue([]ytmusic.Track{
+		{ID: "queued-a", Title: "队列 A"},
+		{ID: "queued-b", Title: "队列 B"},
+	}, 0)
+	a.route = route{page: pagePlaylist, id: "pl1"}
+
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	if err := tt.Click("晴天"); err != nil {
+		t.Fatalf("click a playlist song: %v", err)
+	}
+	tt.Frame()
+
+	view, at := a.pl.QueueView()
+	got := make([]string, len(view))
+	for i, track := range view {
+		got[i] = track.ID
+	}
+	want := []string{"queued-a", "track1", "queued-b"}
+	if !slices.Equal(got, want) || at != 1 || a.pl.Current() == nil || a.pl.Current().ID != "track1" {
+		t.Fatalf("queue = %v at %d current %+v, want %v at 1 playing track1", got, at, a.pl.Current(), want)
+	}
+}
+
 // A show's page lists episodes, and says so: a podcast is not a playlist of
 // songs, and its count is of episodes.
 func TestPodcastPageSaysPodcast(t *testing.T) {
