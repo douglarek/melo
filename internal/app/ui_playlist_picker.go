@@ -220,7 +220,8 @@ func (a *app) playlistPickerLayer(c *ui.Context) {
 			dialog := ui.Column().Key("playlist-picker-dialog").Style(s.Width(dialogWidth), s.MaxHeight(s.Fill), s.Radius(16), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline), s.Padding(20), s.Gap(14), s.Shadow(s.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: s.RGBA(0, 0, 0, 0.5)}))
 			dialog.OnClick(func() {})
 			dialog.Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Icon(iconPlaylistAdd).Style(s.Width(18), s.Height(18), s.TextColor(p.accent))
 					ui.Text(locales.AddToPlaylistTitle()).Style(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(p.text))
 					ui.Spacer()
 					closeBtn := ui.Box().Key("playlist-picker-close").Style(s.Width(28), s.Height(28), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
@@ -274,11 +275,12 @@ func (a *app) playlistPickerLayer(c *ui.Context) {
 							ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 								for _, choice := range choices {
 									item := choice
-									row := ui.Row().Key("playlist-choice-"+item.ID).Style(s.Width(s.Fill), s.Height(44), s.Radius(8), s.Padding(0, 12), s.Align(s.Center), s.Gap(8), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
+									row := ui.Row().Key("playlist-choice-"+item.ID).Style(s.Width(s.Fill), s.Height(48), s.Radius(8), s.Padding(0, 12), s.Align(s.Center), s.Gap(10), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
 									row.OnClick(func() {
 										a.addTrackToPlaylistFromPicker(item)
 									})
 									row.Children(func() {
+										a.coverImage(item.Thumbnail, 30, 6)
 										ui.Text(item.Title).Style(s.FontSize(14), s.TextColor(p.text), s.SingleLine(true), s.Grow(1)).Tooltip(item.Title)
 										if item.TrackCount != "" {
 											ui.Text(item.TrackCount).Style(s.FontSize(11.5), s.TextColor(p.muted))
@@ -296,15 +298,19 @@ func (a *app) playlistPickerLayer(c *ui.Context) {
 						}
 
 						ui.Column().Style(s.Width(s.Fill), s.Gap(7), s.Padding(0, 12, 0, 0)).Children(func() {
-							ui.Text(locales.NewPlaylist()).Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(p.text))
+							ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+								ui.Icon(iconNew).Style(s.Width(16), s.Height(16), s.TextColor(p.muted))
+								ui.Text(locales.NewPlaylist()).Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(p.text))
+							})
 							ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 								input := ui.TextInput(a.playlistName).Placeholder(locales.NewPlaylistName())
 								input.Label(locales.NewPlaylistName())
 								input.OnSubmit(a.createPlaylistFromPicker)
 								input.Style(s.Grow(1), s.MinWidth(0), s.Height(38), s.Radius(8), s.Background(p.card), s.BorderWidth(0), s.FontSize(13), s.TextColor(p.text), s.Padding(0, 12))
-								createBtn := ui.Row().Key("playlist-create-and-add").Style(s.Height(38), s.Radius(8), s.Background(p.accent), s.Padding(0, 14), s.Align(s.Center), s.Cursor(s.CursorPointer), s.NoShrink(true), s.Hover(s.Opacity(0.9)))
+								createBtn := ui.Row().Key("playlist-create-and-add").Style(s.Height(38), s.Radius(8), s.Background(p.accent), s.Padding(0, 14), s.Align(s.Center), s.Gap(4), s.Cursor(s.CursorPointer), s.NoShrink(true), s.Hover(s.Opacity(0.9)))
 								createBtn.OnClick(a.createPlaylistFromPicker)
 								createBtn.Children(func() {
+									ui.Icon(iconNew).Style(s.Width(14), s.Height(14), s.TextColor(p.onAccent))
 									ui.Text(locales.CreatePlaylistAndAdd()).Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(p.onAccent))
 								})
 							})
