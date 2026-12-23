@@ -1,6 +1,8 @@
 package app
 
 import (
+	"fmt"
+
 	"github.com/egoist/mygo/ui"
 
 	"github.com/douglarek/melo/locales"
@@ -15,9 +17,43 @@ func trackCopyText(t ytmusic.Track) string {
 	return t.Title
 }
 
-func (a *app) trackCopyMenu(t ytmusic.Track) func(*ui.Menu) {
+// trackMenu is the long-press (or right-click) menu of a song: first the
+// artist and album pages it names, then the desktop copy actions.
+func (a *app) trackMenu(t ytmusic.Track) func(*ui.Menu) {
 	c := ui.Current()
 	return func(m *ui.Menu) {
+		fallback := ytmusic.SearchArtists
+		if t.Podcast {
+			fallback = ytmusic.SearchPodcasts
+		}
+		navigable := false
+		for _, artist := range t.Artists {
+			artist.Name = ytmusic.CleanArtistName(artist.Name)
+			if artist.Name == "" {
+				continue
+			}
+			m.Item(fmt.Sprintf(locales.GoToArtist(), artist.Name)).OnClick(func() {
+				a.setNowPlaying(false)
+				a.open(artistRoute(artist, fallback))
+				a.touch()
+			})
+			navigable = true
+		}
+		if t.Album.Name != "" {
+			albumRoute := route{page: pageSearch, query: t.Album.Name, kind: ytmusic.SearchAlbums}
+			if t.Album.ID != "" {
+				albumRoute = route{page: pageAlbum, id: t.Album.ID}
+			}
+			m.Item(fmt.Sprintf(locales.GoToAlbum(), t.Album.Name)).OnClick(func() {
+				a.setNowPlaying(false)
+				a.open(albumRoute)
+				a.touch()
+			})
+			navigable = true
+		}
+		if navigable {
+			m.Separator()
+		}
 		m.Item(locales.CopySongName()).OnClick(func() {
 			c.Clipboard().SetText(t.Title)
 		})

@@ -167,6 +167,7 @@ func (a *app) npQueuePane() {
 // it runs.
 func (a *app) npTrackRow(key string, t ytmusic.Track, playing bool, onClick func()) {
 	row := ui.Row().Key(key).Style(s.Width(s.Fill), s.Height(56), s.Radius(10), s.Padding(0, 10), s.Align(s.Center), s.Gap(12), s.Cursor(s.CursorPointer))
+	row.ContextMenu(a.trackMenu(t))
 	if playing {
 		row.Style(s.Background(npWhite.Alpha(0.12)))
 	} else {

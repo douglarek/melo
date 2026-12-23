@@ -1505,7 +1505,7 @@ func (a *app) renderTrackRow(tracks []ytmusic.Track, idx int, cur *ytmusic.Track
 	t := tracks[idx]
 	isPlaying := cur != nil && cur.ID == t.ID
 
-	row := ui.Row().Key(fmt.Sprintf("track-%s-%d", t.ID, idx)).Style(style.Width(style.Fill), style.Height(52), style.Radius(8), style.Padding(0, 12), style.Align(style.Center), style.Gap(14), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover))).ContextMenu(a.trackCopyMenu(t))
+	row := ui.Row().Key(fmt.Sprintf("track-%s-%d", t.ID, idx)).Style(style.Width(style.Fill), style.Height(52), style.Radius(8), style.Padding(0, 12), style.Align(style.Center), style.Gap(14), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover))).ContextMenu(a.trackMenu(t))
 	row.OnClick(func() {
 		a.playTracksFromPage(tracks, idx)
 		a.touch()
@@ -1625,12 +1625,14 @@ func artistRoute(artist ytmusic.ArtistRef, fallback ytmusic.SearchType) route {
 }
 
 func (a *app) link(text string, size float32, color, hover style.Color, r route, singleLine bool) {
-	ui.Row().Style(style.Align(style.Center), style.Cursor(style.CursorPointer)).OnClick(func() {
+	// Hover on the clickable row, not its text: with a hovering child under a
+	// clickable row MyGo's touch hit-test lets the row take the tap.
+	ui.Row().Style(style.Align(style.Center), style.Cursor(style.CursorPointer), style.TextColor(color), style.Hover(style.TextColor(hover), style.Underline(true))).OnClick(func() {
 		a.setNowPlaying(false)
 		a.open(r)
 		a.touch()
 	}).Children(func() {
-		t := ui.Text(text).Style(style.FontSize(size), style.TextColor(color), style.Hover(style.TextColor(hover), style.Underline(true)))
+		t := ui.Text(text).Style(style.FontSize(size))
 		if singleLine {
 			t.Style(style.SingleLine(true))
 		}

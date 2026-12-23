@@ -634,7 +634,7 @@ func (a *app) npMoreButton(t ytmusic.Track) {
 		style.Cursor(style.CursorPointer), style.NoShrink(true),
 		style.Hover(style.Background(style.RGBA(255, 255, 255, 0.1))),
 	).
-		ContextMenu(a.trackCopyMenu(t))
+		ContextMenu(a.trackMenu(t))
 	btn.Children(func() {
 		ui.Icon(iconMore).Style(style.Width(18), style.Height(18), style.TextColor(npWhite.Alpha(0.65)))
 	})
@@ -674,12 +674,13 @@ func (a *app) npArtists(t ytmusic.Track) {
 			}
 			r := artistRoute(artist, fallback)
 			link := ui.Row().Key(fmt.Sprintf("np-artist-%s-%d", t.ID, i)).
-				Label(locales.NowPlayingPrefix()+artist.Name).Style(style.Align(style.Center), style.Cursor(style.CursorPointer))
+				Label(locales.NowPlayingPrefix()+artist.Name).Style(
+				style.Align(style.Center), style.Cursor(style.CursorPointer),
+				style.TextColor(npWhite.Alpha(0.55)),
+				style.Hover(style.TextColor(npWhite), style.Underline(true)),
+			)
 			link.Children(func() {
-				ui.Text(artist.Name).Style(
-					style.FontSize(14), style.TextColor(npWhite.Alpha(0.55)),
-					style.Hover(style.TextColor(npWhite), style.Underline(true)),
-				)
+				ui.Text(artist.Name).Style(style.FontSize(14))
 			})
 			link.OnClick(func() {
 				a.closeNowPlaying()

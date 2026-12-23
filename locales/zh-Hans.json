@@ -46,6 +46,8 @@
   "followPlayback": "跟随播放",
   "forward": "前进",
   "googleAccount": "Google 账号",
+  "goToAlbum": "查看专辑：%s",
+  "goToArtist": "查看艺人：%s",
   "hideNowPlaying": "收起正在播放",
   "hideOthers": "隐藏其他",
   "hidePrefix": "隐藏 ",

@@ -46,6 +46,8 @@
   "followPlayback": "Follow playback",
   "forward": "Forward",
   "googleAccount": "Google account",
+  "goToAlbum": "Go to album: %s",
+  "goToArtist": "Go to artist: %s",
   "hideNowPlaying": "Hide Now Playing",
   "hideOthers": "Hide Others",
   "hidePrefix": "Hide ",

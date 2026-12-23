@@ -586,6 +586,30 @@ func (msgs Messages) GoogleAccount() string {
 	return Catalog.Format(msgs.locale, "googleAccount", nil)
 }
 
+// GoToAlbum says "查看专辑：%s"
+// in the language the app shows.
+func GoToAlbum() string {
+	return Catalog.Say("goToAlbum", nil)
+}
+
+// GoToAlbum says "查看专辑：%s"
+// in the language of msgs.
+func (msgs Messages) GoToAlbum() string {
+	return Catalog.Format(msgs.locale, "goToAlbum", nil)
+}
+
+// GoToArtist says "查看艺人：%s"
+// in the language the app shows.
+func GoToArtist() string {
+	return Catalog.Say("goToArtist", nil)
+}
+
+// GoToArtist says "查看艺人：%s"
+// in the language of msgs.
+func (msgs Messages) GoToArtist() string {
+	return Catalog.Format(msgs.locale, "goToArtist", nil)
+}
+
 // HideNowPlaying says "收起正在播放"
 // in the language the app shows.
 func HideNowPlaying() string {
