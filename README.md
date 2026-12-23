@@ -15,6 +15,10 @@ Melo 是用 Go 和 [MyGo](https://github.com/egoist/mygo) 实现的第三方 You
 - **更新**：macOS 与 Windows 版本可在设置里开启自动检查，下载安装后重启即完成升级；Android 版在设置里手动检查稳定版或金丝雀版，用浏览器下载 APK。
 - **中英双语**：界面跟随系统语言，也可在设置里切换「简体中文 / English」。
 
+## 调试
+
+默认输出 `info` 及以上日志；设置环境变量 `MELO_DEBUG=1` 可额外输出 `debug` 日志。
+
 ## 致谢
 
 - [MyGo](https://github.com/egoist/mygo)：原生 UI 与桌面应用框架

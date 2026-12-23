@@ -5,7 +5,7 @@ import (
 	"embed"
 	"errors"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -399,7 +399,7 @@ func (p *potProvider) closeWindow() {
 	p.mu.Unlock()
 
 	if win != nil {
-		log.Print("pot: closing the token window")
+		slog.Debug("solver: closing the hidden window")
 		win.Close()
 	}
 }
@@ -419,7 +419,7 @@ func (p *potProvider) close() {
 	p.mu.Unlock()
 
 	if win != nil {
-		log.Print("pot: closing the token window")
+		slog.Debug("solver: closing the hidden window")
 		win.Close()
 	}
 }

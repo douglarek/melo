@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -344,7 +344,7 @@ func (a *app) bindPlayer() {
 		// Posted, so the bar leaves the state the load put it in and the
 		// window shows why the track did not play.
 		a.post(func() {
-			log.Printf("playback %s: %v", id, err)
+			slog.Error("playback failed", "track", id, "error", err)
 			if errors.Is(err, ytmusic.ErrUnavailable) {
 				a.playbackErr = locales.PlaybackUnavailable()
 			} else {
@@ -512,7 +512,7 @@ func Run() error {
 		limit := cacheLimitBytes(a.settings.CacheMB)
 		songCache := player.NewCache(cacheDir, limit)
 		if freed := songCache.Migrate(); freed > 0 {
-			log.Printf("cache: dropped %s that no version reads any more", formatBytes(freed))
+			slog.Debug("removed stale cache files", "freed", formatBytes(freed))
 		}
 		if limit == 0 {
 			songCache.Clear()
