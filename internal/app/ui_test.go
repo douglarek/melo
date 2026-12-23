@@ -2067,6 +2067,35 @@ func TestPersistenceRoundTrip(t *testing.T) {
 	}
 }
 
+func TestPersistenceKeepsPlayNowQueueOrder(t *testing.T) {
+	dir := t.TempDir()
+	a := newTestAppAt(t, dir)
+	a.pl.SetQueue([]ytmusic.Track{
+		{ID: "v1", Title: "一"},
+		{ID: "v2", Title: "二"},
+		{ID: "v3", Title: "三"},
+	}, 0)
+	a.pl.PlayNow(ytmusic.Track{ID: "x1", Title: "插播"})
+	a.savePlayerSession()
+
+	b := newTestAppAt(t, dir)
+	b.restorePlayerSession()
+	view, at := b.pl.QueueView()
+	ids := make([]string, len(view))
+	for i, track := range view {
+		ids[i] = track.ID
+	}
+	if want := []string{"v1", "x1", "v2", "v3"}; !slices.Equal(ids, want) || at != 1 {
+		t.Fatalf("restored queue = %v at %d, want %v at 1", ids, at, want)
+	}
+	if cur := b.pl.Current(); cur == nil || cur.ID != "x1" {
+		t.Fatalf("restored current = %+v, want x1", cur)
+	}
+	if remaining := len(view) - max(at+1, 0); remaining != 2 {
+		t.Fatalf("queue tab would show %d songs after the current one, want 2", remaining)
+	}
+}
+
 func TestLyricsManualScroll(t *testing.T) {
 	a := newTestApp(t)
 	track := ytmusic.Track{ID: "track-lyrics", Title: "测试曲目", Artists: []ytmusic.ArtistRef{{Name: "测试歌手"}}, DurationMs: 300000}

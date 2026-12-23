@@ -28,6 +28,7 @@ const (
 type Session struct {
 	Queue    []ytmusic.Track `json:"queue"`
 	At       int             `json:"at"`
+	Order    []int           `json:"order,omitempty"`
 	Position time.Duration   `json:"position"`
 	Shuffle  bool            `json:"shuffle"`
 	Repeat   RepeatMode      `json:"repeat"`
@@ -1179,6 +1180,7 @@ func (p *Player) Session() (Session, bool) {
 	return Session{
 		Queue:    append([]ytmusic.Track(nil), p.queue...),
 		At:       atIdx,
+		Order:    slices.Clone(p.order),
 		Position: p.positionLocked(),
 		Shuffle:  p.shuffle,
 		Repeat:   p.repeat,
@@ -1198,19 +1200,26 @@ func (p *Player) Restore(s Session) {
 	p.playing = false
 	p.loading = false
 
-	at := s.At
-	if at < 0 || at >= len(p.queue) {
-		at = -1
+	order, validOrder := sessionOrder(s.Order, len(p.queue))
+	if validOrder {
+		p.order = order
+		p.at = slices.Index(p.order, s.At)
+	} else {
+		at := s.At
+		if at < 0 || at >= len(p.queue) {
+			at = -1
+		}
+		p.reorderLocked(at)
 	}
-	p.reorderLocked(at)
-	if at >= 0 {
-		track := p.queue[at]
+	if p.at >= 0 && p.at < len(p.order) {
+		track := p.queue[p.order[p.at]]
 		p.track = &track
 		p.pauseOffset = s.Position
 		p.resumeAt = s.Position
 		p.resumeID = track.ID
 		p.playStart = time.Now()
 	} else {
+		p.at = -1
 		p.track = nil
 		p.pauseOffset = 0
 		p.resumeAt = 0
@@ -1219,4 +1228,21 @@ func (p *Player) Restore(s Session) {
 	p.fade.setGain(p.volume)
 	p.mu.Unlock()
 	p.changed()
+}
+
+// sessionOrder checks a saved playback order, a permutation of the queue's
+// indices. Sessions saved before the order was recorded have none and take
+// the old reorder path.
+func sessionOrder(order []int, n int) ([]int, bool) {
+	if len(order) != n {
+		return nil, false
+	}
+	seen := make([]bool, n)
+	for _, idx := range order {
+		if idx < 0 || idx >= n || seen[idx] {
+			return nil, false
+		}
+		seen[idx] = true
+	}
+	return slices.Clone(order), true
 }

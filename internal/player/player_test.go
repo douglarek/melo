@@ -627,6 +627,83 @@ func TestPlayerSessionRestore(t *testing.T) {
 	}
 }
 
+func TestPlayerSessionKeepsPlayNowQueueOrder(t *testing.T) {
+	p := newTestPlayer(t)
+	p.SetQueue([]ytmusic.Track{{ID: "v1"}, {ID: "v2"}, {ID: "v3"}}, 0)
+	p.PlayNow(ytmusic.Track{ID: "x1"})
+	before, beforeAt := p.QueueView()
+
+	session, ok := p.Session()
+	if !ok {
+		t.Fatal("expected a session")
+	}
+	p2 := newTestPlayer(t)
+	p2.Restore(session)
+	after, at := p2.QueueView()
+
+	beforeIDs, afterIDs := make([]string, len(before)), make([]string, len(after))
+	for i := range before {
+		beforeIDs[i] = before[i].ID
+	}
+	for i := range after {
+		afterIDs[i] = after[i].ID
+	}
+	want := []string{"v1", "x1", "v2", "v3"}
+	if !slices.Equal(beforeIDs, want) || !slices.Equal(afterIDs, want) || at != beforeAt || at != 1 {
+		t.Fatalf("restored queue = %v at %d (was %v at %d), want %v at 1", afterIDs, at, beforeIDs, beforeAt, want)
+	}
+	if cur := p2.Current(); cur == nil || cur.ID != "x1" {
+		t.Fatalf("restored current = %+v, want x1", cur)
+	}
+	p2.Next()
+	if cur := p2.Current(); cur == nil || cur.ID != "v2" {
+		t.Fatalf("next after restored insert = %+v, want v2", cur)
+	}
+}
+
+func TestPlayerSessionKeepsShuffleOrder(t *testing.T) {
+	p := newTestPlayer(t)
+	p.SetQueue([]ytmusic.Track{{ID: "v1"}, {ID: "v2"}, {ID: "v3"}, {ID: "v4"}}, 0)
+	p.SetShuffle(true)
+	p.Next()
+	before, beforeAt := p.QueueView()
+	session, ok := p.Session()
+	if !ok {
+		t.Fatal("expected a session")
+	}
+
+	p2 := newTestPlayer(t)
+	p2.Restore(session)
+	after, at := p2.QueueView()
+	if len(before) != len(after) || at != beforeAt {
+		t.Fatalf("restored queue length %d at %d, want %d at %d", len(after), at, len(before), beforeAt)
+	}
+	for i := range before {
+		if before[i].ID != after[i].ID {
+			t.Fatalf("restored shuffled order = %v, want %v", after, before)
+		}
+	}
+	if cur, want := p2.Current(), p.Current(); cur == nil || want == nil || cur.ID != want.ID {
+		t.Fatalf("restored current = %+v, want %+v", cur, want)
+	}
+}
+
+func TestRestoreSessionWithoutSavedOrder(t *testing.T) {
+	p := newTestPlayer(t)
+	p.Restore(Session{
+		Queue: []ytmusic.Track{{ID: "v1"}, {ID: "v2"}, {ID: "v3"}},
+		At:    1,
+	})
+
+	view, at := p.QueueView()
+	if at != 1 || len(view) != 3 || view[0].ID != "v1" || view[1].ID != "v2" || view[2].ID != "v3" {
+		t.Fatalf("an old session restored as %v at %d, want v1, v2, v3 at 1", view, at)
+	}
+	if cur := p.Current(); cur == nil || cur.ID != "v2" {
+		t.Fatalf("an old session restored current %+v, want v2", cur)
+	}
+}
+
 func TestPlayerQueueViewAndPlayAt(t *testing.T) {
 	p := newTestPlayer(t)
 	t1 := ytmusic.Track{ID: "v1", Title: "Song One", DurationMs: 180000}
