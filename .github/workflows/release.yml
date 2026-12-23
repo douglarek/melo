@@ -122,9 +122,9 @@ jobs:
   macos:
     name: macOS
     needs: windows-linux
-    # macos-latest (arm64) can sit queued without a runner and cancel after
-    # 15 minutes; this job builds a universal app and runs on Intel too.
-    runs-on: macos-15-intel
+    # GitHub's Intel macOS runners are gone. MyGo needs no cgo, so the
+    # universal app still builds on Apple silicon.
+    runs-on: macos-latest
     timeout-minutes: 45
     permissions:
       contents: write # the uploads to the draft release

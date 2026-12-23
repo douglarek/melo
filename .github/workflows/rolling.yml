@@ -5,17 +5,14 @@ name: Rolling build
 # release, the one their updater reads, is the newest tagged release of
 # Release, not this. The prerelease is there to try a build before tagging it.
 #
-# macOS uses the same runners as the other platforms, and its runner queue can
-# be long. It must not hold back the other packages: they publish as soon as
-# their builds finish, and a macOS DMG is attached when one becomes available.
+# macOS is built by the tagged Release workflow, not by every rolling push.
 
 on:
   push:
     branches: [master]
   workflow_dispatch:
 
-# A newer push replaces an older rolling build, so a queued macOS job cannot
-# keep the next build (or its packages) waiting.
+# A newer push replaces an older rolling build.
 concurrency:
   group: rolling-build
   cancel-in-progress: true
@@ -42,47 +39,6 @@ jobs:
           ts=$(git show -s --format=%cd --date=format:%Y%m%d%H%M%S HEAD)
           sha=$(git rev-parse --short=7 HEAD)
           echo "version=${base}.${ts}git.${sha}" >> "$GITHUB_OUTPUT"
-
-  macos:
-    name: Build macOS DMG
-    needs: prepare
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version: stable
-          cache: true
-
-      - name: Set build version
-        env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          python3 - <<'PY'
-          import json, os
-          path = "mygo.json"
-          with open(path) as f:
-              cfg = json.load(f)
-          cfg["version"] = os.environ["VERSION"]
-          with open(path, "w") as f:
-              json.dump(cfg, f, indent=2)
-              f.write("\n")
-          PY
-          grep '"version"' mygo.json
-
-      # No signing identity on a runner: ad hoc signed, as the released app,
-      # so that it still opens.
-      - name: Build universal DMG
-        run: go tool mygo build -platform darwin/universal -skip-notarize
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos-package
-          path: build/darwin-universal/*.dmg
-          if-no-files-found: error
-          retention-days: 7
 
   linux:
     name: Build Linux and Windows packages
@@ -266,12 +222,12 @@ jobs:
 
       - name: Check packages
         run: |
-          count=$(find dist -type f \( -name '*.dmg' -o -name '*.tar.gz' -o -name '*.deb' -o -name '*-setup-*.exe' -o -name '*.apk' \) | wc -l | tr -d ' ')
+          count=$(find dist -type f \( -name '*.tar.gz' -o -name '*.deb' -o -name '*-setup-*.exe' -o -name '*.apk' \) | wc -l | tr -d ' ')
           if [ "$count" -eq 0 ]; then
             echo "no packages were downloaded" >&2
             exit 1
           fi
-          find dist -type f \( -name '*.dmg' -o -name '*.tar.gz' -o -name '*.deb' -o -name '*-setup-*.exe' -o -name '*.apk' \) -print
+          find dist -type f \( -name '*.tar.gz' -o -name '*.deb' -o -name '*-setup-*.exe' -o -name '*.apk' \) -print
 
       - name: Move the rolling tag
         run: |
@@ -286,7 +242,6 @@ jobs:
           {
             echo "Rolling build ${VERSION} from ${GITHUB_SHA}."
             echo
-            echo "- macOS: universal DMG when available (ad-hoc signed, not notarized; right-click > Open if Gatekeeper blocks)"
             echo "- Linux: amd64 and arm64 tar.gz and .deb"
             echo "- Windows: amd64 and arm64 installers"
             echo "- Android: arm64 APK"
@@ -302,37 +257,7 @@ jobs:
           gh release create latest --title "Rolling (${VERSION})" \
             --verify-tag --prerelease --notes-file "$RUNNER_TEMP/notes.md"
 
-          find dist -type f \( -name '*.dmg' -o -name '*.tar.gz' -o -name '*.deb' -o -name '*-setup-*.exe' -o -name '*.apk' \) -print0 \
+          find dist -type f \( -name '*.tar.gz' -o -name '*.deb' -o -name '*-setup-*.exe' -o -name '*.apk' \) -print0 \
             | xargs -0 -r gh release upload latest --clobber
 
           gh release view latest --json assets --jq '.assets[].name'
-
-  macos-upload:
-    name: Upload the macOS package
-    needs: [publish, macos]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: macos-package
-          path: dist
-
-      - name: Upload the macOS package to the rolling prerelease
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          find dist -type f -name '*.dmg' -print
-          if ! find dist -type f -name '*.dmg' -print -quit | grep -q .; then
-            echo "no macOS package was downloaded" >&2
-            exit 1
-          fi
-          # A newer rolling build may have replaced 'latest' while the macOS
-          # runner was busy; do not attach this package to the wrong build.
-          tag_sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/latest" --jq '.object.sha')
-          if [ "$tag_sha" != "$GITHUB_SHA" ]; then
-            echo "::notice::latest is ${tag_sha}, not ${GITHUB_SHA}; skipping the macOS package"
-            exit 0
-          fi
-          gh release upload latest dist/*.dmg --repo "$GITHUB_REPOSITORY" --clobber
