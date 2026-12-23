@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"net/http"
 	"sync/atomic"
 	"testing"
@@ -465,5 +466,128 @@ func TestAndroidSettingsHideCloseBehavior(t *testing.T) {
 		if tt.HasText(text) {
 			t.Fatalf("the Android settings still show the desktop close-behavior section (%q)", text)
 		}
+	}
+}
+
+// A phone turned sideways has the width of a desktop window but only the
+// compact height class. The liked page's cover must not push its list out of
+// reach, and a finger on the list must still be able to scroll it.
+func TestLandscapeLikedHeaderLeavesRoomForTheList(t *testing.T) {
+	newLikedApp := func(t *testing.T) *app {
+		t.Helper()
+		a := newTestApp(t)
+		for i := range 20 {
+			a.liked = append(a.liked, ytmusic.Track{
+				ID:         fmt.Sprintf("liked-%d", i),
+				Title:      fmt.Sprintf("测试歌曲 %d", i),
+				Artists:    []ytmusic.ArtistRef{{Name: "歌手"}},
+				DurationMs: 210000,
+			})
+		}
+		a.route = route{page: pageLiked}
+		a.update = updateStatus{android: true, version: "0.7.4"}
+		return a
+	}
+
+	t.Run("opened landscape", func(t *testing.T) {
+		a := newLikedApp(t)
+		tt := ui.NewTester(a.view, 915, 412)
+		tt.SetInsets(24, 0, 24, 0)
+		tt.Frame()
+		first, ok := tt.Find("测试歌曲 0")
+		if !ok {
+			t.Fatal("the liked list did not render")
+		}
+		if first.Y >= 200 {
+			t.Fatalf("the liked cover left the list starting at y=%v, want y < 200", first.Y)
+		}
+	})
+
+	t.Run("rotated from portrait", func(t *testing.T) {
+		a := newLikedApp(t)
+		tt := ui.NewTester(a.view, 390, 844)
+		tt.Frame()
+		tt.Resize(873, 393)
+		tt.SetInsets(24, 0, 24, 0)
+		tt.Frame()
+
+		first, ok := tt.Find("测试歌曲 0")
+		if !ok {
+			t.Fatal("the liked list did not render")
+		}
+		if first.Y >= 200 {
+			t.Fatalf("after rotating, the liked cover left the list starting at y=%v, want y < 200", first.Y)
+		}
+		from := ui.Point{X: 400, Y: first.Y + 20}
+		tt.FingerDown(from)
+		for _, y := range []float32{first.Y + 14, first.Y + 4, first.Y - 6, first.Y - 20} {
+			tt.FingerMove(ui.Point{X: from.X, Y: y})
+		}
+		tt.FingerUp(ui.Point{X: from.X, Y: first.Y - 20})
+		after, ok := tt.Find("测试歌曲 0")
+		if !ok || after.Y >= first.Y-10 {
+			t.Fatalf("the liked list did not scroll under its compact header: before %+v, after %+v", first, after)
+		}
+	})
+}
+
+func TestLandscapeDetailHeadersStayCompact(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		title string
+		first string
+		setup func(*app)
+	}{
+		{
+			name:  "playlist",
+			title: "华语流行精选",
+			first: "晴天",
+			setup: func(a *app) { a.route = route{page: pagePlaylist, id: "pl1"} },
+		},
+		{
+			name:  "album",
+			title: "叶惠美",
+			first: "晴天",
+			setup: func(a *app) { a.route = route{page: pageAlbum, id: "al1"} },
+		},
+		{
+			name:  "artist",
+			title: "周杰伦",
+			first: "晴天",
+			setup: func(a *app) { a.route = route{page: pageArtist, id: "art1"} },
+		},
+		{
+			name:  "artist songs",
+			title: "周杰伦",
+			first: "晴天",
+			setup: func(a *app) {
+				a.playlists[artistSongsKey("art1")] = &ytmusic.Playlist{
+					ID:         "songs",
+					Title:      "全部歌曲",
+					TrackCount: 3,
+					Tracks:     []ytmusic.Track{{ID: "s1", Title: "晴天"}},
+				}
+				a.route = route{page: pageArtistSongs, id: "art1"}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newTestApp(t)
+			tc.setup(a)
+			a.update = updateStatus{android: true, version: "0.7.4"}
+			tt := ui.NewTester(a.view, 915, 412)
+			tt.SetInsets(24, 0, 24, 0)
+			tt.Frame()
+			if !tt.HasText(tc.title) {
+				t.Fatalf("the %s header is missing its title", tc.name)
+			}
+			first, ok := tt.Find(tc.first)
+			if !ok {
+				t.Fatalf("the %s page is missing its first track", tc.name)
+			}
+			if first.Y >= 240 {
+				t.Fatalf("the %s header left its list at y=%v, want y < 240", tc.name, first.Y)
+			}
+		})
 	}
 }

@@ -936,16 +936,43 @@ func (a *app) trackList(tracks []ytmusic.Track, key string, cur *ytmusic.Track) 
 }
 
 func (a *app) playlistHeader(pl *ytmusic.Playlist, tracks []ytmusic.Track) {
+	ui.DynamicOn(ui.Current().Size().Get, func(size ui.Size) {
+		a.playlistHeaderView(pl, tracks, size)
+	})
+}
+
+func (a *app) playlistHeaderView(pl *ytmusic.Playlist, tracks []ytmusic.Track, size ui.Size) {
 	p := a.pal
-	narrow := a.narrow(ui.Current())
-	coverSize, gap, titleSize := float32(160), float32(24), float32(28)
-	if narrow {
-		coverSize, gap, titleSize = 112, 16, 22
-	}
 	// A show's page lists episodes, not songs: name it and count them so.
 	kind, byline, playAll := locales.Playlists(), locales.CreatedByPrefix(), locales.PlayAllCount()
 	if pl.Podcast {
 		kind, byline, playAll = locales.Podcasts(), locales.HostedByPrefix(), locales.PlayAllEpisodes()
+	}
+	if size.Height < detailHeaderCompactHeight {
+		total := max(pl.TrackCount, len(tracks))
+		meta := kind
+		if pl.Author != "" {
+			meta += " · " + byline + pl.Author
+		}
+		var onAction func()
+		if len(tracks) > 0 {
+			onAction = func() { a.playAllPlaylist(playlistKey(pl.ID), tracks) }
+		}
+		a.renderCompactDetailHeader(compactDetailHeader{
+			cover:       func(size float32) { a.playlistCover(pl, size, 10) },
+			title:       pl.Title,
+			meta:        meta,
+			actionKey:   "pl-play-all",
+			actionIcon:  iconPlay,
+			actionLabel: fmt.Sprintf(playAll, total),
+			onAction:    onAction,
+		})
+		return
+	}
+	narrow := size.Width < mobileBreakpoint
+	coverSize, gap, titleSize := float32(160), float32(24), float32(28)
+	if narrow {
+		coverSize, gap, titleSize = 112, 16, 22
 	}
 	ui.Column().Style(style.Width(style.Fill), style.Padding(0, 0, 24, 0)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(gap), style.Align(style.End)).Children(func() {
@@ -1034,8 +1061,43 @@ func (a *app) viewAlbum() {
 }
 
 func (a *app) albumHeader(al *ytmusic.Album) {
+	ui.DynamicOn(ui.Current().Size().Get, func(size ui.Size) {
+		a.albumHeaderView(al, size)
+	})
+}
+
+func (a *app) albumHeaderView(al *ytmusic.Album, size ui.Size) {
 	p := a.pal
-	narrow := a.narrow(ui.Current())
+	if size.Height < detailHeaderCompactHeight {
+		meta := locales.Albums()
+		var names []string
+		for _, ar := range al.Artists {
+			if name := strings.TrimSpace(ytmusic.CleanArtistName(ar.Name)); name != "" {
+				names = append(names, name)
+			}
+		}
+		if len(names) > 0 {
+			meta += " · " + strings.Join(names, ", ")
+		}
+		if al.Year != "" {
+			meta += " · " + al.Year
+		}
+		var onAction func()
+		if len(al.Tracks) > 0 {
+			onAction = func() { a.pl.SetQueue(al.Tracks, 0) }
+		}
+		a.renderCompactDetailHeader(compactDetailHeader{
+			cover:       func(size float32) { a.coverImage(al.Thumbnail, size, 10) },
+			title:       al.Title,
+			meta:        meta,
+			actionKey:   "al-play-all",
+			actionIcon:  iconPlay,
+			actionLabel: fmt.Sprintf(locales.PlayAlbumCount(), len(al.Tracks)),
+			onAction:    onAction,
+		})
+		return
+	}
+	narrow := size.Width < mobileBreakpoint
 	coverSize, gap, titleSize := float32(160), float32(24), float32(28)
 	if narrow {
 		coverSize, gap, titleSize = 112, 16, 22
@@ -1108,8 +1170,39 @@ func (a *app) viewArtist() {
 }
 
 func (a *app) artistHeader(art *ytmusic.Artist) {
+	ui.DynamicOn(ui.Current().Size().Get, func(size ui.Size) {
+		a.artistHeaderView(art, size)
+	})
+}
+
+func (a *app) artistHeaderView(art *ytmusic.Artist, size ui.Size) {
 	p := a.pal
-	narrow := a.narrow(ui.Current())
+	if size.Height < detailHeaderCompactHeight {
+		meta := ""
+		if art.Subscribers != "" {
+			meta = art.Subscribers + locales.SubscribersSuffix()
+		}
+		var onAction func()
+		if art.SongsID != "" {
+			onAction = func() { a.open(route{page: pageArtistSongs, id: art.ID}) }
+		}
+		subheading := ""
+		if len(art.TopTracks) > 0 {
+			subheading = locales.PopularSongs()
+		}
+		a.renderCompactDetailHeader(compactDetailHeader{
+			cover:       func(size float32) { a.coverImage(art.Thumbnail, size, size/2) },
+			title:       art.Name,
+			meta:        meta,
+			subheading:  subheading,
+			actionKey:   "art-all-songs",
+			actionIcon:  iconMusic,
+			actionLabel: locales.SeeAllSongs(),
+			onAction:    onAction,
+		})
+		return
+	}
+	narrow := size.Width < mobileBreakpoint
 	coverSize, coverRadius, gap, titleSize := float32(120), float32(60), float32(24), float32(32)
 	if narrow {
 		coverSize, coverRadius, gap, titleSize = 88, 44, 16, 26
@@ -1216,18 +1309,40 @@ func (a *app) viewArtistSongs() {
 }
 
 func (a *app) artistSongsHeader(artistID, key string, pl *ytmusic.Playlist, tracks []ytmusic.Track) {
+	ui.DynamicOn(ui.Current().Size().Get, func(size ui.Size) {
+		a.artistSongsHeaderView(artistID, key, pl, tracks, size)
+	})
+}
+
+func (a *app) artistSongsHeaderView(artistID, key string, pl *ytmusic.Playlist, tracks []ytmusic.Track, size ui.Size) {
 	p := a.pal
-	narrow := a.narrow(ui.Current())
-	coverSize, gap, titleSize := float32(160), float32(24), float32(28)
-	if narrow {
-		coverSize, gap, titleSize = 112, 16, 22
-	}
 	name, cover := pl.Title, ""
 	if art := a.artists[artistID]; art != nil {
 		name, cover = art.Name, art.Thumbnail
 	}
 	if name == "" {
 		name = locales.AllSongs()
+	}
+	if size.Height < detailHeaderCompactHeight {
+		var onAction func()
+		if len(tracks) > 0 {
+			onAction = func() { a.playAllPlaylist(key, tracks) }
+		}
+		a.renderCompactDetailHeader(compactDetailHeader{
+			cover:       func(size float32) { a.coverImage(cover, size, 10) },
+			title:       name,
+			meta:        artistSongsCount(len(tracks), pl.Continuation != ""),
+			actionKey:   "artist-songs-play-all",
+			actionIcon:  iconPlay,
+			actionLabel: fmt.Sprintf(locales.PlayAllCount(), len(tracks)),
+			onAction:    onAction,
+		})
+		return
+	}
+	narrow := size.Width < mobileBreakpoint
+	coverSize, gap, titleSize := float32(160), float32(24), float32(28)
+	if narrow {
+		coverSize, gap, titleSize = 112, 16, 22
 	}
 
 	ui.Column().Style(style.Width(style.Fill), style.Padding(0, 0, 24, 0)).Children(func() {
@@ -1293,8 +1408,44 @@ func (a *app) viewLiked() {
 }
 
 func (a *app) likedHeader(likedPlaylist *ytmusic.Playlist, tracks []ytmusic.Track, total int) {
+	ui.DynamicOn(ui.Current().Size().Get, func(size ui.Size) {
+		a.likedHeaderView(likedPlaylist, tracks, total, size)
+	})
+}
+
+func (a *app) likedHeaderView(likedPlaylist *ytmusic.Playlist, tracks []ytmusic.Track, total int, size ui.Size) {
 	p := a.pal
-	narrow := a.narrow(ui.Current())
+	if size.Height < detailHeaderCompactHeight {
+		var onAction func()
+		if len(tracks) > 0 {
+			onAction = func() {
+				if likedPlaylist != nil {
+					a.playAllPlaylist("LM", tracks)
+				} else {
+					a.pl.SetQueue(tracks, 0)
+				}
+			}
+		}
+		a.renderCompactDetailHeader(compactDetailHeader{
+			cover: func(size float32) {
+				ui.Box().Style(style.Width(size), style.Height(size), style.Radius(8), ui.GradientFill(ui.LinearGradient{
+					From:  style.RGB(236, 64, 122),
+					To:    style.RGB(156, 39, 176),
+					Angle: 135,
+				}), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					ui.Icon(iconHeartFill).Style(style.Width(size*0.4), style.Height(size*0.4), style.TextColor(style.RGBA(1, 1, 1, 0.92)))
+				})
+			},
+			title:       locales.LikedMusic(),
+			meta:        fmt.Sprintf(locales.SongCount(), total),
+			actionKey:   "liked-play-all",
+			actionIcon:  iconPlay,
+			actionLabel: locales.PlayAll(),
+			onAction:    onAction,
+		})
+		return
+	}
+	narrow := size.Width < mobileBreakpoint
 	coverSize, gap, titleSize, iconSize := float32(120), float32(20), float32(28), float32(48)
 	if narrow {
 		coverSize, gap, titleSize, iconSize = 96, 14, 24, 38
