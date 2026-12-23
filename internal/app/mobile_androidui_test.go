@@ -50,3 +50,31 @@ func TestAndroidSettingsHideCloseBehavior(t *testing.T) {
 		}
 	}
 }
+
+// TestAndroidScrollingDismissesTheSearchKeyboard: a finger that pans the
+// page has left the field it typed in, as the system's own scrolling does.
+func TestAndroidScrollingDismissesTheSearchKeyboard(t *testing.T) {
+	a := newTestApp(t)
+	a.route = route{page: pagePlaylist, id: "pl1"}
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+
+	if err := tt.Click(locales.SearchPlaceholder()); err != nil {
+		t.Fatalf("focus the search box: %v", err)
+	}
+	tt.Frame()
+	if !tt.TextInputState().Active {
+		t.Fatal("the search box did not take the keyboard")
+	}
+	row, ok := tt.Find("晴天")
+	if !ok {
+		t.Fatal("the track list was not found")
+	}
+	tt.FingerDown(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
+	tt.FingerMove(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2 - 40})
+	tt.FingerUp(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2 - 40})
+	tt.Frame()
+	if tt.TextInputState().Active {
+		t.Fatal("panning the page kept the search keyboard")
+	}
+}

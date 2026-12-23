@@ -930,6 +930,7 @@ func (a *app) trackList(tracks []ytmusic.Track, key string, cur *ytmusic.Track) 
 	list.EndReached(func(int) {
 		a.loadMoreCurrentList()
 	})
+	list.KeyboardDismiss()
 	a.listEl = list
 	a.touchPullToRefresh(list)
 	list.TrackScroll(a.trackListScroll(key)).Style(style.Grow(1), style.Width(style.Fill), style.Gap(2))

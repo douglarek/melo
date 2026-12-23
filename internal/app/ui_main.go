@@ -122,7 +122,7 @@ func (a *app) view() {
 	// The focused element takes the keys it uses first: a space typed in the
 	// search box never reaches these.
 	ui.Shortcut(0, ui.KeySpace, a.togglePlay)
-	ui.Shortcut(0, ui.KeyBack, a.goBack)
+	ui.Shortcut(0, ui.KeyBack, func() { a.goBack(c) })
 	ui.Shortcut(0, ui.KeyForward, a.goForward)
 	ui.Shortcut(ui.Cmd, ui.KeyR, a.refreshShortcut)
 	ui.Shortcut(0, ui.KeyF5, a.refreshShortcut)
@@ -247,7 +247,7 @@ func (a *app) togglePlay() {
 	a.touch()
 }
 
-func (a *app) goBack() {
+func (a *app) goBack(c *ui.Context) {
 	switch {
 	case a.playlistPickerOpen:
 		a.closePlaylistPicker()
@@ -262,6 +262,12 @@ func (a *app) goBack() {
 		a.touch()
 	case a.mobileMenuShown != nil && a.mobileMenuShown.Peek():
 		a.closeMobileMenu()
+		a.touch()
+	case a.searchInput.Focused():
+		// Back leaves the keyboard that the search box raised before it
+		// leaves the page: on Android closing the keyboard is the first
+		// Back the user expects.
+		c.Blur()
 		a.touch()
 	case len(a.history) > 0:
 		a.back()
@@ -874,6 +880,9 @@ func (a *app) searchBar(c *ui.Context) {
 		input.Ref(&a.searchInput)
 		input.OnSubmit(func() {
 			a.search(a.searchQuery.Peek())
+			// A search's result is the page now, not the field: leave the
+			// keyboard so it can be read.
+			c.Blur()
 			a.touch()
 		})
 		input.Style(style.Grow(1), style.FontSize(13), liveTextColor(c, func(p palette) style.Color { return p.text }), style.BorderWidth(0), style.Background(style.Transparent))

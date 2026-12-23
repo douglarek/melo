@@ -159,6 +159,7 @@ func (a *app) npQueuePane() {
 		})
 	})
 	list.RowHeight(npQueueRowHeight)
+	list.KeyboardDismiss()
 	list.TrackScroll(a.npQueueScroll).Style(s.Width(s.Fill), s.Height(s.Fill))
 	a.hideScrollbars(list.Element)
 }
