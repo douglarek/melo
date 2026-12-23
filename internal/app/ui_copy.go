@@ -45,6 +45,7 @@ type trackMenuOptions struct {
 func (a *app) trackMenuWithOptions(t ytmusic.Track, opts trackMenuOptions) func(*ui.Menu) {
 	c := ui.Current()
 	return func(m *ui.Menu) {
+		touchMenuStyle(m)
 		if !opts.inQueue {
 			m.Item(locales.AddToQueue()).Icon(menuIconQueue).OnClick(func() {
 				a.pl.Append(t)
@@ -142,6 +143,7 @@ func (a *app) cardMenu(item ytmusic.CardItem) func(*ui.Menu) {
 	}
 	c := ui.Current()
 	return func(m *ui.Menu) {
+		touchMenuStyle(m)
 		playable := false
 		switch item.Type {
 		case "playlist":
@@ -198,6 +200,7 @@ func (a *app) cardMenu(item ytmusic.CardItem) func(*ui.Menu) {
 func (a *app) playlistMenu(title string, play, cache func()) func(*ui.Menu) {
 	c := ui.Current()
 	return func(m *ui.Menu) {
+		touchMenuStyle(m)
 		m.Item(locales.PlayThisPlaylist()).Icon(menuIconPlay).OnClick(func() {
 			play()
 			a.touch()

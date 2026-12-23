@@ -702,6 +702,7 @@ func (a *app) renderMoodGrid(items []ytmusic.CardItem, limit int) {
 					a.touch()
 				})
 				pill.ContextMenu(func(m *ui.Menu) {
+					touchMenuStyle(m)
 					m.Item(locales.CopyName()).Icon(menuIconCopy).OnClick(func() {
 						c.Clipboard().SetText(item.Title)
 					})
