@@ -52,20 +52,11 @@ internal object WidgetStore {
     private var lastRoundedSmall: Bitmap? = null
     private var lastRoundedMedium: Bitmap? = null
     private var lastRoundedSquare: Bitmap? = null
-    private var lastBgSmall: Bitmap? = null
-    private var lastBgMedium: Bitmap? = null
-    private var lastBgSquare: Bitmap? = null
 
     fun roundedCover(kind: String): Bitmap? = when (kind) {
         "small" -> lastRoundedSmall
         "medium" -> lastRoundedMedium
         else -> lastRoundedSquare
-    }
-
-    fun roundedBg(kind: String): Bitmap? = when (kind) {
-        "small" -> lastBgSmall
-        "medium" -> lastBgMedium
-        else -> lastBgSquare
     }
 
     @Synchronized
@@ -78,9 +69,6 @@ internal object WidgetStore {
             lastRoundedSmall = null
             lastRoundedMedium = null
             lastRoundedSquare = null
-            lastBgSmall = null
-            lastBgMedium = null
-            lastBgSquare = null
             tintColor = Color.rgb(28, 28, 34)
             return
         }
@@ -93,9 +81,6 @@ internal object WidgetStore {
         coverBitmap = bmp
         val tint = if (bmp != null) computeTonalBg(bmp) else Color.rgb(28, 28, 34)
         tintColor = tint
-        lastBgSmall = WidgetRenderer.roundedColorBitmap(480, 108, 22f * 1.5f, tint)
-        lastBgMedium = WidgetRenderer.roundedColorBitmap(480, 200, 26f * 1.5f, tint)
-        lastBgSquare = WidgetRenderer.roundedColorBitmap(240, 240, 28f * 1.5f, tint)
         if (bmp != null) {
             lastRoundedSmall = WidgetRenderer.roundedCenterCrop(bmp, 128, 128, 28f)
             lastRoundedMedium = WidgetRenderer.roundedCenterCrop(bmp, 224, 224, 42f)
@@ -115,9 +100,6 @@ internal object WidgetStore {
         lastRoundedSmall = null
         lastRoundedMedium = null
         lastRoundedSquare = null
-        lastBgSmall = null
-        lastBgMedium = null
-        lastBgSquare = null
         tintColor = Color.rgb(28, 28, 34)
     }
 
@@ -218,12 +200,8 @@ internal object WidgetRenderer {
             if (playing) R.drawable.ic_melo_pause else R.drawable.ic_melo_play,
         )
 
-        val bgBmp = WidgetStore.roundedBg(kind)
-        if (bgBmp != null && hasTrack) {
-            views.setImageViewBitmap(R.id.widget_bg, bgBmp)
-        } else {
-            views.setImageViewResource(R.id.widget_bg, R.drawable.melo_widget_bg)
-        }
+        views.setImageViewResource(R.id.widget_bg, R.drawable.melo_widget_bg_tintable)
+        views.setInt(R.id.widget_bg, "setColorFilter", WidgetStore.tintColor)
 
         val cover = WidgetStore.roundedCover(kind)
         if (cover != null && hasTrack) {
@@ -286,14 +264,6 @@ internal object WidgetRenderer {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-    }
-
-    internal fun roundedColorBitmap(w: Int, h: Int, radius: Float, color: Int): Bitmap {
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
-        canvas.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, paint)
-        return out
     }
 
     internal fun roundedCenterCrop(src: Bitmap, targetW: Int, targetH: Int, radius: Float): Bitmap {
