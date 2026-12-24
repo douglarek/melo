@@ -184,10 +184,15 @@ func (a *app) nowPlayingLayer(c *ui.Context) {
 							Bounds:    &ui.Rect{H: size.Height},
 							Animation: ui.Snappy,
 							Snap: func(p ui.Point) ui.Point {
-								if p.Y > size.Height*0.25 {
+								if p.Y > size.Height*0.2 {
 									return ui.Point{Y: size.Height}
 								}
 								return ui.Point{}
+							},
+							OnDragEnd: func(velocity ui.Point) {
+								if velocity.Y > 600 {
+									a.closeNowPlaying()
+								}
 							},
 							OnSettle: func(at ui.Point) {
 								if at.Y >= size.Height*0.9 {

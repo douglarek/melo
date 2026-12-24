@@ -6,8 +6,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
@@ -23,6 +25,7 @@ import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -31,6 +34,8 @@ import android.os.PowerManager
 import android.util.Base64
 import android.util.Log
 import org.json.JSONObject
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Shows what Melo plays in Android's media controls, the lock screen and
@@ -67,6 +72,9 @@ internal object MediaPlayback {
     private const val NOTIFICATION_ID = 0x6d656c6f
     private const val TAG = "mygo"
     private const val PLUGIN = "mediasession"
+    private const val MAX_ARTWORK_PX = 512
+    private const val WAKE_LOCK_TIMEOUT_MS = 4L * 60L * 60L * 1000L
+    private const val ACTION_CUSTOM_LIKE = "dev.mygo.mediasession.TOGGLE_LIKE"
 
     private var app: Context? = null
     private var session: MediaSession? = null
@@ -78,6 +86,14 @@ internal object MediaPlayback {
     private var durationMs = 0L
     private var positionMs = 0L
     private var playing = false
+    private var liked = false
+    private var labelPrevious = "Previous"
+    private var labelPlay = "Play"
+    private var labelPause = "Pause"
+    private var labelNext = "Next"
+    private var labelLike = "Like"
+    private var labelUnlike = "Unlike"
+    private var lastNotifiedPlaying: Boolean? = null
     private var hasTrack = false
     private var serviceStarted = false
     private var askedNotifications = false
@@ -85,13 +101,28 @@ internal object MediaPlayback {
     // A temporary loss paused playback and Android should tell us when the
     // focus comes back, so playback can resume. A permanent loss never does.
     private var resumeOnFocusGain = false
+    private var ducked = false
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+    private var noisyReceiverRegistered = false
     private var smallIcon: Icon? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val artExecutor = Executors.newSingleThreadExecutor()
+    private val artGen = AtomicLong(0)
+
+    private val noisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && playing) {
+                command("pause")
+            }
+        }
+    }
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
             AudioManager.AUDIOFOCUS_LOSS -> {
                 resumeOnFocusGain = false
+                setDucked(false)
                 abandonFocus()
                 command("pause")
             }
@@ -99,9 +130,16 @@ internal object MediaPlayback {
                 // Keep the focus request while paused, so Android can send
                 // AUDIOFOCUS_GAIN once the other app lets go of it.
                 resumeOnFocusGain = playing
+                setDucked(false)
                 command("pause")
             }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                if (playing) {
+                    setDucked(true)
+                }
+            }
             AudioManager.AUDIOFOCUS_GAIN -> {
+                setDucked(false)
                 if (resumeOnFocusGain) {
                     resumeOnFocusGain = false
                     command("play")
@@ -131,6 +169,11 @@ internal object MediaPlayback {
             override fun onSkipToNext() = command("next")
             override fun onSkipToPrevious() = command("previous")
             override fun onSeekTo(pos: Long) = command("seek", pos)
+            override fun onCustomAction(action: String, extras: android.os.Bundle?) {
+                if (action == ACTION_CUSTOM_LIKE) {
+                    PluginHost.emit(PLUGIN, "like", null)
+                }
+            }
         }, Handler(Looper.getMainLooper()))
         session = s
     }
@@ -143,14 +186,19 @@ internal object MediaPlayback {
         durationMs = args.optLong("durationMs")
         positionMs = args.optLong("positionMs")
         playing = args.optBoolean("playing")
+        liked = args.optBoolean("liked")
+        args.optString("labelPrevious").takeIf { it.isNotEmpty() }?.let { labelPrevious = it }
+        args.optString("labelPlay").takeIf { it.isNotEmpty() }?.let { labelPlay = it }
+        args.optString("labelPause").takeIf { it.isNotEmpty() }?.let { labelPause = it }
+        args.optString("labelNext").takeIf { it.isNotEmpty() }?.let { labelNext = it }
+        args.optString("labelLike").takeIf { it.isNotEmpty() }?.let { labelLike = it }
+        args.optString("labelUnlike").takeIf { it.isNotEmpty() }?.let { labelUnlike = it }
         val encoded = args.optString("artwork")
-        art = if (encoded.isEmpty()) {
-            null
+        val gen = artGen.incrementAndGet()
+        if (encoded.isEmpty()) {
+            art = null
         } else {
-            runCatching {
-                val bytes = Base64.decode(encoded, Base64.DEFAULT)
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            }.getOrNull()
+            decodeArtworkAsync(encoded, gen)
         }
         hasTrack = true
         val s = session ?: return
@@ -163,20 +211,50 @@ internal object MediaPlayback {
         updateNotification()
     }
 
+    private fun decodeArtworkAsync(encoded: String, gen: Long) {
+        artExecutor.execute {
+            val bmp = runCatching {
+                val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                var sample = 1
+                val largest = maxOf(bounds.outWidth, bounds.outHeight)
+                while (largest / sample > MAX_ARTWORK_PX * 2) {
+                    sample *= 2
+                }
+                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            }.getOrNull()
+            mainHandler.post {
+                if (!hasTrack || artGen.get() != gen) {
+                    return@post
+                }
+                art = bmp
+                session?.setMetadata(buildMetadata())
+                updateNotification()
+            }
+        }
+    }
+
     fun setPlayback(args: JSONObject) {
         app ?: return
-        playing = args.optBoolean("playing")
+        val nextPlaying = args.optBoolean("playing")
+        val playingChanged = lastNotifiedPlaying != nextPlaying
+        playing = nextPlaying
         positionMs = args.optLong("positionMs")
         publishPlaybackState()
         applyAudioState()
-        if (hasTrack) {
+        if (hasTrack && playingChanged) {
             updateNotification()
         }
     }
 
     fun clear() {
         val ctx = app ?: return
+        artGen.incrementAndGet()
         resumeOnFocusGain = false
+        setDucked(false)
+        unregisterNoisyReceiver(ctx)
         abandonFocus()
         releaseWakeLock()
         session?.let {
@@ -186,6 +264,7 @@ internal object MediaPlayback {
         session = null
         hasTrack = false
         playing = false
+        lastNotifiedPlaying = null
         art = null
         title = ""
         artist = ""
@@ -254,6 +333,13 @@ internal object MediaPlayback {
             PlaybackState.ACTION_SEEK_TO
         val state = PlaybackState.Builder()
             .setActions(actions)
+            .addCustomAction(
+                PlaybackState.CustomAction.Builder(
+                    ACTION_CUSTOM_LIKE,
+                    if (liked) labelUnlike else labelLike,
+                    if (liked) android.R.drawable.btn_star_big_on else android.R.drawable.btn_star_big_off,
+                ).build(),
+            )
             .setState(
                 if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                 positionMs,
@@ -264,10 +350,18 @@ internal object MediaPlayback {
     }
 
     private fun applyAudioState() {
+        val ctx = app
         if (playing) {
             // Someone started a track, so an earlier interruption is over.
             resumeOnFocusGain = false
-            requestFocus()
+            setDucked(false)
+            if (!requestFocus()) {
+                command("pause")
+                return
+            }
+            if (ctx != null) {
+                registerNoisyReceiver(ctx)
+            }
             acquireWakeLock()
         } else {
             // A temporary loss keeps its focus request: Android needs it to
@@ -275,14 +369,48 @@ internal object MediaPlayback {
             if (!resumeOnFocusGain) {
                 abandonFocus()
             }
+            if (ctx != null) {
+                unregisterNoisyReceiver(ctx)
+            }
             releaseWakeLock()
         }
     }
 
-    private fun requestFocus() {
-        val am = audioManager ?: return
-        if (focusRequest != null) {
+    private fun setDucked(next: Boolean) {
+        if (ducked == next) {
             return
+        }
+        ducked = next
+        PluginHost.emit(PLUGIN, "duck", JSONObject().put("ducked", next))
+    }
+
+    private fun registerNoisyReceiver(ctx: Context) {
+        if (noisyReceiverRegistered) {
+            return
+        }
+        val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ctx.registerReceiver(noisyReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                ctx.registerReceiver(noisyReceiver, filter)
+            }
+            noisyReceiverRegistered = true
+        }
+    }
+
+    private fun unregisterNoisyReceiver(ctx: Context) {
+        if (!noisyReceiverRegistered) {
+            return
+        }
+        runCatching { ctx.unregisterReceiver(noisyReceiver) }
+        noisyReceiverRegistered = false
+    }
+
+    private fun requestFocus(): Boolean {
+        val am = audioManager ?: return true
+        if (focusRequest != null) {
+            return true
         }
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -292,10 +420,15 @@ internal object MediaPlayback {
             .setAudioAttributes(attrs)
             .setOnAudioFocusChangeListener(focusListener)
             .build()
-        runCatching {
-            am.requestAudioFocus(req)
-            focusRequest = req
-        }
+        return runCatching {
+            val res = am.requestAudioFocus(req)
+            if (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                focusRequest = req
+                true
+            } else {
+                false
+            }
+        }.getOrDefault(false)
     }
 
     private fun abandonFocus() {
@@ -308,14 +441,32 @@ internal object MediaPlayback {
 
     private fun acquireWakeLock() {
         val ctx = app ?: return
-        if (wakeLock?.isHeld == true) {
-            return
+        if (wakeLock?.isHeld != true) {
+            val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            if (pm != null) {
+                val lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "melo:playback")
+                lock.setReferenceCounted(false)
+                lock.acquire(WAKE_LOCK_TIMEOUT_MS)
+                wakeLock = lock
+            }
         }
-        val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
-        val lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "melo:playback")
-        lock.setReferenceCounted(false)
-        lock.acquire()
-        wakeLock = lock
+        if (wifiLock?.isHeld != true) {
+            val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            if (wm != null) {
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    @Suppress("DEPRECATION")
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                runCatching {
+                    val wl = wm.createWifiLock(mode, "melo:playback")
+                    wl.setReferenceCounted(false)
+                    wl.acquire()
+                    wifiLock = wl
+                }
+            }
+        }
     }
 
     private fun releaseWakeLock() {
@@ -325,6 +476,12 @@ internal object MediaPlayback {
             }
         }
         wakeLock = null
+        wifiLock?.let {
+            if (it.isHeld) {
+                it.release()
+            }
+        }
+        wifiLock = null
     }
 
     private fun ensureService() {
@@ -371,6 +528,7 @@ internal object MediaPlayback {
             ensureService()
         }
         val notification = buildNotification(ctx) ?: return
+        lastNotifiedPlaying = playing
         runCatching {
             ctx.getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification)
         }
@@ -399,7 +557,7 @@ internal object MediaPlayback {
             .setCategory(Notification.CATEGORY_TRANSPORT)
             .setShowWhen(false)
             .setOnlyAlertOnce(true)
-            .setOngoing(true)
+            .setOngoing(playing)
             .setStyle(
                 Notification.MediaStyle()
                     .setMediaSession(s.sessionToken)
@@ -409,7 +567,7 @@ internal object MediaPlayback {
         b.addAction(
             Notification.Action.Builder(
                 Icon.createWithResource(ctx, android.R.drawable.ic_media_previous),
-                "Previous",
+                labelPrevious,
                 serviceIntent(ctx, MediaPlaybackService.ACTION_PREVIOUS, 1),
             ).build(),
         )
@@ -419,14 +577,14 @@ internal object MediaPlayback {
                     ctx,
                     if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
                 ),
-                if (playing) "Pause" else "Play",
+                if (playing) labelPause else labelPlay,
                 serviceIntent(ctx, if (playing) MediaPlaybackService.ACTION_PAUSE else MediaPlaybackService.ACTION_PLAY, 2),
             ).build(),
         )
         b.addAction(
             Notification.Action.Builder(
                 Icon.createWithResource(ctx, android.R.drawable.ic_media_next),
-                "Next",
+                labelNext,
                 serviceIntent(ctx, MediaPlaybackService.ACTION_NEXT, 3),
             ).build(),
         )

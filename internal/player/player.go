@@ -62,6 +62,7 @@ type Player struct {
 	shuffle bool
 	repeat  RepeatMode
 	volume  float64
+	ducked  bool
 
 	// Radio feed
 	radio    string
@@ -191,9 +192,29 @@ func (p *Player) Volume() float64 {
 func (p *Player) SetVolume(v float64) {
 	p.mu.Lock()
 	p.volume = max(0, min(1, v))
-	p.fade.setGain(p.volume)
+	p.fade.setGain(p.gainLocked())
 	p.mu.Unlock()
 	p.progress()
+}
+
+// SetDucked temporarily lowers output volume (for transient audio focus loss
+// such as navigation prompts) without changing the user's saved volume.
+func (p *Player) SetDucked(ducked bool) {
+	p.mu.Lock()
+	if p.ducked == ducked {
+		p.mu.Unlock()
+		return
+	}
+	p.ducked = ducked
+	p.fade.setGain(p.gainLocked())
+	p.mu.Unlock()
+}
+
+func (p *Player) gainLocked() float64 {
+	if p.ducked {
+		return p.volume * 0.25
+	}
+	return p.volume
 }
 
 // Playing reports whether a track is actively playing.
@@ -1230,7 +1251,7 @@ func (p *Player) Restore(s Session) {
 		p.resumeAt = 0
 		p.resumeID = ""
 	}
-	p.fade.setGain(p.volume)
+	p.fade.setGain(p.gainLocked())
 	p.mu.Unlock()
 	p.changed()
 }

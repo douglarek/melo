@@ -157,8 +157,8 @@ type app struct {
 	cacheAudioSet map[string]struct{}
 	cacheAudioSig uint64
 	cacheAudioGen uint64
-	cacheNote    *mygo.Notification
-	cacheNoteKey string
+	cacheNote     *mygo.Notification
+	cacheNoteKey  string
 
 	// Content data
 	homeSections    []ytmusic.Section
@@ -201,12 +201,12 @@ type app struct {
 
 	// navDX and navDY accumulate a horizontal trackpad gesture; navAt is its
 	// last event, and navFired keeps one gesture to one navigation.
-	navDX, navDY float32
-	navAt        time.Time
-	navFired     bool
-	liked        []ytmusic.Track
-	likedSet     map[string]struct{}
-	likedSetLen  int
+	navDX, navDY  float32
+	navAt         time.Time
+	navFired      bool
+	liked         []ytmusic.Track
+	likedSet      map[string]struct{}
+	likedSetLen   int
 	likedSetFirst string
 	// likedLoading says the liked songs are being fetched, so a page
 	// waiting for them shows a spinner rather than an empty list.
@@ -229,9 +229,9 @@ type app struct {
 	libraryFilter      string
 
 	// Search UI
-	searchInput     ui.Element
-	searchQuery     *ui.Signal[string]
-	searchFilter    ytmusic.SearchType
+	searchInput  ui.Element
+	searchQuery  *ui.Signal[string]
+	searchFilter ytmusic.SearchType
 
 	// Now Playing UI
 	nowPlayingOpen    bool
@@ -255,6 +255,7 @@ type app struct {
 	mediaTrackID      string
 	mediaArtwork      string
 	mediaDuration     time.Duration
+	mediaLiked        bool
 	chromeSig         *ui.Signal[uint64]
 	mobileMenuShown   *ui.Signal[bool]
 	// drawerShown mounts the phone's navigation drawer layer while it shows

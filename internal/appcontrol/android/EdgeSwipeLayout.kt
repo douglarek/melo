@@ -174,7 +174,14 @@ internal class EdgeSwipeLayout(context: Context) : FrameLayout(context) {
             return
         }
         val right = min(width, edgePx.roundToInt())
-        setSystemGestureExclusionRects(mutableListOf(Rect(0, 0, right, height)))
+        // Android 10+ caps system gesture exclusion per side at 200dp.
+        // Place the exclusion strip in the lower-middle thumb zone so the
+        // system doesn't unpredictably clip it from the edges.
+        val maxH = (200f * density).roundToInt()
+        val exH = min(height, maxH)
+        val top = ((height - exH) * 0.65f).roundToInt().coerceIn(0, max(0, height - exH))
+        val bottom = min(height, top + exH)
+        setSystemGestureExclusionRects(mutableListOf(Rect(0, top, right, bottom)))
     }
 
     private fun clearGestureExclusion() {

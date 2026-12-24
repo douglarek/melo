@@ -326,8 +326,8 @@ func (a *app) playerBar() {
 }
 
 // mobilePlayerBar is the bar along the bottom of a phone: the song, its
-// cover and the transport controls. Tapping the song opens Now Playing,
-// where the queue and lyrics live.
+// cover, a slim progress hairline and 48dp Play/Next controls. Swiping up
+// opens Now Playing and swiping left/right changes track.
 func (a *app) mobilePlayerBar() {
 	p := a.pal
 	cur := a.pl.Current()
@@ -341,77 +341,111 @@ func (a *app) mobilePlayerBar() {
 		})
 	}
 
-	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 12), s.Align(s.Center), s.Gap(6)).Children(func() {
+	var startX, startY float32
+	var tracking bool
+	bar := ui.Box().Key("mnp-bar").Style(s.Width(s.Fill), s.Height(s.Fill)).OnPointer(func(ev ui.PointerEvent) {
 		if cur == nil {
-			ui.Text(locales.NowPlayingEmptyHint()).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.TextColor(p.muted), s.MaxLines(2))
 			return
 		}
-
-		cover := ui.Box().Key("mnp-cover").Style(s.Width(40), s.Height(40), s.Radius(6), s.Cursor(s.CursorPointer), s.NoShrink(true))
-		cover.OnClick(func() {
-			a.setNowPlaying(true)
-		})
-		cover.Children(func() {
-			a.coverImage(cur.Thumbnail, 40, 6)
-		})
-
-		if a.mnpTitle != cur.Title {
-			a.mnpTitle = cur.Title
-			a.mnpTitleStart = ui.Current().Now()
-		}
-		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
-			a.mobilePlayerTitle(cur.Title, p)
-			a.artistLinks(*cur, p.muted, p.text, true).Tooltip(cur.ArtistNames())
-		})
-
-		ui.Row().Style(s.Align(s.Center), s.Gap(2), s.NoShrink(true)).Children(func() {
-			shuffleColor := p.muted
-			if a.pl.Shuffle() {
-				shuffleColor = p.accent
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button != 0 {
+				return
 			}
-			mobileIcon("mnp-shuffle", iconShuffle, 30, 16, locales.Shuffle(), shuffleColor, func() {
-				a.pl.SetShuffle(!a.pl.Shuffle())
-				a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
-			})
-
-			mobileIcon("mnp-prev", iconPrev, 32, 20, locales.Previous(), p.text, func() {
-				a.pl.Prev()
-				a.touch()
-			})
-
-			playLabel := locales.Play()
-			if active {
-				playLabel = locales.Pause()
+			tracking = true
+			startX, startY = ev.Window.X, ev.Window.Y
+		case ui.PointerCancel:
+			tracking = false
+		case ui.PointerRelease:
+			if !tracking {
+				return
 			}
-			playBtn := ui.Box().Key("mnp-play").Label(playLabel).Style(s.Width(40), s.Height(40), s.Radius(20), s.Background(p.text), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Opacity(0.9)), s.NoShrink(true))
-			playBtn.OnClick(func() {
-				a.pl.TogglePlay()
-				a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
-			})
-			playBtn.Children(func() {
-				icon := iconPlay
-				if active {
-					icon = iconPause
-				}
-				ui.Icon(icon).Style(s.Width(18), s.Height(18), s.TextColor(p.sidebar))
-			})
-
-			mobileIcon("mnp-next", iconNext, 32, 20, locales.Next(), p.text, func() {
+			tracking = false
+			dx := ev.Window.X - startX
+			dy := ev.Window.Y - startY
+			adx, ady := dx, dy
+			if adx < 0 {
+				adx = -adx
+			}
+			if ady < 0 {
+				ady = -ady
+			}
+			switch {
+			case dy < -28 && ady > adx:
+				a.setNowPlaying(true)
+			case dx < -48 && adx > ady:
 				a.pl.Next()
 				a.touch()
+			case dx > 48 && adx > ady:
+				a.pl.Prev()
+				a.touch()
+			}
+		}
+	})
+	bar.Children(func() {
+		// 2dp progress hairline along the top edge of the mini player.
+		if cur != nil {
+			ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(2), s.Background(p.hairline)).PassThrough(true).Children(func() {
+				ui.Box().Style(s.Dynamic(func() s.Attr {
+					durSec := a.pl.Duration().Seconds()
+					if durSec <= 0 && cur.DurationMs > 0 {
+						durSec = float64(cur.DurationMs) / 1000
+					}
+					pct := float32(0)
+					if durSec > 0 {
+						pct = clamp32(float32(a.posSig.Get()/durSec), 0, 1) * 100
+					}
+					return s.Of(s.Height(2), s.Width(s.Percent(pct)), s.Background(p.accent))
+				}))
+			})
+		}
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 8, 0, 12), s.Align(s.Center), s.Gap(8)).Children(func() {
+			if cur == nil {
+				ui.Text(locales.NowPlayingEmptyHint()).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.TextColor(p.muted), s.MaxLines(2))
+				return
+			}
+
+			cover := ui.Box().Key("mnp-cover").Style(s.Width(40), s.Height(40), s.Radius(6), s.Cursor(s.CursorPointer), s.NoShrink(true))
+			cover.OnClick(func() {
+				a.setNowPlaying(true)
+			})
+			cover.Children(func() {
+				a.coverImage(cur.Thumbnail, 40, 6)
 			})
 
-			repeatColor := p.muted
-			repeatIcon := iconRepeat
-			if a.pl.Repeat() == player.RepeatOne {
-				repeatColor = p.accent
-				repeatIcon = iconRepeat1
-			} else if a.pl.Repeat() == player.RepeatAll {
-				repeatColor = p.accent
+			if a.mnpTitle != cur.Title {
+				a.mnpTitle = cur.Title
+				a.mnpTitleStart = ui.Current().Now()
 			}
-			mobileIcon("mnp-repeat", repeatIcon, 30, 16, locales.Repeat(), repeatColor, func() {
-				a.pl.ToggleRepeat()
-				a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
+			ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
+				a.mobilePlayerTitle(cur.Title, p)
+				a.artistLinks(*cur, p.muted, p.text, true).Tooltip(cur.ArtistNames())
+			})
+
+			ui.Row().Style(s.Align(s.Center), s.Gap(2), s.NoShrink(true)).Children(func() {
+				playLabel := locales.Play()
+				if active {
+					playLabel = locales.Pause()
+				}
+				playBtn := ui.Box().Key("mnp-play").Label(playLabel).Style(s.Width(48), s.Height(48), s.Radius(24), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
+				playBtn.OnClick(func() {
+					a.pl.TogglePlay()
+					a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
+				})
+				playBtn.Children(func() {
+					icon := iconPlay
+					if active {
+						icon = iconPause
+					}
+					ui.Box().Style(s.Width(38), s.Height(38), s.Radius(19), s.Background(p.text), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						ui.Icon(icon).Style(s.Width(18), s.Height(18), s.TextColor(p.sidebar))
+					})
+				})
+
+				mobileIcon("mnp-next", iconNext, 48, 22, locales.Next(), p.text, func() {
+					a.pl.Next()
+					a.touch()
+				})
 			})
 		})
 	})

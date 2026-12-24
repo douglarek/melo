@@ -1,9 +1,12 @@
 package app
 
 import (
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
+
+	"github.com/douglarek/melo/locales"
 
 	"github.com/douglarek/melo/internal/mediasession"
 )
@@ -18,6 +21,16 @@ const mediaCommands = mygo.MediaPlay | mygo.MediaPause | mygo.MediaStop |
 func (a *app) setupMediaKeys() {
 	if mediasession.Available() {
 		mediasession.OnCommand(a.handleMediaCommand)
+		mediasession.OnDuck(a.pl.SetDucked)
+		mediasession.OnLike(func() {
+			a.post(func() {
+				if cur := a.pl.Current(); cur != nil {
+					a.toggleLike(*cur)
+					a.likeChanged()
+					a.publishNowPlaying()
+				}
+			})
+		})
 	} else {
 		mygo.NowPlaying.OnCommand(a.handleMediaCommand)
 	}
@@ -51,6 +64,7 @@ func (a *app) publishNowPlaying() {
 			mygo.NowPlaying.Clear()
 		}
 		a.mediaTrackID, a.mediaArtwork, a.mediaDuration = "", "", 0
+		a.mediaLiked = false
 		return
 	}
 
@@ -69,7 +83,8 @@ func (a *app) publishNowPlaying() {
 	if settled {
 		artURL = cur.Thumbnail
 	}
-	if a.mediaTrackID == cur.ID && a.mediaArtwork == artURL && a.mediaDuration == dur {
+	liked := a.isLiked(cur.ID)
+	if a.mediaTrackID == cur.ID && a.mediaArtwork == artURL && a.mediaDuration == dur && a.mediaLiked == liked {
 		if mediasession.Available() {
 			_ = mediasession.SetPlayback(a.pl.Playing(), pos)
 		} else {
@@ -78,7 +93,7 @@ func (a *app) publishNowPlaying() {
 		return
 	}
 
-	a.mediaTrackID, a.mediaArtwork, a.mediaDuration = cur.ID, artURL, dur
+	a.mediaTrackID, a.mediaArtwork, a.mediaDuration, a.mediaLiked = cur.ID, artURL, dur, liked
 	if mediasession.Available() {
 		_ = mediasession.Set(mediasession.Info{
 			Title:    cur.Title,
@@ -88,6 +103,15 @@ func (a *app) publishNowPlaying() {
 			Duration: dur,
 			Position: pos,
 			Playing:  a.pl.Playing(),
+			Liked:    liked,
+			Labels: mediasession.Labels{
+				Previous: locales.Previous(),
+				Play:     locales.Play(),
+				Pause:    locales.Pause(),
+				Next:     locales.Next(),
+				Like:     strings.TrimSpace(locales.LikePrefix()),
+				Unlike:   strings.TrimSpace(locales.UnlikePrefix()),
+			},
 		})
 	} else {
 		mygo.NowPlaying.Set(mygo.NowPlayingInfo{

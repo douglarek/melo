@@ -29,6 +29,18 @@ type Info struct {
 	Duration time.Duration
 	Position time.Duration
 	Playing  bool
+	Liked    bool
+	Labels   Labels
+}
+
+// Labels carries localized action names for the notification and media controls.
+type Labels struct {
+	Previous string
+	Play     string
+	Pause    string
+	Next     string
+	Like     string
+	Unlike   string
 }
 
 // Available reports whether the native media session exists here.
@@ -46,6 +58,25 @@ func Set(info Info) error {
 		"durationMs": info.Duration.Milliseconds(),
 		"positionMs": info.Position.Milliseconds(),
 		"playing":    info.Playing,
+		"liked":      info.Liked,
+	}
+	if info.Labels.Previous != "" {
+		args["labelPrevious"] = info.Labels.Previous
+	}
+	if info.Labels.Play != "" {
+		args["labelPlay"] = info.Labels.Play
+	}
+	if info.Labels.Pause != "" {
+		args["labelPause"] = info.Labels.Pause
+	}
+	if info.Labels.Next != "" {
+		args["labelNext"] = info.Labels.Next
+	}
+	if info.Labels.Like != "" {
+		args["labelLike"] = info.Labels.Like
+	}
+	if info.Labels.Unlike != "" {
+		args["labelUnlike"] = info.Labels.Unlike
 	}
 	if len(info.Artwork) > 0 {
 		args["artwork"] = base64.StdEncoding.EncodeToString(info.Artwork)
@@ -82,6 +113,32 @@ func OnCommand(fn func(mygo.MediaCommand, time.Duration)) (off func()) {
 		if cmd, pos, ok := decodeCommand(data); ok {
 			fn(cmd, pos)
 		}
+	})
+}
+
+// OnDuck reports transient audio focus ducking changes from Android so the
+// player can lower output volume without altering the user's saved volume.
+func OnDuck(fn func(ducked bool)) (off func()) {
+	if !Available() || fn == nil {
+		return func() {}
+	}
+	return mygo.Native(pluginID).On("duck", func(data []byte) {
+		var ev struct {
+			Ducked bool `json:"ducked"`
+		}
+		if err := json.Unmarshal(data, &ev); err == nil {
+			fn(ev.Ducked)
+		}
+	})
+}
+
+// OnLike handles the custom Like/Unlike action from Android's media controls.
+func OnLike(fn func()) (off func()) {
+	if !Available() || fn == nil {
+		return func() {}
+	}
+	return mygo.Native(pluginID).On("like", func([]byte) {
+		fn()
 	})
 }
 

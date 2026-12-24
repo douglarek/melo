@@ -155,7 +155,17 @@ func (a *app) view() {
 							a.pageArea(c)
 						})
 						// Docked bottom player bar (ONLY along the foot of the main pane)
-						ui.Box().Style(style.Position(style.Absolute), style.Bottom(0), style.Left(0), style.Right(0), style.Height(playerHeight), liveBackground(c, func(p palette) style.Color { return p.sidebar }), liveBorderColor(c, func(p palette) style.Color { return p.hairline }), style.BorderWidth(1, 0, 0, 0)).Children(func() {
+						ui.Box().Style(style.Dynamic(func() style.Attr {
+							var bottom float32
+							if narrow {
+								bottom = c.SafeArea().Get().Bottom
+							}
+							return style.Of(
+								style.Position(style.Absolute), style.Bottom(0), style.Left(0), style.Right(0),
+								style.Height(playerHeight+bottom),
+								style.Padding(0, 0, bottom, 0),
+							)
+						}), liveBackground(c, func(p palette) style.Color { return p.sidebar }), liveBorderColor(c, func(p palette) style.Color { return p.hairline }), style.BorderWidth(1, 0, 0, 0)).Children(func() {
 							ui.DynamicOn(func() playerBarKey {
 								// Reading the state's signal subscribes the bar
 								// to a play or a pause, which rebuilds it alone.
@@ -336,20 +346,18 @@ func (a *app) pageArea(c *ui.Context) {
 	page.Children(func() {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			a.pullBanner()
-			if a.pageUsesTrackList() {
-				padding := style.Padding(24, 32, playerHeight+24, 32)
+			padding := style.Dynamic(func() style.Attr {
 				if narrow {
-					padding = style.Padding(12, 16, playerHeight+16, 16)
+					return style.Padding(12, 16, playerHeight+c.SafeArea().Get().Bottom+16, 16)
 				}
+				return style.Padding(24, 32, playerHeight+24, 32)
+			})
+			if a.pageUsesTrackList() {
 				ui.Box().Style(style.Grow(1), style.Width(style.Fill), padding).Children(func() {
 					a.content()
 				})
 				a.scheduleListPaging(c)
 				return
-			}
-			padding := style.Padding(24, 32, playerHeight+24, 32)
-			if narrow {
-				padding = style.Padding(12, 16, playerHeight+16, 16)
 			}
 			scroll := a.scrollView().Style(style.Grow(1), style.Width(style.Fill)).TrackScroll(a.contentScroll)
 			a.touchPullToRefresh(scroll)

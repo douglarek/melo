@@ -265,48 +265,29 @@ func TestMobilePlayerBarTransportControls(t *testing.T) {
 		t.Fatalf("the phone player bar does not show the track, texts: %v", tt.Texts())
 	}
 
-	for _, label := range []string{
-		locales.Shuffle(),
-		locales.Previous(),
-		locales.Next(),
-		locales.Repeat(),
-	} {
-		if _, ok := tt.Find(label); !ok {
-			t.Fatalf("the phone player bar has no %q, texts: %v", label, tt.Texts())
-		}
+	if _, ok := tt.Find(locales.Next()); !ok {
+		t.Fatalf("the phone player bar has no %q, texts: %v", locales.Next(), tt.Texts())
 	}
 	// SetQueue starts loading the track, so the button may say either play
 	// or pause by the time the frame shows.
-	if _, ok := tt.Find(locales.Play()); !ok {
-		if _, ok := tt.Find(locales.Pause()); !ok {
+	playRect, ok := tt.Find(locales.Play())
+	if !ok {
+		playRect, ok = tt.Find(locales.Pause())
+		if !ok {
 			t.Fatalf("the phone player bar has no play or pause button, texts: %v", tt.Texts())
 		}
 	}
-	if tt.HasText(locales.Volume()) {
-		t.Fatal("the phone player bar shows the desktop volume control")
+	if playRect.W < 48 || playRect.H < 48 {
+		t.Fatalf("play button touch target = %.0fx%.0f, want at least 48x48", playRect.W, playRect.H)
 	}
-
-	if err := tt.Click(locales.Shuffle()); err != nil {
-		t.Fatalf("toggle shuffle from the phone bar: %v", err)
+	nextRect, _ := tt.Find(locales.Next())
+	if nextRect.W < 48 || nextRect.H < 48 {
+		t.Fatalf("next button touch target = %.0fx%.0f, want at least 48x48", nextRect.W, nextRect.H)
 	}
-	if !a.pl.Shuffle() {
-		t.Fatal("shuffle was not enabled")
-	}
-	tt.Frame()
-	if _, ok := tt.Find(locales.Shuffle()); !ok {
-		t.Fatal("the phone bar lost its shuffle control after toggling it")
-	}
-
-	before := a.pl.Repeat()
-	if err := tt.Click(locales.Repeat()); err != nil {
-		t.Fatalf("toggle repeat from the phone bar: %v", err)
-	}
-	if a.pl.Repeat() == before {
-		t.Fatal("repeat was not changed")
-	}
-	tt.Frame()
-	if _, ok := tt.Find(locales.Repeat()); !ok {
-		t.Fatal("the phone bar lost its repeat control after toggling it")
+	for _, hidden := range []string{locales.Shuffle(), locales.Previous(), locales.Repeat(), locales.Volume()} {
+		if tt.HasText(hidden) {
+			t.Fatalf("the phone mini player bar should not crowd in %q", hidden)
+		}
 	}
 }
 
