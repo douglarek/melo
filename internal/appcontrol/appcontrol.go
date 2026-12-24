@@ -111,3 +111,20 @@ func InstallAPK(path string) error {
 		"path": path,
 	}, nil)
 }
+
+// OnInstallStatus reports the final outcome of a PackageInstaller session.
+func OnInstallStatus(fn func(ok bool, message string)) (off func()) {
+	if !Available() || fn == nil {
+		return func() {}
+	}
+	return mygo.Native(pluginID).On("installStatus", func(data []byte) {
+		var msg struct {
+			OK      bool   `json:"ok"`
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(data, &msg) != nil {
+			return
+		}
+		fn(msg.OK, msg.Message)
+	})
+}

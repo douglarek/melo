@@ -3165,3 +3165,99 @@ func CacheNotifyWaiting() string {
 func (msgs Messages) CacheNotifyWaiting() string {
 	return Catalog.Format(msgs.locale, "cacheNotifyWaiting", nil)
 }
+
+// InstallInApp says "应用内安装"
+// in the language the app shows.
+func InstallInApp() string {
+	return Catalog.Say("installInApp", nil)
+}
+
+// InstallInApp says "应用内安装"
+// in the language of msgs.
+func (msgs Messages) InstallInApp() string {
+	return Catalog.Format(msgs.locale, "installInApp", nil)
+}
+
+// InstallNow says "立即安装"
+// in the language the app shows.
+func InstallNow() string {
+	return Catalog.Say("installNow", nil)
+}
+
+// InstallNow says "立即安装"
+// in the language of msgs.
+func (msgs Messages) InstallNow() string {
+	return Catalog.Format(msgs.locale, "installNow", nil)
+}
+
+// UpdateOpeningInstaller says "正在拉起系统安装器…"
+// in the language the app shows.
+func UpdateOpeningInstaller() string {
+	return Catalog.Say("updateOpeningInstaller", nil)
+}
+
+// UpdateOpeningInstaller says "正在拉起系统安装器…"
+// in the language of msgs.
+func (msgs Messages) UpdateOpeningInstaller() string {
+	return Catalog.Format(msgs.locale, "updateOpeningInstaller", nil)
+}
+
+// UpdateDownloadedOpeningInstaller says "下载完成，正在拉起系统安装器…"
+// in the language the app shows.
+func UpdateDownloadedOpeningInstaller() string {
+	return Catalog.Say("updateDownloadedOpeningInstaller", nil)
+}
+
+// UpdateDownloadedOpeningInstaller says "下载完成，正在拉起系统安装器…"
+// in the language of msgs.
+func (msgs Messages) UpdateDownloadedOpeningInstaller() string {
+	return Catalog.Format(msgs.locale, "updateDownloadedOpeningInstaller", nil)
+}
+
+// UpdateInstalledRestart says "安装成功，重启后生效"
+// in the language the app shows.
+func UpdateInstalledRestart() string {
+	return Catalog.Say("updateInstalledRestart", nil)
+}
+
+// UpdateInstalledRestart says "安装成功，重启后生效"
+// in the language of msgs.
+func (msgs Messages) UpdateInstalledRestart() string {
+	return Catalog.Format(msgs.locale, "updateInstalledRestart", nil)
+}
+
+// UpdateInstallPermissionNeeded says "请先允许 Melo 安装未知应用，授权后再次点击安装。"
+// in the language the app shows.
+func UpdateInstallPermissionNeeded() string {
+	return Catalog.Say("updateInstallPermissionNeeded", nil)
+}
+
+// UpdateInstallPermissionNeeded says "请先允许 Melo 安装未知应用，授权后再次点击安装。"
+// in the language of msgs.
+func (msgs Messages) UpdateInstallPermissionNeeded() string {
+	return Catalog.Format(msgs.locale, "updateInstallPermissionNeeded", nil)
+}
+
+// UpdateInstallFailedPrefix says "安装失败："
+// in the language the app shows.
+func UpdateInstallFailedPrefix() string {
+	return Catalog.Say("updateInstallFailedPrefix", nil)
+}
+
+// UpdateInstallFailedPrefix says "安装失败："
+// in the language of msgs.
+func (msgs Messages) UpdateInstallFailedPrefix() string {
+	return Catalog.Format(msgs.locale, "updateInstallFailedPrefix", nil)
+}
+
+// UpdateNoConfirmIntent says "系统未返回安装确认界面。"
+// in the language the app shows.
+func UpdateNoConfirmIntent() string {
+	return Catalog.Say("updateNoConfirmIntent", nil)
+}
+
+// UpdateNoConfirmIntent says "系统未返回安装确认界面。"
+// in the language of msgs.
+func (msgs Messages) UpdateNoConfirmIntent() string {
+	return Catalog.Format(msgs.locale, "updateNoConfirmIntent", nil)
+}

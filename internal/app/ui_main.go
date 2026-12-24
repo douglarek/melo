@@ -21,6 +21,14 @@ const railWidth = 72
 const headerHeight = 52
 const navRowHeight = 38
 
+// keyboardInsetThreshold distinguishes software keyboards (typically 240-400dp)
+// from system navigation bars / home indicators (typically 16-48dp).
+const keyboardInsetThreshold float32 = 120
+
+func keyboardOpen(c *ui.Context) bool {
+	return c.SafeArea().Get().Bottom > keyboardInsetThreshold
+}
+
 // mobileBreakpoint is where the desktop shell gives way to the phone's:
 // a sidebar that would leave too little room for the page becomes a drawer,
 // and the player bar its compact form.
@@ -222,10 +230,10 @@ func (a *app) view() {
 										},
 									}),
 								)
-							})).PassThrough(true)
+							})).Hidden(func() bool { return keyboardOpen(c) }).PassThrough(true)
 						}
 						// Docked bottom player bar (floating cover-tinted capsule on phones)
-						ui.Box().Style(style.Dynamic(func() style.Attr {
+						playerBarBox := ui.Box().Style(style.Dynamic(func() style.Attr {
 							var bottom float32
 							if narrow {
 								bottom = c.SafeArea().Get().Bottom
@@ -270,7 +278,11 @@ func (a *app) view() {
 								style.BorderWidth(1, 0, 0, 0),
 								style.BorderColor(p.hairline),
 							)
-						})).Children(func() {
+						}))
+						if narrow {
+							playerBarBox.Hidden(func() bool { return keyboardOpen(c) })
+						}
+						playerBarBox.Children(func() {
 							if !phone && narrow {
 								// On rail/tablet widths without the bottom nav bar, extend the
 								// background cleanly underneath the gesture bar.
@@ -461,10 +473,14 @@ func (a *app) pageArea(c *ui.Context) {
 			a.pullBanner()
 			padding := style.Dynamic(func() style.Attr {
 				if narrow {
-					if a.isPhone(c) {
-						return style.Padding(12, 16, mobileNavHeight+mobileMiniGap+mobileMiniHeight+c.SafeArea().Get().Bottom+20, 16)
+					b := c.SafeArea().Get().Bottom
+					if b > keyboardInsetThreshold {
+						return style.Padding(12, 16, b+16, 16)
 					}
-					return style.Padding(12, 16, playerHeight+c.SafeArea().Get().Bottom+16, 16)
+					if a.isPhone(c) {
+						return style.Padding(12, 16, mobileNavHeight+mobileMiniGap+mobileMiniHeight+b+20, 16)
+					}
+					return style.Padding(12, 16, playerHeight+b+16, 16)
 				}
 				return style.Padding(24, 32, playerHeight+24, 32)
 			})
@@ -941,7 +957,7 @@ func (a *app) mobileBottomNav(c *ui.Context) {
 		{"bnav-library", pageLibrary, iconLibrary, locales.Library()},
 		{"bnav-charts", pageCharts, iconTrending, locales.Charts()},
 	}
-	ui.Row().Key("mobile-bottom-nav").Style(style.Dynamic(func() style.Attr {
+	ui.Row().Key("mobile-bottom-nav").Hidden(func() bool { return keyboardOpen(c) }).Style(style.Dynamic(func() style.Attr {
 		b := c.SafeArea().Get().Bottom
 		return style.Of(
 			style.Position(style.Absolute), style.Bottom(0), style.Left(0), style.Right(0),

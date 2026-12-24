@@ -51,13 +51,17 @@ type androidUpdate struct {
 // androidUpdateCheck is what the settings page says about the Android
 // update check.
 type androidUpdateCheck struct {
-	checking    bool
-	downloading bool
-	progress    int
-	err         string
-	available   *androidUpdate
-	lastCheck   time.Time
-	opened      bool
+	checking      bool
+	downloading   bool
+	progress      int
+	err           string
+	installStatus string
+	apkPath       string
+	apkVersion    string
+	downloaded    bool
+	available     *androidUpdate
+	lastCheck     time.Time
+	opened        bool
 }
 
 // githubRelease is the part of a GitHub release that the update check reads.
@@ -268,19 +272,66 @@ func downloadAndVerifyAPK(ctx context.Context, downloadURL, expectedSHA256, dest
 	return os.Rename(tmp, destPath)
 }
 
+// cleanupStaleAndroidAPKs removes leftover update APK files from previous runs.
+func cleanupStaleAndroidAPKs() {
+	dir := os.TempDir()
+	for _, pat := range []string{"melo-update-*.apk", "melo-update-*.apk.part"} {
+		matches, _ := filepath.Glob(filepath.Join(dir, pat))
+		for _, path := range matches {
+			_ = os.Remove(path)
+		}
+	}
+}
+
+// formatInstallError maps native installer error codes to localized messages.
+func formatInstallError(errMsg string) string {
+	switch {
+	case strings.Contains(errMsg, "NeedInstallPermission"):
+		return locales.UpdateInstallPermissionNeeded()
+	case strings.Contains(errMsg, "NoConfirmIntent"):
+		return locales.UpdateNoConfirmIntent()
+	case strings.Contains(errMsg, "OpenInstallerFailed"):
+		return locales.UpdateInstallFailedPrefix() + errMsg
+	default:
+		return errMsg
+	}
+}
+
 // installAndroidUpdate downloads the available APK into app cache, verifies
 // its SHA-256 when provided, and hands it to Android's PackageInstaller.
-func (a *app) installAndroidUpdate(onFallback func()) {
+func (a *app) installAndroidUpdate() {
 	update := a.androidCheck.available
 	if update == nil || a.androidCheck.downloading {
 		return
 	}
+	dest := filepath.Join(os.TempDir(), "melo-update-"+update.Version+".apk")
+	// Reuse an already-downloaded APK for this version (e.g. after returning
+	// from System Settings to grant "Install unknown apps").
+	if a.androidCheck.apkVersion == update.Version && a.androidCheck.apkPath == dest {
+		if info, err := os.Stat(dest); err == nil && info.Size() > 0 {
+			a.androidCheck.err = ""
+			a.androidCheck.installStatus = locales.UpdateOpeningInstaller()
+			a.touch()
+			go func() {
+				err := appcontrol.InstallAPK(dest)
+				a.post(func() {
+					if err != nil {
+						a.androidCheck.installStatus = ""
+						a.androidCheck.err = formatInstallError(err.Error())
+					}
+				})
+			}()
+			return
+		}
+	}
 	a.androidCheck.downloading = true
 	a.androidCheck.progress = 0
 	a.androidCheck.err = ""
+	a.androidCheck.installStatus = ""
+	a.androidCheck.downloaded = false
+	a.androidCheck.opened = false
 	a.touch()
 	seq := a.androidCheckSeq
-	dest := filepath.Join(os.TempDir(), "melo-update-"+update.Version+".apk")
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
@@ -291,6 +342,7 @@ func (a *app) installAndroidUpdate(onFallback func()) {
 				}
 			})
 		})
+		downloaded := err == nil
 		if err == nil {
 			err = appcontrol.InstallAPK(dest)
 		}
@@ -299,15 +351,18 @@ func (a *app) installAndroidUpdate(onFallback func()) {
 				return
 			}
 			a.androidCheck.downloading = false
+			if downloaded {
+				a.androidCheck.downloaded = true
+				a.androidCheck.apkPath = dest
+				a.androidCheck.apkVersion = update.Version
+				a.androidCheck.progress = 100
+			}
 			if err != nil {
-				a.androidCheck.err = err.Error()
-				if onFallback != nil {
-					onFallback()
-				}
+				a.androidCheck.installStatus = ""
+				a.androidCheck.err = formatInstallError(err.Error())
 				return
 			}
-			a.androidCheck.progress = 100
-			a.androidCheck.opened = true
+			a.androidCheck.installStatus = locales.UpdateDownloadedOpeningInstaller()
 		})
 	}()
 }

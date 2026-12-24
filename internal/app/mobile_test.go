@@ -511,3 +511,40 @@ func TestLandscapeDetailHeadersStayCompact(t *testing.T) {
 		})
 	}
 }
+
+func TestMobileBottomChromeHidesForKeyboard(t *testing.T) {
+	a := newTestApp(t)
+	a.pl.SetQueue([]ytmusic.Track{
+		{ID: "track1", Title: "晴天", Artists: []ytmusic.ArtistRef{{Name: "周杰伦"}}, DurationMs: 269000},
+	}, 0)
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.SetInsets(24, 0, 24, 0)
+	tt.Frame()
+
+	if _, ok := tt.Find(locales.Home()); !ok {
+		t.Fatal("bottom nav is hidden with no keyboard")
+	}
+	if _, ok := tt.Find(locales.Next()); !ok {
+		t.Fatal("floating mini player is hidden with no keyboard")
+	}
+
+	// Simulate soft keyboard pushing bottom inset above keyboardInsetThreshold.
+	tt.SetInsets(24, 0, 320, 0)
+	tt.Frame()
+	if _, ok := tt.Find(locales.Home()); ok {
+		t.Fatal("bottom nav stayed visible above the keyboard")
+	}
+	if _, ok := tt.Find(locales.Next()); ok {
+		t.Fatal("floating mini player stayed visible above the keyboard")
+	}
+
+	// Dismiss keyboard: bottom chrome returns cleanly.
+	tt.SetInsets(24, 0, 24, 0)
+	tt.Frame()
+	if _, ok := tt.Find(locales.Home()); !ok {
+		t.Fatal("bottom nav did not return after keyboard dismissed")
+	}
+	if _, ok := tt.Find(locales.Next()); !ok {
+		t.Fatal("floating mini player did not return after keyboard dismissed")
+	}
+}

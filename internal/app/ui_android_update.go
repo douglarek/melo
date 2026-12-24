@@ -55,7 +55,10 @@ func (a *app) androidUpdateBody(c *ui.Context, p palette) {
 	if a.androidCheck.downloading {
 		ui.Text(fmt.Sprintf("%d%%", a.androidCheck.progress)).Style(s.FontSize(11), s.TextColor(p.accent))
 	}
-	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+	if a.androidCheck.installStatus != "" {
+		ui.Text(a.androidCheck.installStatus).Style(s.FontSize(11), s.TextColor(p.accent))
+	}
+	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		if !a.androidCheck.checking && !a.androidCheck.downloading {
 			settingsActionButton(p, "android-check-updates", locales.CheckForUpdates(), func() {
 				a.checkAndroidUpdate()
@@ -68,22 +71,24 @@ func (a *app) androidUpdateBody(c *ui.Context, p palette) {
 				a.touch()
 			})
 			if appcontrol.Available() {
-				settingsActionButton(p, "android-install-update", locales.UpdateToPrefix()+update.Version, func() {
-					a.installAndroidUpdate(func() {
-						c.OpenURL(update.DownloadURL)
-						a.androidCheck.opened = true
-					})
+				label := locales.InstallInApp()
+				if a.androidCheck.downloaded && a.androidCheck.apkVersion == update.Version {
+					label = locales.InstallNow()
+				}
+				settingsActionButton(p, "android-install-update", label, func() {
+					a.installAndroidUpdate()
 				})
 			}
 		}
 	})
 
 	if a.androidCheck.available != nil {
-		hint := locales.UpdateDownloadHint()
-		if a.androidCheck.opened {
-			hint = locales.UpdateDownloadOpened()
+		switch {
+		case a.androidCheck.opened:
+			ui.Text(locales.UpdateDownloadOpened()).Style(s.FontSize(11), s.TextColor(p.muted))
+		case !a.androidCheck.downloaded && a.androidCheck.err == "":
+			ui.Text(locales.UpdateDownloadHint()).Style(s.FontSize(11), s.TextColor(p.muted))
 		}
-		ui.Text(hint).Style(s.FontSize(11), s.TextColor(p.muted))
 	}
 }
 

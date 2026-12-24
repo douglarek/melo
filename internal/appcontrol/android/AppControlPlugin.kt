@@ -1,6 +1,7 @@
 package dev.mygo
 
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
@@ -15,7 +16,9 @@ import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
@@ -70,8 +73,20 @@ class AppControlPlugin : MyGoPlugin {
                     reply.failure(PluginFailure("InvalidArg", "empty APK path"))
                     return
                 }
+                val ctx = PluginHost.context
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ctx.packageManager.canRequestPackageInstalls()) {
+                    runCatching {
+                        val permIntent = Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:${ctx.packageName}"),
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        (PluginHost.activity ?: ctx).startActivity(permIntent)
+                    }
+                    reply.failure(PluginFailure("NeedInstallPermission", "NeedInstallPermission"))
+                    return
+                }
                 runCatching {
-                    AppControlHost.installAPK(PluginHost.context, path)
+                    AppControlHost.installAPK(ctx, path)
                 }.onSuccess {
                     reply.success(null)
                 }.onFailure { e ->
@@ -247,17 +262,70 @@ internal object AppControlHost {
                     session.fsync(out)
                 }
             }
-            val intent = Intent(context, MyGoActivity::class.java).apply {
+            val intent = Intent(context, InstallStatusReceiver::class.java).apply {
                 action = "dev.mygo.INSTALL_STATUS"
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("apk_path", path)
             }
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 PendingIntent.FLAG_MUTABLE
             } else {
                 0
             }
-            val pi = PendingIntent.getActivity(context, sessionId, intent, flags)
+            val pi = PendingIntent.getBroadcast(context, sessionId, intent, flags)
             session.commit(pi.intentSender)
+        }
+    }
+}
+
+/**
+ * Receives PackageInstaller session callbacks. Android delivers
+ * STATUS_PENDING_USER_ACTION with the real confirmation Intent in EXTRA_INTENT;
+ * starting that Intent pops up the system update confirmation dialog.
+ */
+class InstallStatusReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val apkPath = intent.getStringExtra("apk_path")
+        when (status) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                val confirm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                }
+                if (confirm != null) {
+                    runCatching {
+                        context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }.onFailure { e ->
+                        PluginHost.emit(
+                            "appcontrol",
+                            "installStatus",
+                            JSONObject().put("ok", false).put("message", e.message ?: "OpenInstallerFailed"),
+                        )
+                    }
+                } else {
+                    PluginHost.emit(
+                        "appcontrol",
+                        "installStatus",
+                        JSONObject().put("ok", false).put("message", "NoConfirmIntent"),
+                    )
+                }
+            }
+            PackageInstaller.STATUS_SUCCESS -> {
+                if (!apkPath.isNullOrEmpty()) {
+                    runCatching { File(apkPath).delete() }
+                }
+                PluginHost.emit("appcontrol", "installStatus", JSONObject().put("ok", true))
+            }
+            else -> {
+                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "code $status"
+                PluginHost.emit(
+                    "appcontrol",
+                    "installStatus",
+                    JSONObject().put("ok", false).put("message", msg),
+                )
+            }
         }
     }
 }

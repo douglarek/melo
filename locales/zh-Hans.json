@@ -260,5 +260,13 @@
   "cacheResumeContinue": "继续缓存",
   "cacheResumeDiscard": "不继续",
   "cacheNotifyTitle": "正在缓存 %d 首歌曲",
-  "cacheNotifyWaiting": "另有 %d 首等待中"
+  "cacheNotifyWaiting": "另有 %d 首等待中",
+  "installInApp": "应用内安装",
+  "installNow": "立即安装",
+  "updateOpeningInstaller": "正在拉起系统安装器…",
+  "updateDownloadedOpeningInstaller": "下载完成，正在拉起系统安装器…",
+  "updateInstalledRestart": "安装成功，重启后生效",
+  "updateInstallPermissionNeeded": "请先允许 Melo 安装未知应用，授权后再次点击安装。",
+  "updateInstallFailedPrefix": "安装失败：",
+  "updateNoConfirmIntent": "系统未返回安装确认界面。"
 }

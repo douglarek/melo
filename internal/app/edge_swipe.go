@@ -15,6 +15,7 @@ func (a *app) setupAndroidHooks() {
 	if !appcontrol.Available() {
 		return
 	}
+	go cleanupStaleAndroidAPKs()
 	mygo.App.OnDidBecomeActive(func() {
 		a.post(func() {
 			a.appInactive = false
@@ -47,6 +48,19 @@ func (a *app) setupAndroidHooks() {
 	appcontrol.OnBack(func() {
 		a.post(func() {
 			a.goBack(nil)
+		})
+	})
+	appcontrol.OnInstallStatus(func(ok bool, message string) {
+		a.post(func() {
+			if ok {
+				a.androidCheck.err = ""
+				a.androidCheck.installStatus = locales.UpdateInstalledRestart()
+				a.androidCheck.apkPath = ""
+				a.androidCheck.apkVersion = ""
+				return
+			}
+			a.androidCheck.installStatus = ""
+			a.androidCheck.err = formatInstallError(message)
 		})
 	})
 	_ = appcontrol.SetShortcuts([]appcontrol.Shortcut{

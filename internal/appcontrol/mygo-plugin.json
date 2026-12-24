@@ -7,6 +7,9 @@
       "permissions": [
         "ACCESS_NETWORK_STATE",
         "REQUEST_INSTALL_PACKAGES"
+      ],
+      "application": [
+        "<receiver android:name=\"dev.mygo.InstallStatusReceiver\" android:exported=\"false\" />"
       ]
     }
   }
