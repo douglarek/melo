@@ -45,10 +45,14 @@ func npDarkMenuStyle(m *ui.Menu) {
 		style.BorderWidth(1),
 		style.BorderColor(style.RGBA(255, 255, 255, 0.12)),
 	)
+	focusedBg := style.RGBA(255, 255, 255, 0.10)
+	if androidUI {
+		focusedBg = style.Transparent
+	}
 	m.ItemStyle(
 		style.TextColor(style.Hex("#f2f2f5")),
 		style.Hover(style.Background(style.RGBA(255, 255, 255, 0.10))),
-		style.Focused(style.Background(style.RGBA(255, 255, 255, 0.10))),
+		style.Focused(style.Background(focusedBg)),
 	)
 	m.SeparatorStyle(style.Background(style.RGBA(255, 255, 255, 0.10)))
 }

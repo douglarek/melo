@@ -1604,13 +1604,25 @@ func (a *app) renderTrackRow(tracks []ytmusic.Track, idx int, cur *ytmusic.Track
 		// What the cache is doing with this song, when it is doing anything.
 		a.cacheBadge(t.ID, p.muted)
 
-		// Duration
-		durStr := t.DurationString()
-		if t.DurationMs <= 0 {
-			durStr = ""
+		// Duration: only reserve the fixed column when at least one track in
+		// the list reports a duration (artist top-tracks shelves omit it).
+		if tracksHaveDuration(tracks) {
+			durStr := t.DurationString()
+			if t.DurationMs <= 0 {
+				durStr = ""
+			}
+			ui.Text(durStr).Style(style.FontSize(12), style.TextColor(p.muted), style.Width(48))
 		}
-		ui.Text(durStr).Style(style.FontSize(12), style.TextColor(p.muted), style.Width(48))
 	})
+}
+
+func tracksHaveDuration(tracks []ytmusic.Track) bool {
+	for i := range tracks {
+		if tracks[i].DurationMs > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *app) artistLinks(t ytmusic.Track, color, hover style.Color, singleLine bool) ui.Element {
