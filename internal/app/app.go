@@ -258,17 +258,9 @@ type app struct {
 	mediaDuration     time.Duration
 	mediaLiked        bool
 	chromeSig         *ui.Signal[uint64]
-	mobileMenuShown   *ui.Signal[bool]
 	offline           *ui.Signal[bool]
 	appInactive       bool
 	resumeOnOnline    bool
-	// drawerShown mounts the phone's navigation drawer layer while it shows
-	// or slides away; drawerOpen is how far open it is, 0 to 1, which a
-	// finger sets while dragging (drawerDrag) and a spring settles otherwise.
-	drawerShown      *ui.Signal[bool]
-	drawerOpen       *ui.Signal[float32]
-	drawerDrag       *ui.Signal[bool]
-	drawerCloseTimer *time.Timer
 	// npDrag is where a pull-down has moved Now Playing from its place.
 	npDrag        *ui.Signal[ui.Point]
 	uiActive      bool
@@ -422,11 +414,7 @@ func (a *app) initView() {
 		a.cacheActive = map[string]*cacheJob{}
 	}
 	a.volSig = ui.NewSignal(float64(0))
-	a.mobileMenuShown = ui.NewSignal(false)
 	a.offline = ui.NewSignal(false)
-	a.drawerShown = ui.NewSignal(false)
-	a.drawerOpen = ui.NewSignal(float32(0))
-	a.drawerDrag = ui.NewSignal(false)
 	a.npDrag = ui.NewSignal(ui.Point{})
 	a.chartCountry = ui.NewSignal("")
 	a.searchQuery = ui.NewSignal("")
@@ -784,7 +772,6 @@ func (a *app) loadLibrary() {
 }
 
 func (a *app) open(r route) {
-	a.closeMobileMenu()
 	if a.route == r {
 		return
 	}
@@ -798,7 +785,6 @@ func (a *app) open(r route) {
 }
 
 func (a *app) back() {
-	a.closeMobileMenu()
 	if len(a.history) == 0 {
 		return
 	}
@@ -813,7 +799,6 @@ func (a *app) back() {
 }
 
 func (a *app) forward() {
-	a.closeMobileMenu()
 	if len(a.forwardHistory) == 0 {
 		return
 	}
@@ -825,14 +810,6 @@ func (a *app) forward() {
 	a.contentScroll.ScrollTo(0, 0)
 	a.loadCurrentRoute()
 	a.releaseMemorySoon()
-}
-
-// closeMobileMenu hides the navigation drawer. The drawer's own controls and
-// Android's back close it too; navigating away cannot leave it over the page.
-func (a *app) closeMobileMenu() {
-	if a.mobileMenuShown != nil {
-		a.mobileMenuShown.Set(false)
-	}
 }
 
 // routeKey identifies a page for its enter and exit transition.

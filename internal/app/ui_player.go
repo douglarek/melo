@@ -327,20 +327,12 @@ func (a *app) playerBar() {
 }
 
 // mobilePlayerBar is the bar along the bottom of a phone: the song, its
-// cover, a slim progress hairline and 48dp Play/Next controls. Swiping up
+// cover, a slim progress hairline and Prev/Play/Next controls. Swiping up
 // opens Now Playing and swiping left/right changes track.
 func (a *app) mobilePlayerBar() {
 	p := a.pal
 	cur := a.pl.Current()
 	active := a.pl.Active()
-
-	mobileIcon := func(key string, icon *ui.SVG, size, iconSize float32, label string, color s.Color, onClick func()) {
-		btn := ui.Box().Key(key).Label(label).Style(s.Width(size), s.Height(size), s.Radius(size/2), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
-		btn.OnClick(onClick)
-		btn.Children(func() {
-			ui.Icon(icon).Style(s.Width(iconSize), s.Height(iconSize), s.TextColor(color))
-		})
-	}
 
 	var startX, startY float32
 	var tracking bool
@@ -426,13 +418,24 @@ func (a *app) mobilePlayerBar() {
 				a.artistLinks(*cur, p.muted, p.text, true).Tooltip(cur.ArtistNames())
 			})
 
-			ui.Row().Style(s.Align(s.Center), s.Gap(2), s.NoShrink(true)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(0), s.NoShrink(true)).Children(func() {
+				prevBtn := ui.Box().Key("mnp-prev").Label(locales.Previous()).Style(s.Width(36), s.Height(48), s.Radius(18), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
+				prevBtn.OnClick(func() {
+					appcontrol.Haptic("tick")
+					a.pl.Prev()
+					a.touch()
+				})
+				prevBtn.Children(func() {
+					ui.Icon(iconPrev).Style(s.Width(18), s.Height(18), s.TextColor(p.text))
+				})
+
 				playLabel := locales.Play()
 				if active {
 					playLabel = locales.Pause()
 				}
-				playBtn := ui.Box().Key("mnp-play").Label(playLabel).Style(s.Width(48), s.Height(48), s.Radius(24), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
+				playBtn := ui.Box().Key("mnp-play").Label(playLabel).Style(s.Width(42), s.Height(48), s.Radius(21), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
 				playBtn.OnClick(func() {
+					appcontrol.Haptic("tick")
 					a.pl.TogglePlay()
 					a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
 				})
@@ -441,14 +444,19 @@ func (a *app) mobilePlayerBar() {
 					if active {
 						icon = iconPause
 					}
-					ui.Box().Style(s.Width(38), s.Height(38), s.Radius(19), s.Background(p.text), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-						ui.Icon(icon).Style(s.Width(18), s.Height(18), s.TextColor(p.sidebar))
+					ui.Box().Style(s.Width(36), s.Height(36), s.Radius(18), s.Background(p.text), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						ui.Icon(icon).Style(s.Width(16), s.Height(16), s.TextColor(p.sidebar))
 					})
 				})
 
-				mobileIcon("mnp-next", iconNext, 48, 22, locales.Next(), p.text, func() {
+				nextBtn := ui.Box().Key("mnp-next").Label(locales.Next()).Style(s.Width(36), s.Height(48), s.Radius(18), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
+				nextBtn.OnClick(func() {
+					appcontrol.Haptic("tick")
 					a.pl.Next()
 					a.touch()
+				})
+				nextBtn.Children(func() {
+					ui.Icon(iconNext).Style(s.Width(18), s.Height(18), s.TextColor(p.text))
 				})
 			})
 		})

@@ -2,7 +2,6 @@ package app
 
 import (
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 
 	"github.com/douglarek/melo/locales"
 
@@ -56,13 +55,6 @@ func (a *app) setupAndroidHooks() {
 		{ID: "library", Label: locales.Library()},
 	})
 	a.post(a.handleLaunchShortcut)
-	if a.mobileMenuShown != nil {
-		// The drawer closes itself for a tap outside, a drag or back, so
-		// watch its signal rather than only its buttons.
-		ui.Watch(a.mobileMenuShown.Get, func(open bool, _ bool) {
-			a.post(a.syncPredictiveBack)
-		})
-	}
 	a.post(a.syncPredictiveBack)
 }
 
@@ -73,7 +65,7 @@ func (a *app) syncPredictiveBack() {
 	// Keep Android predictive Back registered whenever an in-app layer or
 	// history entry can consume Back.
 	canGoBack := a.playlistPickerOpen || a.nowPlayingOpen || a.settingsModalOpen ||
-		a.accountModalOpen || (a.mobileMenuShown != nil && a.mobileMenuShown.Peek()) || len(a.history) > 0
+		a.accountModalOpen || len(a.history) > 0
 	_ = appcontrol.SetPredictiveBack(canGoBack)
 }
 

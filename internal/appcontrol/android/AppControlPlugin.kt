@@ -6,6 +6,11 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
 import android.net.Network
@@ -152,12 +157,71 @@ internal object AppControlHost {
             val info = ShortcutInfo.Builder(context, id)
                 .setShortLabel(label)
                 .setLongLabel(label)
-                .setIcon(Icon.createWithResource(context, context.applicationInfo.icon))
+                .setIcon(shortcutIcon(context, id))
                 .setIntent(intent)
                 .build()
             list.add(info)
         }
         runCatching { sm.dynamicShortcuts = list }
+    }
+
+    private fun shortcutIcon(context: Context, id: String): Icon {
+        val size = maxOf(96, (context.resources.displayMetrics.density * 48).toInt())
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val s = size.toFloat()
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = if (id == "liked") Color.rgb(230, 0, 38) else Color.rgb(36, 36, 41)
+        }
+        canvas.drawCircle(s / 2f, s / 2f, s * 0.46f, bgPaint)
+
+        val fgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            strokeWidth = s * 0.065f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        when (id) {
+            "liked" -> {
+                fgPaint.style = Paint.Style.FILL
+                val heart = Path().apply {
+                    moveTo(s * 0.50f, s * 0.72f)
+                    cubicTo(s * 0.24f, s * 0.55f, s * 0.24f, s * 0.30f, s * 0.38f, s * 0.30f)
+                    cubicTo(s * 0.44f, s * 0.30f, s * 0.48f, s * 0.34f, s * 0.50f, s * 0.39f)
+                    cubicTo(s * 0.52f, s * 0.34f, s * 0.56f, s * 0.30f, s * 0.62f, s * 0.30f)
+                    cubicTo(s * 0.76f, s * 0.30f, s * 0.76f, s * 0.55f, s * 0.50f, s * 0.72f)
+                    close()
+                }
+                canvas.drawPath(heart, fgPaint)
+            }
+            "charts" -> {
+                fgPaint.style = Paint.Style.STROKE
+                val trend = Path().apply {
+                    moveTo(s * 0.25f, s * 0.62f)
+                    lineTo(s * 0.42f, s * 0.44f)
+                    lineTo(s * 0.54f, s * 0.54f)
+                    lineTo(s * 0.74f, s * 0.34f)
+                }
+                canvas.drawPath(trend, fgPaint)
+                val arrow = Path().apply {
+                    moveTo(s * 0.59f, s * 0.34f)
+                    lineTo(s * 0.74f, s * 0.34f)
+                    lineTo(s * 0.74f, s * 0.49f)
+                }
+                canvas.drawPath(arrow, fgPaint)
+            }
+            "library" -> {
+                fgPaint.style = Paint.Style.STROKE
+                canvas.drawRoundRect(s * 0.30f, s * 0.26f, s * 0.70f, s * 0.74f, s * 0.05f, s * 0.05f, fgPaint)
+                canvas.drawLine(s * 0.41f, s * 0.42f, s * 0.59f, s * 0.42f, fgPaint)
+                canvas.drawLine(s * 0.41f, s * 0.55f, s * 0.59f, s * 0.55f, fgPaint)
+            }
+            else -> {
+                return Icon.createWithResource(context, context.applicationInfo.icon)
+            }
+        }
+        return Icon.createWithBitmap(bitmap)
     }
 
     fun consumeLaunchRoute(activity: android.app.Activity?): String {

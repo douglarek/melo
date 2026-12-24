@@ -63,7 +63,6 @@ func (a *app) authAttemptIsCurrent(attempt uint64) bool {
 }
 
 func (a *app) openLogin() {
-	a.closeMobileMenu()
 	a.accountModalOpen = true
 	a.touch()
 }

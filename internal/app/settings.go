@@ -99,7 +99,6 @@ func (s *settings) applyAppearance() {
 // openSettings opens the settings window, counting what the cache holds first
 // so that what it says of it is what the disk has now.
 func (a *app) openSettings() {
-	a.closeMobileMenu()
 	if a.pl != nil && a.pl.Cache != nil {
 		a.pl.Cache.Refresh()
 	}

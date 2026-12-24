@@ -13,7 +13,7 @@ import (
 	"github.com/douglarek/melo/locales"
 )
 
-func TestMobileNavigationDrawer(t *testing.T) {
+func TestMobileHeaderAccountOpensSettings(t *testing.T) {
 	a := newTestApp(t)
 	tt := ui.NewTester(a.view, 390, 844)
 	tt.Frame()
@@ -21,28 +21,20 @@ func TestMobileNavigationDrawer(t *testing.T) {
 	if _, ok := tt.Find(locales.SignInWithGoogle()); ok {
 		t.Fatal("the desktop sidebar is showing on a phone")
 	}
-	if err := tt.Click(locales.Navigation()); err != nil {
-		t.Fatalf("open the navigation drawer: %v", err)
+	if _, ok := tt.Find(locales.Navigation()); ok {
+		t.Fatal("the removed mobile menu button is still showing on a phone")
 	}
-	tt.Advance(500 * time.Millisecond)
-	if _, ok := tt.Find(locales.SignInWithGoogle()); !ok {
-		t.Fatal("the navigation drawer did not open")
-	}
-	if err := tt.Click(locales.Explore()); err != nil {
-		t.Fatalf("open Explore from the drawer: %v", err)
+	if err := tt.Click(locales.Settings()); err != nil {
+		t.Fatalf("open settings from the top-right account button: %v", err)
 	}
 	tt.Frame()
-	if a.route.page != pageExplore {
-		t.Fatalf("route = %v, want Explore", a.route.page)
+	if !a.settingsModalOpen {
+		t.Fatal("the top-right account button did not open Settings")
 	}
-	if a.mobileMenuShown.Peek() {
-		t.Fatal("the navigation drawer stayed open after navigating")
-	}
+	a.settingsModalOpen = false
+	a.touch()
 
 	tt.Resize(1200, 800)
-	if _, ok := tt.Find(locales.Navigation()); ok {
-		t.Fatal("the phone navigation button is showing on the desktop layout")
-	}
 	if _, ok := tt.Find(locales.SignInWithGoogle()); !ok {
 		t.Fatal("the desktop sidebar did not come back after resizing")
 	}
@@ -60,20 +52,6 @@ func TestMobileBackButton(t *testing.T) {
 	}
 	if a.route.page != pageHome {
 		t.Fatalf("route = %v, want Home", a.route.page)
-	}
-}
-
-func TestMobileDrawerClosesOnBack(t *testing.T) {
-	a := newTestApp(t)
-	a.mobileMenuShown.Set(true)
-	tt := ui.NewTester(a.view, 390, 844)
-	tt.Advance(500 * time.Millisecond)
-	if _, ok := tt.Find(locales.SignInWithGoogle()); !ok {
-		t.Fatal("the navigation drawer did not open")
-	}
-	tt.Key(0, ui.KeyEscape)
-	if a.mobileMenuShown.Peek() {
-		t.Fatal("Escape did not close the navigation drawer")
 	}
 }
 
@@ -265,6 +243,9 @@ func TestMobilePlayerBarTransportControls(t *testing.T) {
 		t.Fatalf("the phone player bar does not show the track, texts: %v", tt.Texts())
 	}
 
+	if _, ok := tt.Find(locales.Previous()); !ok {
+		t.Fatalf("the phone player bar has no %q, texts: %v", locales.Previous(), tt.Texts())
+	}
 	if _, ok := tt.Find(locales.Next()); !ok {
 		t.Fatalf("the phone player bar has no %q, texts: %v", locales.Next(), tt.Texts())
 	}
@@ -277,14 +258,15 @@ func TestMobilePlayerBarTransportControls(t *testing.T) {
 			t.Fatalf("the phone player bar has no play or pause button, texts: %v", tt.Texts())
 		}
 	}
-	if playRect.W < 48 || playRect.H < 48 {
-		t.Fatalf("play button touch target = %.0fx%.0f, want at least 48x48", playRect.W, playRect.H)
+	if playRect.H < 48 {
+		t.Fatalf("play button height = %.0f, want at least 48", playRect.H)
 	}
+	prevRect, _ := tt.Find(locales.Previous())
 	nextRect, _ := tt.Find(locales.Next())
-	if nextRect.W < 48 || nextRect.H < 48 {
-		t.Fatalf("next button touch target = %.0fx%.0f, want at least 48x48", nextRect.W, nextRect.H)
+	if prevRect.H < 48 || nextRect.H < 48 {
+		t.Fatalf("prev/next height = %.0f/%.0f, want at least 48", prevRect.H, nextRect.H)
 	}
-	for _, hidden := range []string{locales.Shuffle(), locales.Previous(), locales.Repeat(), locales.Volume()} {
+	for _, hidden := range []string{locales.Shuffle(), locales.Repeat(), locales.Volume()} {
 		if tt.HasText(hidden) {
 			t.Fatalf("the phone mini player bar should not crowd in %q", hidden)
 		}

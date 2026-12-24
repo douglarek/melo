@@ -312,8 +312,6 @@ func (a *app) view() {
 			a.overlays(c)
 		})
 
-		a.mobileDrawer(c)
-
 		// Now Playing sits over everything and is built once: opening or
 		// closing it moves it on its own signal, and a rebuild of the window
 		// under it never restarts its slide.
@@ -392,9 +390,6 @@ func (a *app) goBack(c *ui.Context) {
 		a.touch()
 	case a.accountModalOpen:
 		a.accountModalOpen = false
-		a.touch()
-	case a.mobileMenuShown != nil && a.mobileMenuShown.Peek():
-		a.closeMobileMenu()
 		a.touch()
 	case c != nil && a.searchInput.Focused():
 		// Back leaves the keyboard that the search box raised before it
@@ -867,14 +862,15 @@ func (a *app) header(c *ui.Context) {
 		headerBar.Style(style.Padding(0, 12, 0, 24))
 	}
 	headerBar.Children(func() {
-		if narrow {
-			a.mobileMenuButton()
-		}
 		ui.DynamicOn(a.regionKey(c), func(regionKey) {
 			a.navButtons()
 		})
 		a.searchBar(c)
-		if !narrow {
+		if narrow {
+			ui.DynamicOn(a.regionKey(c), func(regionKey) {
+				a.mobileAccountButton()
+			})
+		} else {
 			ui.Spacer()
 			if ownWindowButtons() {
 				// The buttons follow the window's state as the region rebuilds.
@@ -911,18 +907,23 @@ func (a *app) statusBarBackdrop(c *ui.Context) {
 	})
 }
 
-// mobileMenuButton opens the navigation drawer. It appears in the header only
-// while the desktop sidebar is hidden.
-func (a *app) mobileMenuButton() {
+// mobileAccountButton opens Settings (where account login and app options
+// live) from the top-right corner on mobile and compact tablet layouts.
+func (a *app) mobileAccountButton() {
 	p := a.pal
-	btn := ui.Box().Key("mobile-menu").Label(locales.Navigation()).Style(style.Width(40), style.Height(40), style.Radius(20), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)))
+	btn := ui.Box().Key("mobile-account").Label(locales.Settings()).Style(style.Width(40), style.Height(40), style.Radius(20), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)), style.NoShrink(true))
 	btn.OnClick(func() {
-		if a.mobileMenuShown != nil {
-			a.mobileMenuShown.Set(true)
-		}
+		a.openSettings()
+		a.touch()
 	})
 	btn.Children(func() {
-		ui.Icon(iconMenu).Style(style.Width(20), style.Height(20), style.TextColor(p.text))
+		if a.profile != nil && a.profile.Avatar != "" {
+			a.coverImage(a.profile.Avatar, 30, 15)
+			return
+		}
+		ui.Box().Style(style.Width(30), style.Height(30), style.Radius(15), style.Background(p.card), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			ui.Icon(iconUser).Style(style.Width(17), style.Height(17), style.TextColor(p.text))
+		})
 	})
 }
 
