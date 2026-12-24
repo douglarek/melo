@@ -13,12 +13,12 @@ import (
 
 const sidebarWidth = 220
 const playerHeight = 72
-const mobileNavHeight = 52
+const mobileNavHeight = 64
 const mobileMiniHeight = 58
 const mobileMiniGap = 8
 const mobileMiniInset = 10
 const railWidth = 72
-const headerHeight = 52
+const headerHeight = 56
 const navRowHeight = 38
 
 // keyboardInsetThreshold distinguishes software keyboards (typically 240-400dp)
@@ -257,11 +257,11 @@ func (a *app) view() {
 									style.Bottom(mobileNavHeight+mobileMiniGap),
 									style.Left(mobileMiniInset), style.Right(mobileMiniInset),
 									style.Height(mobileMiniHeight),
-									style.Radius(14),
+									style.Radius(m3RadiusCard),
 									style.Overflow(style.Clip),
 									style.Background(bgCol),
 									style.BorderWidth(1),
-									style.BorderColor(p.hairline),
+									style.BorderColor(p.outlineVariant),
 									style.Shadow(style.BoxShadow{X: 0, Y: 6, Blur: 20, Spread: -4, Color: style.RGBA(0, 0, 0, 0.28)}),
 								)
 							}
@@ -309,6 +309,16 @@ func (a *app) view() {
 			// are raised by a region that rebuilds, not by the view itself.
 			a.raiseToasts(c)
 			a.overlays(c)
+		})
+
+		// Settings stays mounted across internal a.touch() updates (update
+		// checks, download progress, theme toggles) so its enter/exit spring
+		// runs only once when opening or closing rather than flashing.
+		ui.Show(func() bool {
+			_ = a.gen.Get()
+			return a.settingsModalOpen
+		}, func() {
+			a.settingsModalView()
 		})
 
 		// Now Playing sits over everything and is built once: opening or
@@ -531,9 +541,6 @@ func (a *app) overlays(c *ui.Context) {
 	a.refreshPalette(c)
 	if a.accountModalOpen {
 		a.accountModalView()
-	}
-	if a.settingsModalOpen {
-		a.settingsModalView()
 	}
 	if a.cacheResume {
 		a.cacheResumeView()
@@ -970,27 +977,29 @@ func (a *app) mobileBottomNav(c *ui.Context) {
 	).Children(func() {
 		for _, item := range items {
 			active := a.route.page == item.page
-			col := p.muted
+			iconCol := p.muted
+			labelCol := p.muted
 			weight := style.Regular
 			pillBg := style.Transparent
 			if active {
-				col = p.accent
-				weight = style.Bold
-				pillBg = p.accent.Alpha(0.14)
+				iconCol = p.onSecondaryContainer
+				labelCol = p.text
+				weight = style.Medium
+				pillBg = p.secondaryContainer
 			}
 			tab := ui.Column().Key(item.key).Label(item.label).Style(
 				style.Grow(1), style.Height(mobileNavHeight), style.Align(style.Center), style.Justify(style.Center),
-				style.Gap(2), style.Cursor(style.CursorPointer),
+				style.Gap(4), style.Cursor(style.CursorPointer),
 			)
 			tab.OnClick(func() {
 				a.open(route{page: item.page})
 				a.touch()
 			})
 			tab.Children(func() {
-				ui.Box().Style(style.Width(44), style.Height(26), style.Radius(13), style.Background(pillBg), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-					ui.Icon(item.icon).Style(style.Width(19), style.Height(19), style.TextColor(col))
+				ui.Box().Style(style.Width(64), style.Height(32), style.Radius(16), style.Background(pillBg), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					ui.Icon(item.icon).Style(style.Width(22), style.Height(22), style.TextColor(iconCol))
 				})
-				ui.Text(item.label).Style(style.FontSize(10), style.FontWeight(weight), style.TextColor(col), style.SingleLine(true))
+				ui.Text(item.label).Style(style.FontSize(12), style.FontWeight(weight), style.TextColor(labelCol), style.SingleLine(true))
 			})
 		}
 	})
@@ -1017,24 +1026,30 @@ func (a *app) navigationRail(c *ui.Context) {
 	).Children(func() {
 		for _, item := range items {
 			active := a.route.page == item.page
-			col := p.muted
-			bg := style.Transparent
+			iconCol := p.muted
+			labelCol := p.muted
+			pillBg := style.Transparent
+			weight := style.Regular
 			if active {
-				col = p.accent
-				bg = p.hover
+				iconCol = p.onSecondaryContainer
+				labelCol = p.text
+				pillBg = p.secondaryContainer
+				weight = style.Medium
 			}
 			tab := ui.Column().Key(item.key).Label(item.label).Style(
-				style.Width(56), style.Height(52), style.Radius(12), style.Background(bg),
-				style.Align(style.Center), style.Justify(style.Center), style.Gap(3),
-				style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)),
+				style.Width(60), style.Height(56),
+				style.Align(style.Center), style.Justify(style.Center), style.Gap(4),
+				style.Cursor(style.CursorPointer),
 			)
 			tab.OnClick(func() {
 				a.open(route{page: item.page})
 				a.touch()
 			})
 			tab.Children(func() {
-				ui.Icon(item.icon).Style(style.Width(20), style.Height(20), style.TextColor(col))
-				ui.Text(item.label).Style(style.FontSize(10), style.TextColor(col), style.SingleLine(true))
+				ui.Box().Style(style.Width(56), style.Height(32), style.Radius(16), style.Background(pillBg), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					ui.Icon(item.icon).Style(style.Width(22), style.Height(22), style.TextColor(iconCol))
+				})
+				ui.Text(item.label).Style(style.FontSize(12), style.FontWeight(weight), style.TextColor(labelCol), style.SingleLine(true))
 			})
 		}
 		ui.Spacer()
@@ -1138,16 +1153,16 @@ func (a *app) searchBar(c *ui.Context) {
 	narrow := a.narrow(c)
 	height := float32(36)
 	if narrow {
-		height = 40
+		height = 44
 	}
-	searchWrap := ui.Row().Key("search-bar").Style(style.Height(height), style.Radius(height/2), liveBackground(c, func(p palette) style.Color { return p.card }), style.Align(style.Center), style.Gap(8))
+	searchWrap := ui.Row().Key("search-bar").Style(style.Height(height), style.Radius(height/2), liveBackground(c, func(p palette) style.Color { return p.surfaceHigh }), style.Align(style.Center), style.Gap(8))
 	if narrow {
-		searchWrap.Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 12))
+		searchWrap.Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 16))
 	} else {
 		searchWrap.Style(style.Width(360), style.Padding(0, 14))
 	}
 	searchWrap.Children(func() {
-		ui.Icon(iconSearch).Style(style.Width(16), style.Height(16), liveTextColor(c, func(p palette) style.Color { return p.muted }))
+		ui.Icon(iconSearch).Style(style.Width(18), style.Height(18), liveTextColor(c, func(p palette) style.Color { return p.muted }))
 		input := ui.TextInput(a.searchQuery).Placeholder(locales.SearchPlaceholder())
 		input.Ref(&a.searchInput)
 		input.OnSubmit(func() {
@@ -1157,7 +1172,7 @@ func (a *app) searchBar(c *ui.Context) {
 			c.Blur()
 			a.touch()
 		})
-		input.Style(style.Grow(1), style.FontSize(13), liveTextColor(c, func(p palette) style.Color { return p.text }), style.BorderWidth(0), style.Background(style.Transparent))
+		input.Style(style.Grow(1), style.FontSize(14), liveTextColor(c, func(p palette) style.Color { return p.text }), style.BorderWidth(0), style.Background(style.Transparent))
 	})
 }
 

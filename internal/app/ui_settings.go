@@ -8,7 +8,6 @@ import (
 )
 
 func (a *app) settingsModalView() {
-	p := a.pal
 	c := ui.Current()
 	narrow := a.narrow(c)
 	ui.Shortcut(0, ui.KeyEscape, func() {
@@ -16,11 +15,20 @@ func (a *app) settingsModalView() {
 		a.touch()
 	})
 
-	renderBody := func() {
+	renderBody := func(p palette) {
 		// Header
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+		gap := float32(8)
+		if narrow {
+			gap = 2
+		}
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(gap)).Children(func() {
 			if narrow {
-				backBtn := ui.Box().Key("set-close").Label(locales.Back()).Style(s.Width(48), s.Height(48), s.Radius(24), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
+				// Align the visible chevron stroke (~16.5dp inside the 40dp box)
+				// flush with the 16dp left edge of the cards below.
+				backBtn := ui.Box().Key("set-close").Label(locales.Back()).Style(
+					s.Width(40), s.Height(40), s.Radius(20), s.Margin(0, 0, 0, -16),
+					s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)),
+				)
 				backBtn.OnClick(func() {
 					a.settingsModalOpen = false
 					a.touch()
@@ -32,7 +40,7 @@ func (a *app) settingsModalView() {
 			ui.Text(locales.Settings()).Style(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(p.text))
 			if !narrow {
 				ui.Spacer()
-				closeBtn := ui.Box().Key("set-close").Style(s.Width(28), s.Height(28), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
+				closeBtn := ui.Box().Key("set-close").Style(s.Width(36), s.Height(36), s.Radius(18), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
 				closeBtn.OnClick(func() {
 					a.settingsModalOpen = false
 					a.touch()
@@ -48,8 +56,8 @@ func (a *app) settingsModalView() {
 		page := ui.Column().Key("settings-backdrop").Style(
 			s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0),
 			s.Width(s.Fill), s.Height(s.Fill),
-			s.Background(p.sidebar),
-			s.Padding(4, 12, 16, 12),
+			liveBackground(c, func(p palette) s.Color { return p.sidebar }),
+			s.Padding(4, 16, 16, 16),
 			s.Gap(12),
 			ui.Animate(&ui.Transition{Animation: npStateSpring, Pose: true, Opacity: true}),
 			s.Enter(s.Y(36), s.Opacity(0)),
@@ -57,8 +65,11 @@ func (a *app) settingsModalView() {
 		)
 		page.Children(func() {
 			ui.Column().Key("settings-dialog").Style(s.Width(s.Fill), s.Grow(1), s.Gap(14)).Children(func() {
-				renderBody()
-				a.settingsScrollBody(c, p)
+				ui.DynamicOn(a.regionKey(c), func(regionKey) {
+					p := a.refreshPalette(c)
+					renderBody(p)
+					a.settingsScrollBody(c, p)
+				})
 			})
 		})
 		return
@@ -71,14 +82,17 @@ func (a *app) settingsModalView() {
 	})
 
 	backdrop.Children(func() {
-		dialog := ui.Column().Key("settings-dialog").Style(s.Width(460), s.MaxHeight(s.Percent(94)), s.Radius(16), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline), s.Padding(20), s.Gap(18), s.Shadow(s.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: s.RGBA(0, 0, 0, 0.5)}))
+		dialog := ui.Column().Key("settings-dialog").Style(s.Width(460), s.MaxHeight(s.Percent(94)), s.Radius(m3RadiusDialog), liveBackground(c, func(p palette) s.Color { return p.surfaceHigh }), s.Padding(24), s.Gap(18), s.Shadow(s.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: s.RGBA(0, 0, 0, 0.5)}))
 		dialog.OnClick(func() {
 			// Prevent event propagation to backdrop
 		})
 
 		dialog.Children(func() {
-			renderBody()
-			a.settingsScrollBody(c, p)
+			ui.DynamicOn(a.regionKey(c), func(regionKey) {
+				p := a.refreshPalette(c)
+				renderBody(p)
+				a.settingsScrollBody(c, p)
+			})
 		})
 	})
 }
@@ -88,11 +102,15 @@ func (a *app) settingsScrollBody(c *ui.Context, p palette) {
 	// The sections scroll when they do not fit the window, as at
 	// the smallest window size.
 	a.scrollView().Key("settings-scroll").Style(s.Width(s.Fill), s.Grow(1)).TrackScroll(a.settingsScroll).Children(func() {
-		// The right inset keeps the scroll bar clear of the sections.
-		ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(0, 10, 0, 0)).Children(func() {
+		// On desktop, the right inset keeps the scroll bar clear of the sections.
+		rightPad := float32(10)
+		if a.narrow(c) {
+			rightPad = 0
+		}
+		ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(0, rightPad, 0, 0)).Children(func() {
 			// 0. Account Info Section
 			if a.profile != nil {
-				ui.Column().Style(s.Width(s.Fill), s.Background(p.card), s.Radius(12), s.Padding(16), s.Gap(10)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Background(p.card), s.Radius(m3RadiusCard), s.Padding(16), s.Gap(10)).Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(14)).Children(func() {
 						if a.profile.Avatar != "" {
 							a.coverImage(a.profile.Avatar, 44, 22)
@@ -107,29 +125,29 @@ func (a *app) settingsScrollBody(c *ui.Context, p palette) {
 								ui.Text(a.profile.Handle).Style(s.FontSize(12), s.TextColor(p.muted))
 							}
 						})
-						signOutBtn := ui.Row().Key("set-sign-out").Style(s.Height(30), s.Radius(15), s.Background(p.sidebar), s.Padding(0, 14), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.press)))
+						signOutBtn := ui.Row().Key("set-sign-out").Style(s.Height(m3ButtonHeight), s.Radius(m3ButtonHeight/2), s.Background(p.surfaceHigh), s.BorderWidth(1), s.BorderColor(p.outlineVariant), s.Padding(0, 18), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.press)))
 						signOutBtn.OnClick(func() {
 							a.signOut()
 						})
 						signOutBtn.Children(func() {
-							ui.Text(locales.SignOut()).Style(s.FontSize(12), s.TextColor(p.accent))
+							ui.Text(locales.SignOut()).Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(p.accent))
 						})
 					})
 				})
 			} else {
-				ui.Column().Style(s.Width(s.Fill), s.Background(p.card), s.Radius(12), s.Padding(16), s.Gap(10)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Background(p.card), s.Radius(m3RadiusCard), s.Padding(16), s.Gap(10)).Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 						ui.Column().Style(s.Grow(1), s.Gap(3)).Children(func() {
 							ui.Text(locales.GoogleAccount()).Style(s.FontSize(15), s.FontWeight(s.Bold), s.TextColor(p.text))
 							ui.Text(locales.SignInHint()).Style(s.FontSize(12), s.TextColor(p.muted))
 						})
-						loginBtn := ui.Row().Key("set-login-btn").Style(s.Height(32), s.Radius(16), s.Background(p.accent), s.Padding(0, 16), s.Align(s.Center), s.Cursor(s.CursorPointer))
+						loginBtn := ui.Row().Key("set-login-btn").Style(s.Height(m3ButtonHeight), s.Radius(m3ButtonHeight/2), s.Background(p.accent), s.Padding(0, 20), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Opacity(0.92)))
 						loginBtn.OnClick(func() {
 							a.settingsModalOpen = false
 							a.openLogin()
 						})
 						loginBtn.Children(func() {
-							ui.Text(locales.SignInButton()).Style(s.FontSize(12.5), s.FontWeight(s.Bold), s.TextColor(p.onAccent))
+							ui.Text(locales.SignInButton()).Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(p.onAccent))
 						})
 					})
 				})
@@ -148,31 +166,22 @@ func (a *app) settingsScrollBody(c *ui.Context, p palette) {
 					{"light", locales.Light()},
 				}
 
-				ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-					for _, item := range themes {
-						t := item
-						active := a.settings.Appearance == t.key
-						bg := p.card
-						txtCol := p.muted
-						weight := s.Regular
-						if active {
-							bg = p.accent
-							txtCol = p.onAccent
-							weight = s.Bold
-						}
-
-						btn := ui.Box().Key("theme-"+t.key).Style(s.Grow(1), s.Height(36), s.Radius(8), s.Background(bg), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer))
-						btn.OnClick(func() {
+				opts := make([]m3SegmentOption, len(themes))
+				for i, item := range themes {
+					t := item
+					opts[i] = m3SegmentOption{
+						key:    "theme-" + t.key,
+						label:  t.label,
+						active: a.settings.Appearance == t.key,
+						onTap: func() {
 							a.settings.Appearance = t.key
 							a.settings.applyAppearance()
 							a.settings.save()
 							a.touch()
-						})
-						btn.Children(func() {
-							ui.Text(t.label).Style(s.FontSize(13), s.FontWeight(weight), s.TextColor(txtCol))
-						})
+						},
 					}
-				})
+				}
+				m3SegmentedGroup(p, opts)
 			})
 
 			// 2. Language
@@ -189,29 +198,20 @@ func (a *app) settingsScrollBody(c *ui.Context, p palette) {
 					{"en", "English"},
 				}
 
-				ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-					for _, language := range languages {
-						language := language
-						active := a.settings.Language == language.tag
-						bg := p.card
-						txtCol := p.muted
-						weight := s.Regular
-						if active {
-							bg = p.accent
-							txtCol = p.onAccent
-							weight = s.Bold
-						}
-
-						btn := ui.Box().Key("language-"+language.tag).Style(s.Grow(1), s.Height(36), s.Radius(8), s.Background(bg), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer))
-						btn.OnClick(func() {
-							a.setLanguage(language.tag)
+				opts := make([]m3SegmentOption, len(languages))
+				for i, language := range languages {
+					lang := language
+					opts[i] = m3SegmentOption{
+						key:    "language-" + lang.tag,
+						label:  lang.label,
+						active: a.settings.Language == lang.tag,
+						onTap: func() {
+							a.setLanguage(lang.tag)
 							a.touch()
-						})
-						btn.Children(func() {
-							ui.Text(language.label).Style(s.FontSize(13), s.FontWeight(weight), s.TextColor(txtCol))
-						})
+						},
 					}
-				})
+				}
+				m3SegmentedGroup(p, opts)
 			})
 
 			// 3. Cache
@@ -219,7 +219,7 @@ func (a *app) settingsScrollBody(c *ui.Context, p palette) {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 					ui.Text(locales.Cache()).Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(p.text))
 					ui.Spacer()
-					ui.Text(locales.CacheInUsePrefix()+formatBytes(a.pl.Cache.Size())).Style(s.FontSize(11), s.TextColor(p.muted))
+					ui.Text(locales.CacheInUsePrefix()+formatBytes(a.pl.Cache.Size())).Style(s.FontSize(12), s.TextColor(p.muted))
 				})
 				ui.Text(locales.CacheHint()).Style(s.FontSize(12), s.TextColor(p.muted))
 
@@ -233,35 +233,27 @@ func (a *app) settingsScrollBody(c *ui.Context, p palette) {
 					{4096, "4G"},
 					{-1, locales.Unlimited()},
 				}
-				ui.Row().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-					for _, opt := range cacheOptions {
-						opt := opt
-						active := a.settings.CacheMB == opt.mb
-						bg := p.card
-						txtCol := p.muted
-						weight := s.Regular
-						if active {
-							bg = p.accent
-							txtCol = p.onAccent
-							weight = s.Bold
-						}
-						btn := ui.Box().Key("cache-"+opt.label).Style(s.Grow(1), s.Height(32), s.Radius(8), s.Background(bg), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer))
-						btn.OnClick(func() {
-							a.settings.CacheMB = opt.mb
+				opts := make([]m3SegmentOption, len(cacheOptions))
+				for i, opt := range cacheOptions {
+					o := opt
+					opts[i] = m3SegmentOption{
+						key:    "cache-" + o.label,
+						label:  o.label,
+						active: a.settings.CacheMB == o.mb,
+						onTap: func() {
+							a.settings.CacheMB = o.mb
 							a.settings.save()
 							a.applyCacheLimit()
 							a.touch()
-						})
-						btn.Children(func() {
-							ui.Text(opt.label).Style(s.FontSize(12), s.FontWeight(weight), s.TextColor(txtCol))
-						})
+						},
 					}
-				})
+				}
+				m3SegmentedGroup(p, opts)
 
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
-					ui.Text(locales.CacheLimitHint()).Style(s.FontSize(11), s.TextColor(p.muted))
+					ui.Text(locales.CacheLimitHint()).Style(s.FontSize(12), s.TextColor(p.muted))
 					ui.Spacer()
-					clearBtn := ui.Row().Key("clear-cache-btn").Style(s.Height(30), s.Radius(15), s.Background(p.card), s.Padding(0, 12), s.Align(s.Center), s.Cursor(s.CursorPointer))
+					clearBtn := ui.Row().Key("clear-cache-btn").Style(s.Height(m3ButtonHeight), s.Radius(m3ButtonHeight/2), s.BorderWidth(1), s.BorderColor(p.outlineVariant), s.Padding(0, 16), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
 					clearBtn.OnClick(func() {
 						a.cancelCacheQueue()
 						if a.pl != nil && a.pl.Cache != nil {
@@ -278,7 +270,7 @@ func (a *app) settingsScrollBody(c *ui.Context, p palette) {
 						a.touch()
 					})
 					clearBtn.Children(func() {
-						ui.Text(locales.ClearCache()).Style(s.FontSize(12), s.TextColor(p.text))
+						ui.Text(locales.ClearCache()).Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(p.text))
 					})
 				})
 			})
@@ -286,9 +278,9 @@ func (a *app) settingsScrollBody(c *ui.Context, p palette) {
 			a.settingsPlatformSections(c, p)
 
 			// 7. About
-			ui.Column().Style(s.Width(s.Fill), s.Background(p.card), s.Radius(10), s.Padding(12), s.Gap(4)).Children(func() {
-				ui.Text("Melo").Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(p.text))
-				ui.Text(a.versionLabel()+locales.ThirdPartyClientSuffix()).Style(s.FontSize(11), s.TextColor(p.muted))
+			ui.Column().Style(s.Width(s.Fill), s.Background(p.card), s.Radius(m3RadiusCard), s.Padding(16), s.Gap(4)).Children(func() {
+				ui.Text("Melo").Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(p.text))
+				ui.Text(a.versionLabel()+locales.ThirdPartyClientSuffix()).Style(s.FontSize(12), s.TextColor(p.muted))
 			})
 		})
 	})

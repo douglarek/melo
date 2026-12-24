@@ -821,8 +821,12 @@ func (a *app) npCover(cur *ytmusic.Track, size float32) {
 	}
 	pose := style.Transform{Scale: scale}
 	anim := ui.Animation{Spring: ui.SpringOptions{Duration: 650 * time.Millisecond, Bounce: 0.12}}
+	radius := float32(12)
+	if a.narrow(ui.Current()) {
+		radius = 20
+	}
 	box := ui.Box().Key("np-cover").Style(
-		style.Width(size), style.Height(size), style.Radius(12), style.Cursor(style.CursorPointer),
+		style.Width(size), style.Height(size), style.Radius(radius), style.Cursor(style.CursorPointer),
 		style.Pose(pose),
 		style.Shadow(style.BoxShadow{Y: 26, Blur: 52, Spread: -18, Color: style.RGBA(0, 0, 0, 0.7)}),
 		style.Hover(
@@ -837,12 +841,12 @@ func (a *app) npCover(cur *ytmusic.Track, size float32) {
 	})
 	box.Children(func() {
 		if cur.Thumbnail == "" {
-			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Radius(12), style.Background(npCard), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Radius(radius), style.Background(npCard), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 				ui.Icon(iconMusic).Style(style.Width(size*0.3), style.Height(size*0.3), style.TextColor(npWhite.Alpha(0.35)))
 			})
 			return
 		}
-		a.coverImageTinted(cur.Thumbnail, size, 12, true, npCard, npWhite.Alpha(0.35))
+		a.coverImageTinted(cur.Thumbnail, size, radius, true, npCard, npWhite.Alpha(0.35))
 	})
 }
 

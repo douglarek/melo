@@ -37,14 +37,14 @@ func (a *app) renderCompactDetailHeader(h compactDetailHeader) {
 						ui.Spacer()
 					}
 					if h.onAction != nil && h.actionLabel != "" {
-						btn := ui.Row().Key(h.actionKey).Style(style.Height(32), style.Radius(16), style.Background(p.accent), style.Padding(0, 12), style.Align(style.Center), style.Gap(6), style.Cursor(style.CursorPointer), style.NoShrink(true))
+						btn := ui.Row().Key(h.actionKey).Style(style.Height(m3ButtonHeight), style.Radius(m3ButtonHeight/2), style.Background(p.accent), style.Padding(0, 16), style.Align(style.Center), style.Gap(6), style.Cursor(style.CursorPointer), style.NoShrink(true))
 						btn.OnClick(func() {
 							h.onAction()
 							a.touch()
 						})
 						btn.Children(func() {
-							ui.Icon(h.actionIcon).Style(style.Width(14), style.Height(14), style.TextColor(p.onAccent))
-							ui.Text(h.actionLabel).Style(style.FontSize(12), style.FontWeight(style.Bold), style.TextColor(p.onAccent))
+							ui.Icon(h.actionIcon).Style(style.Width(16), style.Height(16), style.TextColor(p.onAccent))
+							ui.Text(h.actionLabel).Style(style.FontSize(13), style.FontWeight(style.Medium), style.TextColor(p.onAccent))
 						})
 					}
 				})

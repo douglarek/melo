@@ -8,54 +8,131 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// Material 3 shape, height, and typography tokens shared across the Android
+// and compact layouts.
+const (
+	m3RadiusChip   float32 = 8
+	m3RadiusCard   float32 = 16
+	m3RadiusDialog float32 = 28
+	m3ButtonHeight float32 = 40
+	m3ChipHeight   float32 = 34
+)
+
 type palette struct {
-	dark      bool
-	bg        style.Color
-	sidebar   style.Color
-	card      style.Color
-	text      style.Color
-	muted     style.Color
-	faint     style.Color
-	hairline  style.Color
-	hover     style.Color
-	press     style.Color
-	accent    style.Color
-	onAccent  style.Color
-	cardShade style.Color
+	dark                 bool
+	bg                   style.Color
+	sidebar              style.Color
+	card                 style.Color
+	surfaceHigh          style.Color
+	surfaceHighest       style.Color
+	text                 style.Color
+	muted                style.Color
+	faint                style.Color
+	hairline             style.Color
+	outlineVariant       style.Color
+	hover                style.Color
+	press                style.Color
+	accent               style.Color
+	onAccent             style.Color
+	secondaryContainer   style.Color
+	onSecondaryContainer style.Color
+	cardShade            style.Color
 }
 
 func paletteFor(t *ui.Theme) palette {
 	if t.Dark {
 		return palette{
-			dark:      true,
-			bg:        style.Hex("#030303"),
-			sidebar:   style.Hex("#0f0f0f"),
-			card:      style.Hex("#1c1c1f"),
-			text:      style.Hex("#f1f1f1"),
-			muted:     style.Hex("#aaaaaa"),
-			faint:     style.RGBA(255, 255, 255, 0.25),
-			hairline:  style.RGBA(255, 255, 255, 0.08),
-			hover:     style.RGBA(255, 255, 255, 0.08),
-			press:     style.RGBA(255, 255, 255, 0.15),
-			accent:    style.Hex("#ff0000"),
-			onAccent:  style.Hex("#ffffff"),
-			cardShade: style.RGBA(0, 0, 0, 0.6),
+			dark:                 true,
+			bg:                   style.Hex("#0b0b0e"),
+			sidebar:              style.Hex("#131317"),
+			card:                 style.Hex("#1c1c22"),
+			surfaceHigh:          style.Hex("#24242c"),
+			surfaceHighest:       style.Hex("#2e2e38"),
+			text:                 style.Hex("#f2f2f5"),
+			muted:                style.Hex("#b0b0b8"),
+			faint:                style.RGBA(255, 255, 255, 0.30),
+			hairline:             style.RGBA(255, 255, 255, 0.08),
+			outlineVariant:       style.RGBA(255, 255, 255, 0.16),
+			hover:                style.RGBA(255, 255, 255, 0.08),
+			press:                style.RGBA(255, 255, 255, 0.14),
+			accent:               style.Hex("#e53935"),
+			onAccent:             style.Hex("#ffffff"),
+			secondaryContainer:   style.RGBA(229, 57, 53, 0.22),
+			onSecondaryContainer: style.Hex("#ffb4ab"),
+			cardShade:            style.RGBA(0, 0, 0, 0.6),
 		}
 	}
 	return palette{
-		bg:        style.Hex("#ffffff"),
-		sidebar:   style.Hex("#f8f8f8"),
-		card:      style.Hex("#f0f0f2"),
-		text:      style.Hex("#0f0f0f"),
-		muted:     style.Hex("#606060"),
-		faint:     style.RGBA(0, 0, 0, 0.25),
-		hairline:  style.RGBA(0, 0, 0, 0.08),
-		hover:     style.RGBA(0, 0, 0, 0.05),
-		press:     style.RGBA(0, 0, 0, 0.10),
-		accent:    style.Hex("#cc0000"),
-		onAccent:  style.Hex("#ffffff"),
-		cardShade: style.RGBA(0, 0, 0, 0.15),
+		bg:                   style.Hex("#fdfcfd"),
+		sidebar:              style.Hex("#f6f5f7"),
+		card:                 style.Hex("#efedf1"),
+		surfaceHigh:          style.Hex("#e9e6ec"),
+		surfaceHighest:       style.Hex("#e1dde5"),
+		text:                 style.Hex("#1b1b1f"),
+		muted:                style.Hex("#5c5c66"),
+		faint:                style.RGBA(0, 0, 0, 0.28),
+		hairline:             style.RGBA(0, 0, 0, 0.08),
+		outlineVariant:       style.RGBA(0, 0, 0, 0.14),
+		hover:                style.RGBA(0, 0, 0, 0.05),
+		press:                style.RGBA(0, 0, 0, 0.10),
+		accent:               style.Hex("#c62828"),
+		onAccent:             style.Hex("#ffffff"),
+		secondaryContainer:   style.Hex("#fde7e7"),
+		onSecondaryContainer: style.Hex("#8c1d18"),
+		cardShade:            style.RGBA(0, 0, 0, 0.15),
 	}
+}
+
+type m3SegmentOption struct {
+	key    string
+	label  string
+	active bool
+	onTap  func()
+}
+
+// m3SegmentedGroup renders a Material 3 connected segmented button row with
+// rounded outer corners, outlineVariant borders, and secondaryContainer active fill.
+func m3SegmentedGroup(p palette, options []m3SegmentOption) {
+	ui.Row().Style(
+		style.Width(style.Fill),
+		style.Height(m3ButtonHeight),
+		style.Radius(m3ButtonHeight/2),
+		style.Overflow(style.Clip),
+		style.BorderWidth(1),
+		style.BorderColor(p.outlineVariant),
+	).Children(func() {
+		for i, opt := range options {
+			o := opt
+			bg := style.Transparent
+			fg := p.text
+			weight := style.Regular
+			if o.active {
+				bg = p.secondaryContainer
+				fg = p.onSecondaryContainer
+				weight = style.Medium
+			}
+			borderRight := float32(1)
+			if i == len(options)-1 {
+				borderRight = 0
+			}
+			btn := ui.Row().Key(o.key).Label(o.label).Style(
+				style.Grow(1), style.Basis(0), style.Height(style.Fill),
+				style.Background(bg),
+				style.BorderWidth(0, borderRight, 0, 0),
+				style.BorderColor(p.outlineVariant),
+				style.Align(style.Center), style.Justify(style.Center), style.Gap(4),
+				style.Padding(0, 8), style.Cursor(style.CursorPointer),
+				style.Hover(style.Background(p.hover)),
+			)
+			btn.OnClick(o.onTap)
+			btn.Children(func() {
+				if o.active {
+					ui.Icon(iconCheck).Style(style.Width(15), style.Height(15), style.TextColor(fg), style.NoShrink(true))
+				}
+				ui.Text(o.label).Style(style.FontSize(13), style.FontWeight(weight), style.TextColor(fg), style.SingleLine(true))
+			})
+		}
+	})
 }
 
 // formatTime formats duration as mm:ss or hh:mm:ss.

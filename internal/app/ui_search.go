@@ -46,13 +46,15 @@ func (a *app) searchFilters(r route) {
 
 		for _, cat := range categories {
 			active := r.kind == cat.kind
-			bg := p.card
+			bg := s.Transparent
 			txtCol := p.muted
+			borderW := float32(1)
 			if active {
-				bg = p.text
-				txtCol = p.sidebar
+				bg = p.secondaryContainer
+				txtCol = p.onSecondaryContainer
+				borderW = 0
 			}
-			pill := ui.Row().Key("pill-"+cat.label).Style(s.Height(32), s.Radius(16), s.Background(bg), s.Padding(0, 16), s.Align(s.Center), s.Cursor(s.CursorPointer))
+			pill := ui.Row().Key("pill-"+cat.label).Style(s.Height(m3ChipHeight), s.Radius(m3RadiusChip), s.Background(bg), s.BorderWidth(borderW), s.BorderColor(p.outlineVariant), s.Padding(0, 14), s.Align(s.Center), s.Gap(4), s.Cursor(s.CursorPointer))
 			pill.OnClick(func() {
 				a.searchFilter = cat.kind
 				a.open(route{
@@ -63,6 +65,9 @@ func (a *app) searchFilters(r route) {
 				a.touch()
 			})
 			pill.Children(func() {
+				if active {
+					ui.Icon(iconCheck).Style(s.Width(15), s.Height(15), s.TextColor(txtCol), s.NoShrink(true))
+				}
 				ui.Text(cat.label).Style(s.FontSize(13), s.TextColor(txtCol), s.FontWeight(weightOf(active)))
 			})
 		}

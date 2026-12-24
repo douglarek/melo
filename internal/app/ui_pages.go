@@ -305,21 +305,28 @@ func (a *app) libraryFilters() {
 	row.Children(func() {
 		height := float32(30)
 		if narrow {
-			height = 34
+			height = m3ChipHeight
 		}
 		for _, f := range filters {
 			active := a.libraryFilter == f.key
-			bg, col := p.card, p.text
+			bg, col := style.Transparent, p.text
+			borderW := float32(1)
+			weight := style.Regular
 			if active {
-				bg, col = p.text, p.sidebar
+				bg, col = p.secondaryContainer, p.onSecondaryContainer
+				borderW = 0
+				weight = style.Medium
 			}
-			pill := ui.Row().Key("lib-filter-"+f.key).Style(style.Height(height), style.Radius(15), style.Background(bg), style.Padding(0, 14), style.Align(style.Center), style.Cursor(style.CursorPointer), style.NoShrink(true))
+			pill := ui.Row().Key("lib-filter-"+f.key).Style(style.Height(height), style.Radius(m3RadiusChip), style.Background(bg), style.BorderWidth(borderW), style.BorderColor(p.outlineVariant), style.Padding(0, 14), style.Align(style.Center), style.Gap(4), style.Cursor(style.CursorPointer), style.NoShrink(true))
 			pill.OnClick(func() {
 				a.libraryFilter = f.key
 				a.touch()
 			})
 			pill.Children(func() {
-				ui.Text(f.label).Style(style.FontSize(12.5), style.TextColor(col), style.SingleLine(true))
+				if active {
+					ui.Icon(iconCheck).Style(style.Width(15), style.Height(15), style.TextColor(col), style.NoShrink(true))
+				}
+				ui.Text(f.label).Style(style.FontSize(13), style.FontWeight(weight), style.TextColor(col), style.SingleLine(true))
 			})
 		}
 		if narrow {
@@ -713,7 +720,7 @@ func (a *app) renderMoodGrid(items []ytmusic.CardItem, limit int) {
 				if item.Params == "" {
 					moodKey = fmt.Sprintf("mood-%s-%d", item.ID, i)
 				}
-				pill := ui.ButtonBase().Key(moodKey).Label(item.Title).Style(style.Grow(1), style.Height(34), style.Radius(4), style.Background(p.card), style.Align(style.Center), style.Justify(style.Start), style.Gap(12), style.Padding(0, 12, 0, 0), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)))
+				pill := ui.ButtonBase().Key(moodKey).Label(item.Title).Style(style.Grow(1), style.Height(44), style.Radius(12), style.Background(p.card), style.Align(style.Center), style.Justify(style.Start), style.Gap(12), style.Padding(0, 14, 0, 0), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)))
 				pill.OnClick(func() {
 					a.open(route{page: pageCategory, id: item.ID, params: item.Params})
 					a.touch()
@@ -1015,7 +1022,7 @@ func (a *app) playlistHeaderView(pl *ytmusic.Playlist, tracks []ytmusic.Track, s
 				if pl.Description != "" {
 					ui.Text(pl.Description).Style(style.FontSize(12), style.TextColor(p.faint), style.MaxLines(2)).Tooltip(pl.Description)
 				}
-				playAllBtn := ui.Row().Key("pl-play-all").Style(style.AlignSelf(style.Start), style.Height(36), style.Radius(18), style.Background(p.accent), style.Padding(0, 18), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorPointer))
+				playAllBtn := ui.Row().Key("pl-play-all").Style(style.AlignSelf(style.Start), style.Height(m3ButtonHeight), style.Radius(m3ButtonHeight/2), style.Background(p.accent), style.Padding(0, 20), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorPointer))
 				playAllBtn.OnClick(func() {
 					if len(tracks) > 0 {
 						a.playAllPlaylist(playlistKey(pl.ID), tracks)
@@ -1136,7 +1143,7 @@ func (a *app) albumHeaderView(al *ytmusic.Album, size ui.Size) {
 				if al.Year != "" {
 					ui.Text(al.Year).Style(style.FontSize(12), style.TextColor(p.muted))
 				}
-				playAllBtn := ui.Row().Key("al-play-all").Style(style.AlignSelf(style.Start), style.Height(36), style.Radius(18), style.Background(p.accent), style.Padding(0, 18), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorPointer))
+				playAllBtn := ui.Row().Key("al-play-all").Style(style.AlignSelf(style.Start), style.Height(m3ButtonHeight), style.Radius(m3ButtonHeight/2), style.Background(p.accent), style.Padding(0, 20), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorPointer))
 				playAllBtn.OnClick(func() {
 					if len(al.Tracks) > 0 {
 						a.pl.SetQueue(al.Tracks, 0)
@@ -1238,7 +1245,7 @@ func (a *app) artistHeaderView(art *ytmusic.Artist, size ui.Size) {
 				// The shelf's more button is the only way to the artist's
 				// complete song list; without it there is nothing to show.
 				if art.SongsID != "" {
-					allSongsBtn := ui.Row().Key("art-all-songs").Style(style.AlignSelf(style.Start), style.Height(32), style.Radius(16), style.Background(p.card), style.Padding(0, 16), style.Align(style.Center), style.Gap(6), style.Cursor(style.CursorPointer))
+					allSongsBtn := ui.Row().Key("art-all-songs").Style(style.AlignSelf(style.Start), style.Height(m3ButtonHeight), style.Radius(m3ButtonHeight/2), style.Background(p.secondaryContainer), style.Padding(0, 18), style.Align(style.Center), style.Gap(6), style.Cursor(style.CursorPointer))
 					allSongsBtn.OnClick(func() {
 						a.open(route{page: pageArtistSongs, id: art.ID})
 						a.touch()
@@ -1372,7 +1379,7 @@ func (a *app) artistSongsHeaderView(artistID, key string, pl *ytmusic.Playlist, 
 				ui.Text(locales.Artists()).Style(style.FontSize(12), style.FontWeight(style.Bold), style.TextColor(p.accent))
 				ui.Text(name).Style(style.FontSize(titleSize), style.FontWeight(style.Bold), style.TextColor(p.text))
 				ui.Text(artistSongsCount(len(tracks), pl.Continuation != "")).Style(style.FontSize(13), style.TextColor(p.muted))
-				playAllBtn := ui.Row().Key("artist-songs-play-all").Style(style.AlignSelf(style.Start), style.Height(36), style.Radius(18), style.Background(p.accent), style.Padding(0, 18), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorPointer))
+				playAllBtn := ui.Row().Key("artist-songs-play-all").Style(style.AlignSelf(style.Start), style.Height(m3ButtonHeight), style.Radius(m3ButtonHeight/2), style.Background(p.accent), style.Padding(0, 20), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorPointer))
 				playAllBtn.OnClick(func() {
 					if len(tracks) > 0 {
 						a.playAllPlaylist(key, tracks)

@@ -90,7 +90,7 @@ func (a *app) accountModalView() {
 
 	backdrop.Children(func() {
 		// Dialog Card
-		dialog := ui.Column().Key("account-dialog").Style(s.Width(dialogWidth), s.MaxHeight(s.Percent(94)), s.Radius(16), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline), s.Padding(24), s.Gap(20), s.Shadow(s.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: s.RGBA(0, 0, 0, 0.5)}))
+		dialog := ui.Column().Key("account-dialog").Style(s.Width(dialogWidth), s.MaxHeight(s.Percent(94)), s.Radius(m3RadiusDialog), s.Background(p.surfaceHigh), s.Padding(24), s.Gap(20), s.Shadow(s.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: s.RGBA(0, 0, 0, 0.5)}))
 		dialog.OnClick(func() {
 			// Stop backdrop click propagation
 		})
@@ -104,7 +104,7 @@ func (a *app) accountModalView() {
 				}
 				ui.Text(title).Style(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(p.text))
 				ui.Spacer()
-				closeBtn := ui.Box().Key("acc-close").Style(s.Width(28), s.Height(28), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
+				closeBtn := ui.Box().Key("acc-close").Style(s.Width(40), s.Height(40), s.Radius(20), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
 				closeBtn.OnClick(func() {
 					a.accountModalOpen = false
 					a.touch()

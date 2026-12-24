@@ -217,14 +217,14 @@ func (a *app) playlistPickerLayer(c *ui.Context) {
 			a.touch()
 		})
 		backdrop.Children(func() {
-			dialog := ui.Column().Key("playlist-picker-dialog").Style(s.Width(dialogWidth), s.MaxHeight(s.Fill), s.Radius(16), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline), s.Padding(20), s.Gap(14), s.Shadow(s.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: s.RGBA(0, 0, 0, 0.5)}))
+			dialog := ui.Column().Key("playlist-picker-dialog").Style(s.Width(dialogWidth), s.MaxHeight(s.Fill), s.Radius(m3RadiusDialog), s.Background(p.surfaceHigh), s.Padding(24), s.Gap(14), s.Shadow(s.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: s.RGBA(0, 0, 0, 0.5)}))
 			dialog.OnClick(func() {})
 			dialog.Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 					ui.Icon(iconPlaylistAdd).Style(s.Width(18), s.Height(18), s.TextColor(p.accent))
 					ui.Text(locales.AddToPlaylistTitle()).Style(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(p.text))
 					ui.Spacer()
-					closeBtn := ui.Box().Key("playlist-picker-close").Style(s.Width(28), s.Height(28), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
+					closeBtn := ui.Box().Key("playlist-picker-close").Style(s.Width(40), s.Height(40), s.Radius(20), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
 					closeBtn.OnClick(func() {
 						a.closePlaylistPicker()
 						a.touch()

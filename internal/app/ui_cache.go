@@ -51,21 +51,21 @@ func (a *app) cacheResumeView() {
 	backdrop := ui.Box().Key("cache-resume-backdrop").Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGBA(0, 0, 0, 0.65)), style.Align(style.Center), style.Justify(style.Center))
 	backdrop.OnClick(func() {})
 	backdrop.Children(func() {
-		dialog := ui.Column().Key("cache-resume-dialog").Style(style.Width(360), style.MaxWidth(style.Percent(92)), style.Background(p.sidebar), style.BorderWidth(1), style.BorderColor(p.hairline), style.Radius(16), style.Padding(20), style.Gap(12), style.Shadow(style.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: style.RGBA(0, 0, 0, 0.5)}))
+		dialog := ui.Column().Key("cache-resume-dialog").Style(style.Width(360), style.MaxWidth(style.Percent(92)), style.Background(p.surfaceHigh), style.Radius(m3RadiusDialog), style.Padding(24), style.Gap(16), style.Shadow(style.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: style.RGBA(0, 0, 0, 0.5)}))
 		dialog.OnClick(func() {})
 		dialog.Children(func() {
-			ui.Text(locales.CacheResumeTitle()).Style(style.FontSize(17), style.FontWeight(style.Bold), style.TextColor(p.text))
-			ui.Text(fmt.Sprintf(locales.CacheResumeBody(), pending)).Style(style.FontSize(13), style.TextColor(p.muted), style.LineHeight(1.5))
+			ui.Text(locales.CacheResumeTitle()).Style(style.FontSize(20), style.FontWeight(style.Medium), style.TextColor(p.text))
+			ui.Text(fmt.Sprintf(locales.CacheResumeBody(), pending)).Style(style.FontSize(14), style.TextColor(p.muted), style.LineHeight(1.5))
 			ui.Row().Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(8), style.Padding(8, 0, 0, 0)).Children(func() {
-				discard := ui.Box().Key("cache-resume-discard").Style(style.Height(34), style.Radius(17), style.Background(p.card), style.Padding(0, 16), style.Align(style.Center), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)))
+				discard := ui.Box().Key("cache-resume-discard").Style(style.Height(m3ButtonHeight), style.Radius(m3ButtonHeight/2), style.Padding(0, 16), style.Align(style.Center), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)))
 				discard.OnClick(func() { a.declineCacheResume() })
 				discard.Children(func() {
-					ui.Text(locales.CacheResumeDiscard()).Style(style.FontSize(13), style.TextColor(p.text))
+					ui.Text(locales.CacheResumeDiscard()).Style(style.FontSize(14), style.FontWeight(style.Medium), style.TextColor(p.accent))
 				})
-				cont := ui.Box().Key("cache-resume-continue").Style(style.Height(34), style.Radius(17), style.Background(p.accent), style.Padding(0, 16), style.Align(style.Center), style.Cursor(style.CursorPointer), style.Hover(style.Opacity(0.9)))
+				cont := ui.Box().Key("cache-resume-continue").Style(style.Height(m3ButtonHeight), style.Radius(m3ButtonHeight/2), style.Background(p.accent), style.Padding(0, 20), style.Align(style.Center), style.Cursor(style.CursorPointer), style.Hover(style.Opacity(0.92)))
 				cont.OnClick(func() { a.acceptCacheResume() })
 				cont.Children(func() {
-					ui.Text(locales.CacheResumeContinue()).Style(style.FontSize(13), style.FontWeight(style.Bold), style.TextColor(p.onAccent))
+					ui.Text(locales.CacheResumeContinue()).Style(style.FontSize(14), style.FontWeight(style.Medium), style.TextColor(p.onAccent))
 				})
 			})
 		})
