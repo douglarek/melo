@@ -3,7 +3,11 @@
     "id": "appcontrol",
     "android": {
       "sources": ["android/*.kt"],
-      "class": "AppControlPlugin"
+      "class": "AppControlPlugin",
+      "permissions": [
+        "ACCESS_NETWORK_STATE",
+        "REQUEST_INSTALL_PACKAGES"
+      ]
     }
   }
 }

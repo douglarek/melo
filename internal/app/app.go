@@ -18,6 +18,7 @@ import (
 
 	"github.com/douglarek/melo/locales"
 
+	"github.com/douglarek/melo/internal/appcontrol"
 	"github.com/douglarek/melo/internal/player"
 	"github.com/douglarek/melo/internal/ytmusic"
 )
@@ -258,6 +259,9 @@ type app struct {
 	mediaLiked        bool
 	chromeSig         *ui.Signal[uint64]
 	mobileMenuShown   *ui.Signal[bool]
+	offline           *ui.Signal[bool]
+	appInactive       bool
+	resumeOnOnline    bool
 	// drawerShown mounts the phone's navigation drawer layer while it shows
 	// or slides away; drawerOpen is how far open it is, 0 to 1, which a
 	// finger sets while dragging (drawerDrag) and a spring settles otherwise.
@@ -421,6 +425,7 @@ func (a *app) initView() {
 	}
 	a.volSig = ui.NewSignal(float64(0))
 	a.mobileMenuShown = ui.NewSignal(false)
+	a.offline = ui.NewSignal(false)
 	a.drawerShown = ui.NewSignal(false)
 	a.drawerOpen = ui.NewSignal(float32(0))
 	a.drawerDrag = ui.NewSignal(false)
@@ -1391,6 +1396,7 @@ func (a *app) syncNowPlayingLyrics() {
 }
 
 func (a *app) toggleLike(track ytmusic.Track) {
+	appcontrol.Haptic("confirm")
 	_, accCtx := a.currentAccount()
 	for i, t := range a.liked {
 		if t.ID == track.ID {
@@ -1673,6 +1679,46 @@ func (a *app) isLiked(videoID string) bool {
 	}
 	_, ok := a.likedSet[videoID]
 	return ok
+}
+
+// cachedTracks returns unique known tracks whose audio file is fully cached
+// on disk, allowing offline browsing and playback without network calls.
+func (a *app) cachedTracks() []ytmusic.Track {
+	if a.pl == nil || a.pl.Cache == nil {
+		return nil
+	}
+	ids := a.pl.Cache.CachedAudioIDs()
+	if len(ids) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(ids))
+	var out []ytmusic.Track
+	add := func(tracks []ytmusic.Track) {
+		for i := range tracks {
+			id := tracks[i].ID
+			if id == "" {
+				continue
+			}
+			if _, ok := ids[id]; !ok {
+				continue
+			}
+			if _, dup := seen[id]; dup {
+				continue
+			}
+			seen[id] = struct{}{}
+			out = append(out, tracks[i])
+		}
+	}
+	add(a.liked)
+	for _, pl := range a.playlists {
+		if pl != nil {
+			add(pl.Tracks)
+		}
+	}
+	if cur := a.pl.Current(); cur != nil {
+		add([]ytmusic.Track{*cur})
+	}
+	return out
 }
 
 // browseLikedSongs fetches the liked songs, a seam the tests stub.

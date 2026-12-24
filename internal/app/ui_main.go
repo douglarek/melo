@@ -13,6 +13,8 @@ import (
 
 const sidebarWidth = 220
 const playerHeight = 72
+const mobileNavHeight = 56
+const railWidth = 72
 const headerHeight = 52
 const navRowHeight = 38
 
@@ -21,10 +23,26 @@ const navRowHeight = 38
 // and the player bar its compact form.
 const mobileBreakpoint float32 = 900
 
+// phoneBreakpoint separates phones (bottom navigation bar) from foldables
+// and portrait tablets (compact left navigation rail).
+const phoneBreakpoint float32 = 600
+
 // narrow reports whether the window is too narrow for the desktop shell.
 // Reading it subscribes the caller to the window's size.
 func (a *app) narrow(c *ui.Context) bool {
 	return c.Size().Get().Width < mobileBreakpoint
+}
+
+// isPhone reports whether the window should use the phone bottom navigation bar.
+func (a *app) isPhone(c *ui.Context) bool {
+	return c.Size().Get().Width < phoneBreakpoint
+}
+
+// isRail reports whether the window is in the foldable/tablet width band that
+// shows a compact icon navigation rail instead of a full sidebar or drawer-only shell.
+func (a *app) isRail(c *ui.Context) bool {
+	w := c.Size().Get().Width
+	return w >= phoneBreakpoint && w < mobileBreakpoint
 }
 
 // sidebarTopInset keeps the first sidebar row level with the header
@@ -140,17 +158,45 @@ func (a *app) view() {
 			return a.pullScroll(ev) || a.navScroll(ev)
 		})
 	root.Children(func() {
-		ui.DynamicOn(func() bool { return a.narrow(c) }, func(narrow bool) {
+		ui.DynamicOn(func() int {
+			switch {
+			case a.isPhone(c):
+				return 0
+			case a.isRail(c):
+				return 1
+			default:
+				return 2
+			}
+		}, func(mode int) {
+			narrow := mode != 2
+			phone := mode == 0
+			rail := mode == 1
 			ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-				if !narrow {
+				if mode == 2 {
 					ui.DynamicOn(ck, func(regionKey) {
 						a.sidebarPane(c)
+					})
+				} else if rail {
+					ui.DynamicOn(ck, func(regionKey) {
+						a.navigationRail(c)
 					})
 				}
 
 				ui.Box().Key("main").Style(style.Grow(1), style.Height(style.Fill), bg).Children(func() {
 					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 						a.header(c)
+						// Subtle offline indicator when ConnectivityManager reports no network.
+						if a.offline != nil {
+							ui.Show(a.offline.Get, func() {
+								ui.Row().Key("offline-banner").Style(
+									style.Width(style.Fill), style.Height(28),
+									style.Padding(0, 14), style.Align(style.Center), style.Justify(style.Center),
+									liveBackground(c, func(p palette) style.Color { return p.card }),
+								).Children(func() {
+									ui.Text(locales.Cached()).Style(style.FontSize(11), liveTextColor(c, func(p palette) style.Color { return p.muted }))
+								})
+							})
+						}
 						ui.DynamicOn(ck, func(regionKey) {
 							a.pageArea(c)
 						})
@@ -160,12 +206,23 @@ func (a *app) view() {
 							if narrow {
 								bottom = c.SafeArea().Get().Bottom
 							}
+							barBottom := bottom
+							if phone {
+								barBottom += mobileNavHeight
+							}
 							return style.Of(
-								style.Position(style.Absolute), style.Bottom(0), style.Left(0), style.Right(0),
-								style.Height(playerHeight+bottom),
-								style.Padding(0, 0, bottom, 0),
+								style.Position(style.Absolute), style.Bottom(barBottom), style.Left(0), style.Right(0),
+								style.Height(playerHeight),
 							)
 						}), liveBackground(c, func(p palette) style.Color { return p.sidebar }), liveBorderColor(c, func(p palette) style.Color { return p.hairline }), style.BorderWidth(1, 0, 0, 0)).Children(func() {
+							if !phone && narrow {
+								// On rail/tablet widths without the bottom nav bar, extend the
+								// background cleanly underneath the gesture bar.
+								ui.Box().Style(style.Dynamic(func() style.Attr {
+									b := c.SafeArea().Get().Bottom
+									return style.Of(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(-b), style.Height(b))
+								}), liveBackground(c, func(p palette) style.Color { return p.sidebar })).PassThrough(true)
+							}
 							ui.DynamicOn(func() playerBarKey {
 								// Reading the state's signal subscribes the bar
 								// to a play or a pause, which rebuilds it alone.
@@ -178,6 +235,11 @@ func (a *app) view() {
 								a.playerBar()
 							})
 						})
+						if phone {
+							ui.DynamicOn(ck, func(regionKey) {
+								a.mobileBottomNav(c)
+							})
+						}
 					})
 				})
 			})
@@ -278,7 +340,7 @@ func (a *app) goBack(c *ui.Context) {
 	case a.mobileMenuShown != nil && a.mobileMenuShown.Peek():
 		a.closeMobileMenu()
 		a.touch()
-	case a.searchInput.Focused():
+	case c != nil && a.searchInput.Focused():
 		// Back leaves the keyboard that the search box raised before it
 		// leaves the page: on Android closing the keyboard is the first
 		// Back the user expects.
@@ -348,7 +410,11 @@ func (a *app) pageArea(c *ui.Context) {
 			a.pullBanner()
 			padding := style.Dynamic(func() style.Attr {
 				if narrow {
-					return style.Padding(12, 16, playerHeight+c.SafeArea().Get().Bottom+16, 16)
+					extra := float32(0)
+					if a.isPhone(c) {
+						extra = mobileNavHeight
+					}
+					return style.Padding(12, 16, playerHeight+extra+c.SafeArea().Get().Bottom+16, 16)
 				}
 				return style.Padding(24, 32, playerHeight+24, 32)
 			})
@@ -802,6 +868,108 @@ func (a *app) mobileMenuButton() {
 	})
 	btn.Children(func() {
 		ui.Icon(iconMenu).Style(style.Width(20), style.Height(20), style.TextColor(p.text))
+	})
+}
+
+// mobileBottomNav provides single-handed bottom tab navigation on phones.
+func (a *app) mobileBottomNav(c *ui.Context) {
+	p := a.refreshPalette(c)
+	items := []struct {
+		key   string
+		page  pageKind
+		icon  *ui.SVG
+		label string
+	}{
+		{"bnav-home", pageHome, iconHome, locales.Home()},
+		{"bnav-explore", pageExplore, iconExplore, locales.Explore()},
+		{"bnav-library", pageLibrary, iconLibrary, locales.Library()},
+		{"bnav-charts", pageCharts, iconTrending, locales.Charts()},
+	}
+	ui.Row().Key("mobile-bottom-nav").Style(style.Dynamic(func() style.Attr {
+		b := c.SafeArea().Get().Bottom
+		return style.Of(
+			style.Position(style.Absolute), style.Bottom(0), style.Left(0), style.Right(0),
+			style.Height(mobileNavHeight+b), style.Padding(0, 4, b, 4),
+		)
+	}), style.Background(p.sidebar), style.BorderColor(p.hairline), style.BorderWidth(1, 0, 0, 0), style.Align(style.Center)).Children(func() {
+		for _, item := range items {
+			active := a.route.page == item.page
+			col := p.muted
+			weight := style.Regular
+			if active {
+				col = p.accent
+				weight = style.Bold
+			}
+			tab := ui.Column().Key(item.key).Label(item.label).Style(
+				style.Grow(1), style.Height(mobileNavHeight), style.Align(style.Center), style.Justify(style.Center),
+				style.Gap(2), style.Cursor(style.CursorPointer),
+			)
+			tab.OnClick(func() {
+				a.open(route{page: item.page})
+				a.touch()
+			})
+			tab.Children(func() {
+				ui.Icon(item.icon).Style(style.Width(20), style.Height(20), style.TextColor(col))
+				ui.Text(item.label).Style(style.FontSize(10.5), style.FontWeight(weight), style.TextColor(col), style.SingleLine(true))
+			})
+		}
+	})
+}
+
+// navigationRail renders a compact 72dp side rail on foldable and portrait
+// tablet widths between phoneBreakpoint and mobileBreakpoint.
+func (a *app) navigationRail(c *ui.Context) {
+	p := a.refreshPalette(c)
+	items := []struct {
+		key   string
+		page  pageKind
+		icon  *ui.SVG
+		label string
+	}{
+		{"rail-home", pageHome, iconHome, locales.Home()},
+		{"rail-explore", pageExplore, iconExplore, locales.Explore()},
+		{"rail-library", pageLibrary, iconLibrary, locales.Library()},
+		{"rail-charts", pageCharts, iconTrending, locales.Charts()},
+	}
+	ui.Column().Key("navigation-rail").Style(style.Dynamic(func() style.Attr {
+		safe := c.SafeArea().Get()
+		return style.Of(style.Padding(safe.Top+8, 0, safe.Bottom+8, safe.Left))
+	}), style.Width(railWidth), style.Height(style.Fill), style.Background(p.sidebar), style.BorderColor(p.hairline), style.BorderWidth(0, 1, 0, 0), style.Align(style.Center), style.Gap(8)).Children(func() {
+		for _, item := range items {
+			active := a.route.page == item.page
+			col := p.muted
+			bg := style.Transparent
+			if active {
+				col = p.accent
+				bg = p.hover
+			}
+			tab := ui.Column().Key(item.key).Label(item.label).Style(
+				style.Width(56), style.Height(52), style.Radius(12), style.Background(bg),
+				style.Align(style.Center), style.Justify(style.Center), style.Gap(3),
+				style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)),
+			)
+			tab.OnClick(func() {
+				a.open(route{page: item.page})
+				a.touch()
+			})
+			tab.Children(func() {
+				ui.Icon(item.icon).Style(style.Width(20), style.Height(20), style.TextColor(col))
+				ui.Text(item.label).Style(style.FontSize(10), style.TextColor(col), style.SingleLine(true))
+			})
+		}
+		ui.Spacer()
+		settingsBtn := ui.Box().Key("rail-settings").Label(locales.Settings()).Style(
+			style.Width(48), style.Height(48), style.Radius(24),
+			style.Align(style.Center), style.Justify(style.Center),
+			style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)),
+		)
+		settingsBtn.OnClick(func() {
+			a.openSettings()
+			a.touch()
+		})
+		settingsBtn.Children(func() {
+			ui.Icon(iconUser).Style(style.Width(20), style.Height(20), style.TextColor(p.muted))
+		})
 	})
 }
 

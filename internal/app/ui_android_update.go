@@ -3,10 +3,14 @@
 package app
 
 import (
+	"fmt"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/douglarek/melo/locales"
+
+	"github.com/douglarek/melo/internal/appcontrol"
 )
 
 // androidUpdateBody is the software update block of an Android build: MyGo
@@ -45,18 +49,32 @@ func (a *app) androidUpdateBody(c *ui.Context, p palette) {
 	ui.Text(locales.UpdateChannelHint()).Style(s.FontSize(11), s.TextColor(p.muted))
 
 	ui.Text(a.androidUpdateStatusLine()).Style(s.FontSize(11), s.TextColor(p.muted))
+	if update := a.androidCheck.available; update != nil && update.Notes != "" {
+		ui.Text(update.Notes).Style(s.FontSize(11), s.TextColor(p.muted), s.MaxLines(4), s.LineHeight(1.4))
+	}
+	if a.androidCheck.downloading {
+		ui.Text(fmt.Sprintf("%d%%", a.androidCheck.progress)).Style(s.FontSize(11), s.TextColor(p.accent))
+	}
 	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-		if !a.androidCheck.checking {
+		if !a.androidCheck.checking && !a.androidCheck.downloading {
 			settingsActionButton(p, "android-check-updates", locales.CheckForUpdates(), func() {
 				a.checkAndroidUpdate()
 			})
 		}
-		if update := a.androidCheck.available; update != nil {
+		if update := a.androidCheck.available; update != nil && !a.androidCheck.downloading {
 			settingsActionButton(p, "android-download-update", locales.DownloadUpdate(), func() {
 				c.OpenURL(update.DownloadURL)
 				a.androidCheck.opened = true
 				a.touch()
 			})
+			if appcontrol.Available() {
+				settingsActionButton(p, "android-install-update", locales.UpdateToPrefix()+update.Version, func() {
+					a.installAndroidUpdate(func() {
+						c.OpenURL(update.DownloadURL)
+						a.androidCheck.opened = true
+					})
+				})
+			}
 		}
 	})
 

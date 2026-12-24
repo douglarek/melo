@@ -73,3 +73,92 @@ func OnDrawerClose(fn func()) (off func()) {
 		fn()
 	})
 }
+
+// Haptic triggers a lightweight native haptic cue ("tick", "confirm", or
+// "longPress") on Android. It is a no-op elsewhere.
+func Haptic(kind string) {
+	if !Available() {
+		return
+	}
+	_ = mygo.Native(pluginID).Call(context.Background(), "haptic", map[string]any{
+		"kind": kind,
+	}, nil)
+}
+
+// OnNetwork reports Android default-network connectivity transitions.
+func OnNetwork(fn func(online bool)) (off func()) {
+	if !Available() || fn == nil {
+		return func() {}
+	}
+	return mygo.Native(pluginID).On("network", func(data []byte) {
+		var msg struct {
+			Online bool `json:"online"`
+		}
+		if json.Unmarshal(data, &msg) != nil {
+			return
+		}
+		fn(msg.Online)
+	})
+}
+
+// SetPredictiveBack registers or removes the Android 13+/14+ predictive Back
+// callback so in-app navigation receives system Back before the activity closes.
+func SetPredictiveBack(enabled bool) error {
+	if !Available() {
+		return nil
+	}
+	return mygo.Native(pluginID).Call(context.Background(), "predictiveBack", map[string]any{
+		"enabled": enabled,
+	}, nil)
+}
+
+// OnBack listens for Android predictive Back invocations.
+func OnBack(fn func()) (off func()) {
+	if !Available() || fn == nil {
+		return func() {}
+	}
+	return mygo.Native(pluginID).On("back", func([]byte) {
+		fn()
+	})
+}
+
+// Shortcut describes a dynamic Android launcher shortcut.
+type Shortcut struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+// SetShortcuts updates Android dynamic launcher shortcuts (long-press icon).
+func SetShortcuts(items []Shortcut) error {
+	if !Available() {
+		return nil
+	}
+	return mygo.Native(pluginID).Call(context.Background(), "shortcuts", map[string]any{
+		"items": items,
+	}, nil)
+}
+
+// ConsumeLaunchRoute returns a route requested by a launcher shortcut, if any.
+func ConsumeLaunchRoute() string {
+	if !Available() {
+		return ""
+	}
+	var res struct {
+		Route string `json:"route"`
+	}
+	if err := mygo.Native(pluginID).Call(context.Background(), "launchRoute", nil, &res); err != nil {
+		return ""
+	}
+	return res.Route
+}
+
+// InstallAPK streams a verified APK file into Android's PackageInstaller
+// session so users can upgrade without leaving the app.
+func InstallAPK(path string) error {
+	if !Available() {
+		return nil
+	}
+	return mygo.Native(pluginID).Call(context.Background(), "installAPK", map[string]any{
+		"path": path,
+	}, nil)
+}

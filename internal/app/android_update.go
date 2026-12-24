@@ -3,16 +3,22 @@ package app
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/douglarek/melo/locales"
+
+	"github.com/douglarek/melo/internal/appcontrol"
 )
 
 // The Android build updates through its APK, which MyGo's updater cannot
@@ -38,26 +44,32 @@ type androidUpdate struct {
 	Channel     string
 	DownloadURL string
 	PageURL     string
+	Notes       string
+	SHA256      string
 }
 
 // androidUpdateCheck is what the settings page says about the Android
 // update check.
 type androidUpdateCheck struct {
-	checking  bool
-	err       string
-	available *androidUpdate
-	lastCheck time.Time
-	opened    bool
+	checking    bool
+	downloading bool
+	progress    int
+	err         string
+	available   *androidUpdate
+	lastCheck   time.Time
+	opened      bool
 }
 
 // githubRelease is the part of a GitHub release that the update check reads.
 type githubRelease struct {
 	TagName string `json:"tag_name"`
 	HTMLURL string `json:"html_url"`
+	Body    string `json:"body"`
 	Draft   bool   `json:"draft"`
 	Assets  []struct {
 		Name               string `json:"name"`
 		BrowserDownloadURL string `json:"browser_download_url"`
+		Digest             string `json:"digest"`
 	} `json:"assets"`
 }
 
@@ -169,12 +181,135 @@ func fetchAndroidRelease(ctx context.Context, channel, userAgent string) (*andro
 	if !strings.HasPrefix(downloadURL, "https://") {
 		return nil, fmt.Errorf("the release has no HTTPS download URL")
 	}
+	sha := ""
+	if d, ok := strings.CutPrefix(strings.ToLower(strings.TrimSpace(release.Assets[apk].Digest)), "sha256:"); ok {
+		sha = d
+	}
+	notes := strings.TrimSpace(release.Body)
+	if len(notes) > 400 {
+		notes = strings.TrimSpace(notes[:400]) + "..."
+	}
 	return &androidUpdate{
 		Version:     version,
 		Channel:     channel,
 		DownloadURL: downloadURL,
 		PageURL:     release.HTMLURL,
+		Notes:       notes,
+		SHA256:      sha,
 	}, nil
+}
+
+// downloadAndVerifyAPK downloads an APK to destPath, reporting integer
+// percentage progress when Content-Length is known, and verifies its SHA-256
+// digest when expectedSHA256 is non-empty.
+func downloadAndVerifyAPK(ctx context.Context, downloadURL, expectedSHA256, destPath string, progress func(pct int)) error {
+	if !strings.HasPrefix(downloadURL, "https://") && !strings.HasPrefix(downloadURL, "http://127.0.0.1") {
+		return errors.New("APK download requires HTTPS")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := androidReleaseHTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	if err := os.MkdirAll(filepath.Dir(destPath), 0o700); err != nil {
+		return err
+	}
+	tmp := destPath + ".part"
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp)
+	h := sha256.New()
+	buf := make([]byte, 32*1024)
+	var written int64
+	lastPct := -1
+	for {
+		n, readErr := resp.Body.Read(buf)
+		if n > 0 {
+			if _, err := f.Write(buf[:n]); err != nil {
+				_ = f.Close()
+				return err
+			}
+			_, _ = h.Write(buf[:n])
+			written += int64(n)
+			if progress != nil && resp.ContentLength > 0 {
+				pct := int(written * 100 / resp.ContentLength)
+				if pct != lastPct {
+					lastPct = pct
+					progress(pct)
+				}
+			}
+		}
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			_ = f.Close()
+			return readErr
+		}
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if expectedSHA256 != "" {
+		got := hex.EncodeToString(h.Sum(nil))
+		if !strings.EqualFold(got, expectedSHA256) {
+			return fmt.Errorf("SHA-256 mismatch: got %s, want %s", got, expectedSHA256)
+		}
+	}
+	return os.Rename(tmp, destPath)
+}
+
+// installAndroidUpdate downloads the available APK into app cache, verifies
+// its SHA-256 when provided, and hands it to Android's PackageInstaller.
+func (a *app) installAndroidUpdate(onFallback func()) {
+	update := a.androidCheck.available
+	if update == nil || a.androidCheck.downloading {
+		return
+	}
+	a.androidCheck.downloading = true
+	a.androidCheck.progress = 0
+	a.androidCheck.err = ""
+	a.touch()
+	seq := a.androidCheckSeq
+	dest := filepath.Join(os.TempDir(), "melo-update-"+update.Version+".apk")
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		err := downloadAndVerifyAPK(ctx, update.DownloadURL, update.SHA256, dest, func(pct int) {
+			a.post(func() {
+				if a.androidCheckSeq == seq {
+					a.androidCheck.progress = pct
+				}
+			})
+		})
+		if err == nil {
+			err = appcontrol.InstallAPK(dest)
+		}
+		a.post(func() {
+			if a.androidCheckSeq != seq {
+				return
+			}
+			a.androidCheck.downloading = false
+			if err != nil {
+				a.androidCheck.err = err.Error()
+				if onFallback != nil {
+					onFallback()
+				}
+				return
+			}
+			a.androidCheck.progress = 100
+			a.androidCheck.opened = true
+		})
+	}()
 }
 
 // meloVersion is a Melo version: three numbers, and for a canary the commit

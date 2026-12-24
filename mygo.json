@@ -27,6 +27,14 @@
     ],
     "webview": true
   },
+  "android": {
+    "adaptiveIcon": {
+      "foreground": "resources/android-icon-fg.png",
+      "background": "#E60026"
+    },
+    "splash": "#0f0f12",
+    "splashDark": "#0f0f12"
+  },
   "i18n": {
     "dir": "locales",
     "source": "zh-Hans"

@@ -23,8 +23,13 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaMetadata
+import android.media.browse.MediaBrowser
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.os.Bundle
+import android.service.media.MediaBrowserService
+import android.service.quicksettings.Tile
+import android.service.quicksettings.TileService
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
@@ -106,6 +111,13 @@ internal object MediaPlayback {
     private var wifiLock: WifiManager.WifiLock? = null
     private var noisyReceiverRegistered = false
     private var smallIcon: Icon? = null
+    private val actionIcons = mutableMapOf<String, Icon>()
+
+    internal fun isPlayingNow(): Boolean = playing
+    internal fun hasCurrentTrack(): Boolean = hasTrack
+    internal fun currentTitle(): String = title
+    internal fun currentArtist(): String = artist
+    internal fun currentToken(): MediaSession.Token? = session?.sessionToken
     private val mainHandler = Handler(Looper.getMainLooper())
     private val artExecutor = Executors.newSingleThreadExecutor()
     private val artGen = AtomicLong(0)
@@ -337,7 +349,7 @@ internal object MediaPlayback {
                 PlaybackState.CustomAction.Builder(
                     ACTION_CUSTOM_LIKE,
                     if (liked) labelUnlike else labelLike,
-                    if (liked) android.R.drawable.btn_star_big_on else android.R.drawable.btn_star_big_off,
+                    if (liked) android.R.drawable.btn_star_big_on else android.R.drawable.btn_star_big_off, // Android CustomAction requires drawable resId
                 ).build(),
             )
             .setState(
@@ -566,29 +578,97 @@ internal object MediaPlayback {
         art?.let { b.setLargeIcon(it) }
         b.addAction(
             Notification.Action.Builder(
-                Icon.createWithResource(ctx, android.R.drawable.ic_media_previous),
+                actionIcon(ctx, "prev"),
                 labelPrevious,
                 serviceIntent(ctx, MediaPlaybackService.ACTION_PREVIOUS, 1),
             ).build(),
         )
         b.addAction(
             Notification.Action.Builder(
-                Icon.createWithResource(
-                    ctx,
-                    if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
-                ),
+                actionIcon(ctx, if (playing) "pause" else "play"),
                 if (playing) labelPause else labelPlay,
                 serviceIntent(ctx, if (playing) MediaPlaybackService.ACTION_PAUSE else MediaPlaybackService.ACTION_PLAY, 2),
             ).build(),
         )
         b.addAction(
             Notification.Action.Builder(
-                Icon.createWithResource(ctx, android.R.drawable.ic_media_next),
+                actionIcon(ctx, "next"),
                 labelNext,
                 serviceIntent(ctx, MediaPlaybackService.ACTION_NEXT, 3),
             ).build(),
         )
+        b.addAction(
+            Notification.Action.Builder(
+                actionIcon(ctx, if (liked) "heart_fill" else "heart"),
+                if (liked) labelUnlike else labelLike,
+                serviceIntent(ctx, MediaPlaybackService.ACTION_LIKE, 4),
+            ).build(),
+        )
         return b.build()
+    }
+
+    private fun actionIcon(ctx: Context, kind: String): Icon {
+        actionIcons[kind]?.let { return it }
+        val size = maxOf(64, (ctx.resources.displayMetrics.density * 24).toInt())
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.FILL
+        }
+        val s = size.toFloat()
+        when (kind) {
+            "play" -> {
+                val p = Path().apply {
+                    moveTo(s * 0.28f, s * 0.18f)
+                    lineTo(s * 0.28f, s * 0.82f)
+                    lineTo(s * 0.82f, s * 0.50f)
+                    close()
+                }
+                canvas.drawPath(p, paint)
+            }
+            "pause" -> {
+                canvas.drawRoundRect(s * 0.24f, s * 0.20f, s * 0.42f, s * 0.80f, s * 0.05f, s * 0.05f, paint)
+                canvas.drawRoundRect(s * 0.58f, s * 0.20f, s * 0.76f, s * 0.80f, s * 0.05f, s * 0.05f, paint)
+            }
+            "next" -> {
+                val p = Path().apply {
+                    moveTo(s * 0.20f, s * 0.22f)
+                    lineTo(s * 0.20f, s * 0.78f)
+                    lineTo(s * 0.64f, s * 0.50f)
+                    close()
+                }
+                canvas.drawPath(p, paint)
+                canvas.drawRoundRect(s * 0.68f, s * 0.22f, s * 0.80f, s * 0.78f, s * 0.04f, s * 0.04f, paint)
+            }
+            "prev" -> {
+                canvas.drawRoundRect(s * 0.20f, s * 0.22f, s * 0.32f, s * 0.78f, s * 0.04f, s * 0.04f, paint)
+                val p = Path().apply {
+                    moveTo(s * 0.80f, s * 0.22f)
+                    lineTo(s * 0.80f, s * 0.78f)
+                    lineTo(s * 0.36f, s * 0.50f)
+                    close()
+                }
+                canvas.drawPath(p, paint)
+            }
+            "heart", "heart_fill" -> {
+                val p = Path().apply {
+                    moveTo(s * 0.50f, s * 0.80f)
+                    cubicTo(s * 0.14f, s * 0.54f, s * 0.14f, s * 0.22f, s * 0.34f, s * 0.22f)
+                    cubicTo(s * 0.43f, s * 0.22f, s * 0.48f, s * 0.28f, s * 0.50f, s * 0.34f)
+                    cubicTo(s * 0.52f, s * 0.28f, s * 0.57f, s * 0.22f, s * 0.66f, s * 0.22f)
+                    cubicTo(s * 0.86f, s * 0.22f, s * 0.86f, s * 0.54f, s * 0.50f, s * 0.80f)
+                    close()
+                }
+                if (kind == "heart") {
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = s * 0.08f
+                    paint.strokeJoin = Paint.Join.ROUND
+                }
+                canvas.drawPath(p, paint)
+            }
+        }
+        return Icon.createWithBitmap(bitmap).also { actionIcons[kind] = it }
     }
 
     /**
@@ -650,6 +730,7 @@ class MediaPlaybackService : Service() {
         const val ACTION_PAUSE = "dev.mygo.mediasession.PAUSE"
         const val ACTION_NEXT = "dev.mygo.mediasession.NEXT"
         const val ACTION_PREVIOUS = "dev.mygo.mediasession.PREVIOUS"
+        const val ACTION_LIKE = "dev.mygo.mediasession.LIKE"
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -666,6 +747,7 @@ class MediaPlaybackService : Service() {
             ACTION_PAUSE -> MediaPlayback.command("pause")
             ACTION_NEXT -> MediaPlayback.command("next")
             ACTION_PREVIOUS -> MediaPlayback.command("previous")
+            ACTION_LIKE -> PluginHost.emit("mediasession", "like", null)
         }
         MediaPlayback.onServiceStarted(this)
         return START_NOT_STICKY
@@ -687,5 +769,68 @@ class MediaPlaybackService : Service() {
     override fun onDestroy() {
         MediaPlayback.onServiceDestroyed()
         super.onDestroy()
+    }
+}
+
+/** Quick Settings tile to toggle Melo playback from the notification shade. */
+class MeloTileService : TileService() {
+    override fun onStartListening() {
+        super.onStartListening()
+        refreshTile()
+    }
+
+    override fun onClick() {
+        super.onClick()
+        if (MediaPlayback.isPlayingNow()) {
+            MediaPlayback.command("pause")
+        } else {
+            MediaPlayback.command("play")
+        }
+        refreshTile()
+    }
+
+    private fun refreshTile() {
+        val tile = qsTile ?: return
+        val playing = MediaPlayback.isPlayingNow()
+        tile.state = if (playing) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        tile.label = MediaPlayback.currentTitle().ifEmpty { "Melo" }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            tile.subtitle = MediaPlayback.currentArtist()
+        }
+        tile.updateTile()
+    }
+}
+
+/** Minimal MediaBrowserService exposing Melo's active session to Android Auto. */
+class MeloMediaBrowserService : MediaBrowserService() {
+    companion object {
+        private const val ROOT_ID = "melo_root"
+        private const val CURRENT_ID = "melo_current"
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        MediaPlayback.init(applicationContext)
+        MediaPlayback.currentToken()?.let { sessionToken = it }
+    }
+
+    override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot {
+        MediaPlayback.currentToken()?.let {
+            if (sessionToken == null) sessionToken = it
+        }
+        return BrowserRoot(ROOT_ID, null)
+    }
+
+    override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaBrowser.MediaItem>>) {
+        val items = mutableListOf<MediaBrowser.MediaItem>()
+        if (parentId == ROOT_ID && MediaPlayback.hasCurrentTrack()) {
+            val desc = android.media.MediaDescription.Builder()
+                .setMediaId(CURRENT_ID)
+                .setTitle(MediaPlayback.currentTitle())
+                .setSubtitle(MediaPlayback.currentArtist())
+                .build()
+            items.add(MediaBrowser.MediaItem(desc, MediaBrowser.MediaItem.FLAG_PLAYABLE))
+        }
+        result.sendResult(items)
     }
 }

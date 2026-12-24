@@ -271,6 +271,8 @@ func (a *app) viewLibrary() {
 		switch a.libraryFilter {
 		case "songs":
 			a.librarySongs()
+		case "cached":
+			a.libraryCachedSongs()
 		case "all", "playlists", "albums", "artists", "profile", "podcasts":
 			a.libraryGrid()
 		default:
@@ -289,6 +291,7 @@ func (a *app) libraryFilters() {
 		{"all", locales.All()},
 		{"playlists", locales.Playlist()},
 		{"songs", locales.Songs()},
+		{"cached", locales.Cached()},
 		{"albums", locales.Albums()},
 		{"artists", locales.Artists()},
 		{"profile", locales.Profile()},
@@ -435,6 +438,20 @@ func (a *app) librarySongs() {
 		return
 	}
 
+	cur := a.pl.Current()
+	ui.Column().Style(style.Width(style.Fill), style.Gap(2)).Children(func() {
+		for i := range tracks {
+			a.renderTrackRow(tracks, i, cur)
+		}
+	})
+}
+
+func (a *app) libraryCachedSongs() {
+	tracks := a.cachedTracks()
+	if len(tracks) == 0 {
+		a.libraryEmpty(locales.NoSongsYet())
+		return
+	}
 	cur := a.pl.Current()
 	ui.Column().Style(style.Width(style.Fill), style.Gap(2)).Children(func() {
 		for i := range tracks {

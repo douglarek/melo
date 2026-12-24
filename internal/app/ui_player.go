@@ -10,6 +10,7 @@ import (
 
 	"github.com/douglarek/melo/locales"
 
+	"github.com/douglarek/melo/internal/appcontrol"
 	"github.com/douglarek/melo/internal/player"
 	"github.com/douglarek/melo/internal/ytmusic"
 )
@@ -372,11 +373,14 @@ func (a *app) mobilePlayerBar() {
 			}
 			switch {
 			case dy < -28 && ady > adx:
+				appcontrol.Haptic("tick")
 				a.setNowPlaying(true)
 			case dx < -48 && adx > ady:
+				appcontrol.Haptic("tick")
 				a.pl.Next()
 				a.touch()
 			case dx > 48 && adx > ady:
+				appcontrol.Haptic("tick")
 				a.pl.Prev()
 				a.touch()
 			}
@@ -487,7 +491,9 @@ func (a *app) mobilePlayerTitle(title string, p palette) {
 				pt.Text(l, r.X-offset+l.Width+gap, y, p.text)
 			}
 		})
-		pt.AnimationFrameRate(30)
+		if !a.appInactive {
+			pt.AnimationFrameRate(30)
+		}
 	})
 }
 

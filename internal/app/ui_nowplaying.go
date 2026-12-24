@@ -184,13 +184,16 @@ func (a *app) nowPlayingLayer(c *ui.Context) {
 							Bounds:    &ui.Rect{H: size.Height},
 							Animation: ui.Snappy,
 							Snap: func(p ui.Point) ui.Point {
+								if !a.npPaneAtTop() {
+									return ui.Point{}
+								}
 								if p.Y > size.Height*0.2 {
 									return ui.Point{Y: size.Height}
 								}
 								return ui.Point{}
 							},
 							OnDragEnd: func(velocity ui.Point) {
-								if velocity.Y > 600 {
+								if a.npPaneAtTop() && velocity.Y > 600 {
 									a.closeNowPlaying()
 								}
 							},
@@ -210,6 +213,21 @@ func (a *app) nowPlayingLayer(c *ui.Context) {
 			})
 		})
 	})
+}
+
+// npPaneAtTop reports whether the active Now Playing pane is scrolled to the
+// top so vertical pull-down dismissal does not fight inner list scrolling.
+func (a *app) npPaneAtTop() bool {
+	switch a.showingPane() {
+	case paneLyrics:
+		return a.npLyricScroll == nil || a.npLyricScroll.Y() <= 1
+	case paneQueue:
+		return a.npQueueScroll == nil || a.npQueueScroll.Y() <= 1
+	case paneRelated:
+		return a.npRelatedScroll == nil || a.npRelatedScroll.Y() <= 1
+	default:
+		return true
+	}
 }
 
 // npLift is how far down Now Playing starts from, and sinks to, in DIPs.

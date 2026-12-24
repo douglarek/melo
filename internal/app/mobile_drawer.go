@@ -7,6 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/douglarek/melo/locales"
+
+	"github.com/douglarek/melo/internal/appcontrol"
 )
 
 const (
@@ -56,6 +58,7 @@ func (a *app) mobileDrawer(c *ui.Context) {
 // a finger or on its way closed, springs to open from where it shows; a new
 // one comes in from the window's edge with its Enter.
 func (a *app) openMobileDrawer() {
+	appcontrol.Haptic("tick")
 	a.cancelDrawerClose()
 	a.drawerDrag.Set(false)
 	a.drawerOpen.Set(1)
