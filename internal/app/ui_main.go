@@ -14,7 +14,7 @@ import (
 const sidebarWidth = 220
 const playerHeight = 72
 const mobileNavHeight = 64
-const mobileMiniHeight = 58
+const mobileMiniHeight = 56
 const mobileMiniGap = 8
 const mobileMiniInset = 10
 const railWidth = 72
@@ -164,10 +164,13 @@ func (a *app) view() {
 	rk := a.regionKey(c)
 	ck := a.coveredKey(c)
 	bg := liveBackground(c, func(p palette) style.Color { return p.bg })
-	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), bg).Selectable().
+	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), bg).
 		OnScroll(func(ev ui.ScrollEvent) bool {
 			return a.pullScroll(ev) || a.navScroll(ev)
 		})
+	if !androidUI {
+		root.Selectable()
+	}
 	root.Children(func() {
 		ui.DynamicOn(func() int {
 			switch {
@@ -212,19 +215,20 @@ func (a *app) view() {
 							a.pageArea(c)
 						})
 						if phone {
-							// Soft bottom gradient so scrolled rows melt behind the
-							// floating capsule and borderless bottom navigation bar.
+							// Solid bottom backing under the nav bar so scrolled covers
+							// never ghost behind the icons, with a short fade above the
+							// floating mini player capsule.
 							ui.Box().Style(style.Dynamic(func() style.Attr {
 								bgCol := paletteFor(c.Theme()).bg
 								return style.Of(
 									style.Position(style.Absolute), style.Bottom(0), style.Left(0), style.Right(0),
-									style.Height(mobileNavHeight+mobileMiniGap+mobileMiniHeight+28),
+									style.Height(mobileNavHeight+mobileMiniGap+mobileMiniHeight+26),
 									ui.GradientFill(ui.LinearGradient{
 										Angle: 180,
 										Oklab: true,
 										Stops: []ui.GradientStop{
 											{Color: style.Transparent, At: 0},
-											{Color: bgCol.Alpha(0.88), At: 0.48},
+											{Color: bgCol, At: 0.28},
 											{Color: bgCol, At: 1},
 										},
 									}),

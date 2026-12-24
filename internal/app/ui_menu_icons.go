@@ -31,7 +31,24 @@ func mustMenuIcon(svg *ui.SVG) *mygo.MenuIcon {
 // popup menu had: rows tall enough for a thumb and larger text. MyGo's
 // drawn menu is sized like a desktop menu. System menus ignore these.
 func touchMenuStyle(m *ui.Menu) {
-	m.Style(style.MinWidth(220), style.Padding(6), style.Radius(12))
-	m.ItemStyle(style.MinHeight(46), style.Padding(0, 12), style.Gap(10), style.Radius(8), style.FontSize(15))
-	m.SeparatorStyle(style.Margin(4, 12))
+	m.Style(style.MinWidth(180), style.Padding(4), style.Radius(14))
+	m.ItemStyle(style.MinHeight(40), style.Padding(0, 10), style.Gap(8), style.Radius(8), style.FontSize(13.5))
+	m.SeparatorStyle(style.Margin(2, 10))
+}
+
+// npDarkMenuStyle matches menus opened over the dark Now Playing backdrop so
+// they do not flash as a stark white card over album artwork.
+func npDarkMenuStyle(m *ui.Menu) {
+	touchMenuStyle(m)
+	m.Style(
+		style.Background(style.Hex("#1e1b20")),
+		style.BorderWidth(1),
+		style.BorderColor(style.RGBA(255, 255, 255, 0.12)),
+	)
+	m.ItemStyle(
+		style.TextColor(style.Hex("#f2f2f5")),
+		style.Hover(style.Background(style.RGBA(255, 255, 255, 0.10))),
+		style.Focused(style.Background(style.RGBA(255, 255, 255, 0.10))),
+	)
+	m.SeparatorStyle(style.Background(style.RGBA(255, 255, 255, 0.10)))
 }

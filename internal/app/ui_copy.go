@@ -113,15 +113,17 @@ func (a *app) trackMenuWithOptions(t ytmusic.Track, opts trackMenuOptions) func(
 		if navigable {
 			m.Separator()
 		}
-		m.Item(locales.CopySongName()).Icon(menuIconCopy).OnClick(func() {
-			c.Clipboard().SetText(t.Title)
-		})
-		if artists := t.ArtistNames(); artists != "" {
-			m.Item(locales.CopyArtist()).Icon(menuIconCopy).OnClick(func() {
-				c.Clipboard().SetText(artists)
+		if !androidUI {
+			m.Item(locales.CopySongName()).Icon(menuIconCopy).OnClick(func() {
+				c.Clipboard().SetText(t.Title)
 			})
+			if artists := t.ArtistNames(); artists != "" {
+				m.Item(locales.CopyArtist()).Icon(menuIconCopy).OnClick(func() {
+					c.Clipboard().SetText(artists)
+				})
+			}
+			m.Separator()
 		}
-		m.Separator()
 		m.Item(locales.CopySongInformation()).Icon(menuIconCopy).OnClick(func() {
 			c.Clipboard().SetText(trackCopyText(t))
 		})
