@@ -460,7 +460,7 @@ func (a *app) pageArea(c *ui.Context) {
 	narrow := a.narrow(c)
 	a.shelfEls = a.shelfEls[:0]
 	key := a.routeKey()
-	page := ui.Box().Key("page-" + key).Style(style.Grow(1), style.Width(style.Fill))
+	page := ui.Box().Key("page-"+key).Style(style.Grow(1), style.Width(style.Fill))
 	if a.lastPageKey != "" && a.lastPageKey != key && a.navDir != 0 {
 		enterX := float32(24)
 		if a.navDir < 0 {

@@ -268,5 +268,6 @@
   "updateInstalledRestart": "Installed. Restart to apply.",
   "updateInstallPermissionNeeded": "Allow Melo to install unknown apps, then tap Install again.",
   "updateInstallFailedPrefix": "Install failed: ",
-  "updateNoConfirmIntent": "The system did not return an install confirmation prompt."
+  "updateNoConfirmIntent": "The system did not return an install confirmation prompt.",
+  "currentVersionPrefix": "Current version "
 }

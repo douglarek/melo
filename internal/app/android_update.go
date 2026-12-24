@@ -44,7 +44,6 @@ type androidUpdate struct {
 	Channel     string
 	DownloadURL string
 	PageURL     string
-	Notes       string
 	SHA256      string
 }
 
@@ -68,7 +67,6 @@ type androidUpdateCheck struct {
 type githubRelease struct {
 	TagName string `json:"tag_name"`
 	HTMLURL string `json:"html_url"`
-	Body    string `json:"body"`
 	Draft   bool   `json:"draft"`
 	Assets  []struct {
 		Name               string `json:"name"`
@@ -189,16 +187,11 @@ func fetchAndroidRelease(ctx context.Context, channel, userAgent string) (*andro
 	if d, ok := strings.CutPrefix(strings.ToLower(strings.TrimSpace(release.Assets[apk].Digest)), "sha256:"); ok {
 		sha = d
 	}
-	notes := strings.TrimSpace(release.Body)
-	if len(notes) > 400 {
-		notes = strings.TrimSpace(notes[:400]) + "..."
-	}
 	return &androidUpdate{
 		Version:     version,
 		Channel:     channel,
 		DownloadURL: downloadURL,
 		PageURL:     release.HTMLURL,
-		Notes:       notes,
 		SHA256:      sha,
 	}, nil
 }
@@ -515,7 +508,7 @@ func (a *app) androidUpdateStatusLine() string {
 	case a.androidCheck.err != "":
 		return locales.UpdateCheckFailedPrefix() + a.androidCheck.err
 	case a.androidCheck.available != nil:
-		return availableVersionStatus(a.androidCheck.available.Version, a.update.version)
+		return locales.CurrentVersionPrefix() + a.update.version + "\n" + locales.NewVersionPrefix() + a.androidCheck.available.Version
 	case a.androidCheck.lastCheck.IsZero():
 		return locales.NotCheckedYet()
 	default:

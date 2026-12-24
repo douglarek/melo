@@ -48,10 +48,7 @@ func (a *app) androidUpdateBody(c *ui.Context, p palette) {
 	})
 	ui.Text(locales.UpdateChannelHint()).Style(s.FontSize(11), s.TextColor(p.muted))
 
-	ui.Text(a.androidUpdateStatusLine()).Style(s.FontSize(11), s.TextColor(p.muted))
-	if update := a.androidCheck.available; update != nil && update.Notes != "" {
-		ui.Text(update.Notes).Style(s.FontSize(11), s.TextColor(p.muted), s.MaxLines(4), s.LineHeight(1.4))
-	}
+	ui.Text(a.androidUpdateStatusLine()).Style(s.FontSize(11), s.TextColor(p.muted), s.LineHeight(1.45))
 	if a.androidCheck.downloading {
 		ui.Text(fmt.Sprintf("%d%%", a.androidCheck.progress)).Style(s.FontSize(11), s.TextColor(p.accent))
 	}
@@ -65,30 +62,29 @@ func (a *app) androidUpdateBody(c *ui.Context, p palette) {
 			})
 		}
 		if update := a.androidCheck.available; update != nil && !a.androidCheck.downloading {
-			settingsActionButton(p, "android-download-update", locales.DownloadUpdate(), func() {
-				c.OpenURL(update.DownloadURL)
-				a.androidCheck.opened = true
-				a.touch()
-			})
 			if appcontrol.Available() {
-				label := locales.InstallInApp()
-				if a.androidCheck.downloaded && a.androidCheck.apkVersion == update.Version {
-					label = locales.InstallNow()
-				}
-				settingsActionButton(p, "android-install-update", label, func() {
+				settingsActionButton(p, "android-install-update", locales.InstallNow(), func() {
 					a.installAndroidUpdate()
+				})
+				if a.androidCheck.err != "" {
+					settingsActionButton(p, "android-download-update", locales.DownloadUpdate(), func() {
+						c.OpenURL(update.DownloadURL)
+						a.androidCheck.opened = true
+						a.touch()
+					})
+				}
+			} else {
+				settingsActionButton(p, "android-download-update", locales.DownloadUpdate(), func() {
+					c.OpenURL(update.DownloadURL)
+					a.androidCheck.opened = true
+					a.touch()
 				})
 			}
 		}
 	})
 
-	if a.androidCheck.available != nil {
-		switch {
-		case a.androidCheck.opened:
-			ui.Text(locales.UpdateDownloadOpened()).Style(s.FontSize(11), s.TextColor(p.muted))
-		case !a.androidCheck.downloaded && a.androidCheck.err == "":
-			ui.Text(locales.UpdateDownloadHint()).Style(s.FontSize(11), s.TextColor(p.muted))
-		}
+	if a.androidCheck.available != nil && a.androidCheck.opened {
+		ui.Text(locales.UpdateDownloadOpened()).Style(s.FontSize(11), s.TextColor(p.muted))
 	}
 }
 

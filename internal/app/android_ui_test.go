@@ -83,8 +83,7 @@ func TestAndroidUpdateSettings(t *testing.T) {
 		t.Fatalf("the check read channel %q, want canary", checkedChannel)
 	}
 	tt.Frame()
-	wantStatus := locales.NewVersionPrefix() + canaryVersion + locales.IsAvailableWordSuffix() +
-		fmt.Sprintf(locales.CurrentVersionSuffix(), "0.7.0")
+	wantStatus := locales.CurrentVersionPrefix() + "0.7.0\n" + locales.NewVersionPrefix() + canaryVersion
 	if !tt.HasText(wantStatus) {
 		t.Fatalf("settings show no %q, texts: %v", wantStatus, tt.Texts())
 	}

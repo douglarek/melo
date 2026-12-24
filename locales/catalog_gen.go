@@ -3261,3 +3261,15 @@ func UpdateNoConfirmIntent() string {
 func (msgs Messages) UpdateNoConfirmIntent() string {
 	return Catalog.Format(msgs.locale, "updateNoConfirmIntent", nil)
 }
+
+// CurrentVersionPrefix says "当前版本 "
+// in the language the app shows.
+func CurrentVersionPrefix() string {
+	return Catalog.Say("currentVersionPrefix", nil)
+}
+
+// CurrentVersionPrefix says "当前版本 "
+// in the language of msgs.
+func (msgs Messages) CurrentVersionPrefix() string {
+	return Catalog.Format(msgs.locale, "currentVersionPrefix", nil)
+}

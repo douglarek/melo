@@ -268,5 +268,6 @@
   "updateInstalledRestart": "安装成功，重启后生效",
   "updateInstallPermissionNeeded": "请先允许 Melo 安装未知应用，授权后再次点击安装。",
   "updateInstallFailedPrefix": "安装失败：",
-  "updateNoConfirmIntent": "系统未返回安装确认界面。"
+  "updateNoConfirmIntent": "系统未返回安装确认界面。",
+  "currentVersionPrefix": "当前版本 "
 }
