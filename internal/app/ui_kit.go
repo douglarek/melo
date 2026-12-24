@@ -29,7 +29,6 @@ type palette struct {
 	muted                style.Color
 	faint                style.Color
 	hairline             style.Color
-	outline              style.Color
 	outlineVariant       style.Color
 	hover                style.Color
 	press                style.Color
@@ -53,7 +52,6 @@ func paletteFor(t *ui.Theme) palette {
 			muted:                style.Hex("#b0b0b8"),
 			faint:                style.RGBA(255, 255, 255, 0.30),
 			hairline:             style.RGBA(255, 255, 255, 0.08),
-			outline:              style.RGBA(255, 255, 255, 0.28),
 			outlineVariant:       style.RGBA(255, 255, 255, 0.16),
 			hover:                style.RGBA(255, 255, 255, 0.08),
 			press:                style.RGBA(255, 255, 255, 0.14),
@@ -74,7 +72,6 @@ func paletteFor(t *ui.Theme) palette {
 		muted:                style.Hex("#5c5c66"),
 		faint:                style.RGBA(0, 0, 0, 0.28),
 		hairline:             style.RGBA(0, 0, 0, 0.08),
-		outline:              style.RGBA(0, 0, 0, 0.28),
 		outlineVariant:       style.RGBA(0, 0, 0, 0.14),
 		hover:                style.RGBA(0, 0, 0, 0.05),
 		press:                style.RGBA(0, 0, 0, 0.10),
@@ -93,54 +90,42 @@ type m3SegmentOption struct {
 	onTap  func()
 }
 
-// m3SegmentedGroup renders a Material 3 connected segmented button row with
-// rounded outer corners, an overlaid outline border (so fills never clip the
-// corner stroke), uniform 14sp Medium labels, and an 18dp active check icon.
+// m3SegmentedGroup renders a borderless Material 3 Expressive tonal segmented
+// pill: a soft outer track with a floating active capsule and no hard dividers.
 func m3SegmentedGroup(p palette, options []m3SegmentOption) {
-	ui.Box().Style(
+	ui.Row().Style(
 		style.Width(style.Fill),
-		style.Height(m3ButtonHeight),
-		style.Radius(m3ButtonHeight/2),
-		style.Overflow(style.Clip),
+		style.Height(42),
+		style.Radius(21),
+		style.Background(p.card),
+		style.Padding(3),
+		style.Gap(2),
+		style.Align(style.Center),
 	).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-			for i, opt := range options {
-				o := opt
-				bg := style.Transparent
-				fg := p.text
-				if o.active {
-					bg = p.secondaryContainer
-					fg = p.onSecondaryContainer
-				}
-				borderRight := float32(1)
-				if i == len(options)-1 {
-					borderRight = 0
-				}
-				btn := ui.Row().Key(o.key).Label(o.label).Style(
-					style.Grow(1), style.Basis(0), style.Height(style.Fill),
-					style.Background(bg),
-					style.BorderWidth(0, borderRight, 0, 0),
-					style.BorderColor(p.outline),
-					style.Align(style.Center), style.Justify(style.Center), style.Gap(6),
-					style.Padding(0, 10), style.Cursor(style.CursorPointer),
-					style.Hover(style.Background(p.hover)),
-				)
-				btn.OnClick(o.onTap)
-				btn.Children(func() {
-					if o.active {
-						ui.Icon(iconCheck).Style(style.Width(18), style.Height(18), style.TextColor(fg), style.NoShrink(true))
-					}
-					ui.Text(o.label).Style(style.FontSize(14), style.FontWeight(style.Medium), style.TextColor(fg), style.SingleLine(true))
-				})
+		for _, opt := range options {
+			o := opt
+			bg := style.Transparent
+			fg := p.muted
+			if o.active {
+				bg = p.secondaryContainer
+				fg = p.onSecondaryContainer
 			}
-		})
-		// Draw the outer capsule outline above child fills to keep corner strokes crisp.
-		ui.Box().Style(
-			style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
-			style.Radius(m3ButtonHeight/2),
-			style.BorderWidth(1),
-			style.BorderColor(p.outline),
-		).PassThrough(true)
+			btn := ui.Row().Key(o.key).Label(o.label).Style(
+				style.Grow(1), style.Basis(0), style.Height(style.Fill),
+				style.Radius(18),
+				style.Background(bg),
+				style.Align(style.Center), style.Justify(style.Center), style.Gap(5),
+				style.Padding(0, 10), style.Cursor(style.CursorPointer),
+				style.Hover(style.Background(p.hover)),
+			)
+			btn.OnClick(o.onTap)
+			btn.Children(func() {
+				if o.active {
+					ui.Icon(iconCheck).Style(style.Width(16), style.Height(16), style.TextColor(fg), style.NoShrink(true))
+				}
+				ui.Text(o.label).Style(style.FontSize(14), style.FontWeight(style.Medium), style.TextColor(fg), style.SingleLine(true))
+			})
+		}
 	})
 }
 

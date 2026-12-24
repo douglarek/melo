@@ -237,18 +237,15 @@ func (a *app) settingsScrollBody(c *ui.Context, p palette) {
 					for _, opt := range cacheOptions {
 						o := opt
 						active := a.settings.CacheMB == o.mb
-						bg := s.Transparent
-						fg := p.text
-						borderW := float32(1)
+						bg := p.card
+						fg := p.muted
 						if active {
 							bg = p.secondaryContainer
 							fg = p.onSecondaryContainer
-							borderW = 0
 						}
 						chip := ui.Row().Key("cache-"+o.label).Label(o.label).Style(
 							s.Height(36), s.Radius(m3RadiusChip),
 							s.Background(bg),
-							s.BorderWidth(borderW), s.BorderColor(p.outline),
 							s.Padding(0, 14), s.Align(s.Center), s.Gap(6),
 							s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)),
 						)
@@ -260,7 +257,7 @@ func (a *app) settingsScrollBody(c *ui.Context, p palette) {
 						})
 						chip.Children(func() {
 							if active {
-								ui.Icon(iconCheck).Style(s.Width(18), s.Height(18), s.TextColor(fg), s.NoShrink(true))
+								ui.Icon(iconCheck).Style(s.Width(16), s.Height(16), s.TextColor(fg), s.NoShrink(true))
 							}
 							ui.Text(o.label).Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(fg), s.SingleLine(true))
 						})
