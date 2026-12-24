@@ -20,6 +20,7 @@ import (
 
 	"github.com/douglarek/melo/internal/appcontrol"
 	"github.com/douglarek/melo/internal/player"
+	"github.com/douglarek/melo/internal/widget"
 	"github.com/douglarek/melo/internal/ytmusic"
 )
 
@@ -261,6 +262,14 @@ type app struct {
 	mediaArtwork      string
 	mediaDuration     time.Duration
 	mediaLiked        bool
+	widgets           widget.Widgets
+	widgetInitDone    bool
+	widgetTrackID     string
+	widgetArtwork     string
+	widgetPlaying     bool
+	widgetLiked       bool
+	widgetDurMs       int64
+	widgetPosMs       int64
 	chromeSig         *ui.Signal[uint64]
 	offline           *ui.Signal[bool]
 	appInactive       bool

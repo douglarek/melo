@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="melo_widget_small_label">Melo 4×1</string>
+    <string name="melo_widget_medium_label">Melo 4×2</string>
+    <string name="melo_widget_square_label">Melo 2×2</string>
+    <string name="melo_widget_empty_title">Melo</string>
+    <string name="melo_widget_empty_artist">Tap to play music</string>
+</resources>

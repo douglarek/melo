@@ -1,6 +1,9 @@
 package app
 
 import (
+	"errors"
+	"log/slog"
+	"runtime"
 	"strings"
 	"time"
 
@@ -9,6 +12,8 @@ import (
 	"github.com/douglarek/melo/locales"
 
 	"github.com/douglarek/melo/internal/mediasession"
+	"github.com/douglarek/melo/internal/widget"
+	"github.com/douglarek/melo/internal/ytmusic"
 )
 
 // mediaCommands are what the media keys and the system's media controls may
@@ -34,6 +39,65 @@ func (a *app) setupMediaKeys() {
 	} else {
 		mygo.NowPlaying.OnCommand(a.handleMediaCommand)
 	}
+	a.initWidgets()
+}
+
+func (a *app) initWidgets() {
+	if a.widgetInitDone || runtime.GOOS != "android" {
+		return
+	}
+	a.widgetInitDone = true
+	w, err := widget.NewWidgets()
+	if err != nil {
+		if !errors.Is(err, errors.ErrUnsupported) {
+			slog.Warn("widget init failed", "error", err)
+		}
+		return
+	}
+	a.widgets = w
+}
+
+func (a *app) syncWidgets(cur *ytmusic.Track, art []byte, artURL string, playing, liked bool, dur, pos time.Duration) {
+	if a.widgets == nil {
+		return
+	}
+	if cur == nil {
+		if a.widgetTrackID != "" {
+			a.widgetTrackID, a.widgetArtwork, a.widgetPlaying, a.widgetLiked = "", "", false, false
+			a.widgetDurMs, a.widgetPosMs = 0, 0
+			_ = a.widgets.Clear()
+		}
+		return
+	}
+	durMs := dur.Milliseconds()
+	posMs := pos.Milliseconds()
+	posDiff := posMs - a.widgetPosMs
+	if posDiff < 0 {
+		posDiff = -posDiff
+	}
+	if a.widgetTrackID == cur.ID &&
+		a.widgetArtwork == artURL &&
+		a.widgetPlaying == playing &&
+		a.widgetLiked == liked &&
+		a.widgetDurMs == durMs &&
+		posDiff < 2000 {
+		return
+	}
+	a.widgetTrackID = cur.ID
+	a.widgetArtwork = artURL
+	a.widgetPlaying = playing
+	a.widgetLiked = liked
+	a.widgetDurMs = durMs
+	a.widgetPosMs = posMs
+	_ = a.widgets.Update(widget.State{
+		Title:      cur.Title,
+		Artist:     cur.ArtistNames(),
+		Artwork:    art,
+		Playing:    playing,
+		Liked:      liked,
+		DurationMs: durMs,
+		PositionMs: posMs,
+	})
 }
 
 func (a *app) handleMediaCommand(cmd mygo.MediaCommand, pos time.Duration) {
@@ -65,6 +129,7 @@ func (a *app) publishNowPlaying() {
 		}
 		a.mediaTrackID, a.mediaArtwork, a.mediaDuration = "", "", 0
 		a.mediaLiked = false
+		a.syncWidgets(nil, nil, "", false, false, 0, 0)
 		return
 	}
 
@@ -84,6 +149,7 @@ func (a *app) publishNowPlaying() {
 		artURL = cur.Thumbnail
 	}
 	liked := a.isLiked(cur.ID)
+	a.syncWidgets(cur, art, artURL, a.pl.Playing(), liked, dur, pos)
 	if a.mediaTrackID == cur.ID && a.mediaArtwork == artURL && a.mediaDuration == dur && a.mediaLiked == liked {
 		if mediasession.Available() {
 			_ = mediasession.SetPlayback(a.pl.Playing(), pos)
