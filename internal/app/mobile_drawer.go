@@ -86,40 +86,6 @@ func (a *app) closeMobileDrawer() {
 	})
 }
 
-// dragMobileDrawer moves the drawer with a finger at the phone's left edge:
-// progress is how far the finger has pulled it open, from 0 to 1. It mounts
-// the layer at that point without an Enter, so the panel sits under the
-// finger rather than springing after it.
-func (a *app) dragMobileDrawer(progress float32) {
-	if a.mobileMenuShown == nil || a.mobileMenuShown.Peek() || !a.edgeSwipeAllowed() {
-		return
-	}
-	progress = clamp32(progress, 0, 1)
-	a.cancelDrawerClose()
-	if !a.drawerShown.Peek() {
-		a.drawerDrag.Set(true)
-		a.drawerOpen.Set(progress)
-		a.drawerShown.Set(true)
-		return
-	}
-	a.drawerDrag.Set(true)
-	a.drawerOpen.Set(progress)
-}
-
-// settleMobileDrawerClosed lets the drawer go back closed after an edge
-// swipe ended short of opening it.
-func (a *app) settleMobileDrawerClosed() {
-	if a.mobileMenuShown == nil || a.mobileMenuShown.Peek() {
-		return
-	}
-	if !a.drawerShown.Peek() {
-		a.drawerDrag.Set(false)
-		a.drawerOpen.Set(0)
-		return
-	}
-	a.closeMobileDrawer()
-}
-
 // unmountMobileDrawer takes the layer away once the closing spring had its
 // time, unless the drawer opened again or a finger holds it by then.
 func (a *app) unmountMobileDrawer() {

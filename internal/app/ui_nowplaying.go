@@ -153,7 +153,7 @@ func (a *app) setNowPlaying(open bool) {
 		a.pageSig.Set(a.gen.Peek())
 	}
 	a.syncNowPlayingWindowButtons()
-	a.syncEdgeSwipe()
+	a.syncPredictiveBack()
 }
 
 // npSlide is how long Now Playing takes to slide in or down.

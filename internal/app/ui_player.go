@@ -387,9 +387,9 @@ func (a *app) mobilePlayerBar() {
 		}
 	})
 	bar.Children(func() {
-		// 2dp progress hairline along the top edge of the mini player.
+		// 2dp progress hairline embedded along the bottom edge of the floating capsule.
 		if cur != nil {
-			ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(2), s.Background(p.hairline)).PassThrough(true).Children(func() {
+			ui.Box().Style(s.Position(s.Absolute), s.Bottom(0), s.Left(0), s.Right(0), s.Height(2), s.Background(p.text.Alpha(0.12))).PassThrough(true).Children(func() {
 				ui.Box().Style(s.Dynamic(func() s.Attr {
 					durSec := a.pl.Duration().Seconds()
 					if durSec <= 0 && cur.DurationMs > 0 {
@@ -403,18 +403,18 @@ func (a *app) mobilePlayerBar() {
 				}))
 			})
 		}
-		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 8, 0, 12), s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 6, 0, 10), s.Align(s.Center), s.Gap(8)).Children(func() {
 			if cur == nil {
 				ui.Text(locales.NowPlayingEmptyHint()).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.TextColor(p.muted), s.MaxLines(2))
 				return
 			}
 
-			cover := ui.Box().Key("mnp-cover").Style(s.Width(40), s.Height(40), s.Radius(6), s.Cursor(s.CursorPointer), s.NoShrink(true))
+			cover := ui.Box().Key("mnp-cover").Style(s.Width(40), s.Height(40), s.Radius(8), s.Cursor(s.CursorPointer), s.NoShrink(true))
 			cover.OnClick(func() {
 				a.setNowPlaying(true)
 			})
 			cover.Children(func() {
-				a.coverImage(cur.Thumbnail, 40, 6)
+				a.coverImage(cur.Thumbnail, 40, 8)
 			})
 
 			if a.mnpTitle != cur.Title {

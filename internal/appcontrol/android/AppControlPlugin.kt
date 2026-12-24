@@ -31,15 +31,6 @@ class AppControlPlugin : MyGoPlugin {
                 a.moveTaskToBack(true)
                 reply.success(null)
             }
-            "edgeSwipe" -> {
-                val enabled = args.optBoolean("enabled", false)
-                val width = args.optDouble("width", 300.0).toFloat()
-                if (EdgeSwipe.set(PluginHost.activity, enabled, width)) {
-                    reply.success(null)
-                } else {
-                    reply.failure(PluginFailure("NoActivity", "the app's view is not ready"))
-                }
-            }
             "haptic" -> {
                 val view = PluginHost.activity?.window?.decorView
                 if (view != null) {

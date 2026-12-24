@@ -269,8 +269,6 @@ type app struct {
 	drawerOpen       *ui.Signal[float32]
 	drawerDrag       *ui.Signal[bool]
 	drawerCloseTimer *time.Timer
-	// edgeSwipeOn mirrors the native left-edge gesture's last state.
-	edgeSwipeOn bool
 	// npDrag is where a pull-down has moved Now Playing from its place.
 	npDrag        *ui.Signal[ui.Point]
 	uiActive      bool
@@ -478,7 +476,7 @@ func (a *app) touch() {
 	if !a.nowPlayingOpen {
 		a.pageSig.Set(a.gen.Peek())
 	}
-	a.syncEdgeSwipe()
+	a.syncPredictiveBack()
 }
 
 // newApp makes the app, and reads the settings before the window's signals
@@ -588,7 +586,7 @@ func Run() error {
 			BackgroundColor:      "light-dark(#ffffff, #030303)",
 			Content:              ui.View(a.view),
 		})
-		a.setupEdgeSwipe()
+		a.setupAndroidHooks()
 
 		// Updates first: the menus drop their check item for a build that
 		// cannot install one, and need to know which build this is.

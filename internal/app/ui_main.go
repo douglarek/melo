@@ -13,7 +13,10 @@ import (
 
 const sidebarWidth = 220
 const playerHeight = 72
-const mobileNavHeight = 56
+const mobileNavHeight = 52
+const mobileMiniHeight = 58
+const mobileMiniGap = 8
+const mobileMiniInset = 10
 const railWidth = 72
 const headerHeight = 52
 const navRowHeight = 38
@@ -200,21 +203,74 @@ func (a *app) view() {
 						ui.DynamicOn(ck, func(regionKey) {
 							a.pageArea(c)
 						})
-						// Docked bottom player bar (ONLY along the foot of the main pane)
+						if phone {
+							// Soft bottom gradient so scrolled rows melt behind the
+							// floating capsule and borderless bottom navigation bar.
+							ui.Box().Style(style.Dynamic(func() style.Attr {
+								b := c.SafeArea().Get().Bottom
+								bgCol := paletteFor(c.Theme()).bg
+								return style.Of(
+									style.Position(style.Absolute), style.Bottom(0), style.Left(0), style.Right(0),
+									style.Height(mobileNavHeight+mobileMiniGap+mobileMiniHeight+28+b),
+									ui.GradientFill(ui.LinearGradient{
+										Angle: 180,
+										Oklab: true,
+										Stops: []ui.GradientStop{
+											{Color: style.Transparent, At: 0},
+											{Color: bgCol.Alpha(0.88), At: 0.48},
+											{Color: bgCol, At: 1},
+										},
+									}),
+								)
+							})).PassThrough(true)
+						}
+						// Docked bottom player bar (floating cover-tinted capsule on phones)
 						ui.Box().Style(style.Dynamic(func() style.Attr {
 							var bottom float32
 							if narrow {
 								bottom = c.SafeArea().Get().Bottom
 							}
-							barBottom := bottom
 							if phone {
-								barBottom += mobileNavHeight
+								_ = a.chromeSig.Get()
+								_ = a.gen.Get()
+								p := paletteFor(c.Theme())
+								bgCol := p.card
+								if a.pl != nil && a.art != nil {
+									if cur := a.pl.Current(); cur != nil && cur.Thumbnail != "" {
+										for _, side := range []int{artSmallSide, artMediumSide, artLargeSide} {
+											if tint, ok := a.art.colorFor(artworkCacheKey(cur.Thumbnail, side)); ok {
+												if c.Theme().Dark {
+													bgCol = p.card.MixOklab(tint, 0.28)
+												} else {
+													bgCol = p.sidebar.MixOklab(tint, 0.14)
+												}
+												break
+											}
+										}
+									}
+								}
+								return style.Of(
+									style.Position(style.Absolute),
+									style.Bottom(bottom+mobileNavHeight+mobileMiniGap),
+									style.Left(mobileMiniInset), style.Right(mobileMiniInset),
+									style.Height(mobileMiniHeight),
+									style.Radius(14),
+									style.Overflow(style.Clip),
+									style.Background(bgCol),
+									style.BorderWidth(1),
+									style.BorderColor(p.hairline),
+									style.Shadow(style.BoxShadow{X: 0, Y: 6, Blur: 20, Spread: -4, Color: style.RGBA(0, 0, 0, 0.28)}),
+								)
 							}
+							p := paletteFor(c.Theme())
 							return style.Of(
-								style.Position(style.Absolute), style.Bottom(barBottom), style.Left(0), style.Right(0),
+								style.Position(style.Absolute), style.Bottom(bottom), style.Left(0), style.Right(0),
 								style.Height(playerHeight),
+								style.Background(p.sidebar),
+								style.BorderWidth(1, 0, 0, 0),
+								style.BorderColor(p.hairline),
 							)
-						}), liveBackground(c, func(p palette) style.Color { return p.sidebar }), liveBorderColor(c, func(p palette) style.Color { return p.hairline }), style.BorderWidth(1, 0, 0, 0)).Children(func() {
+						})).Children(func() {
 							if !phone && narrow {
 								// On rail/tablet widths without the bottom nav bar, extend the
 								// background cleanly underneath the gesture bar.
@@ -410,11 +466,10 @@ func (a *app) pageArea(c *ui.Context) {
 			a.pullBanner()
 			padding := style.Dynamic(func() style.Attr {
 				if narrow {
-					extra := float32(0)
 					if a.isPhone(c) {
-						extra = mobileNavHeight
+						return style.Padding(12, 16, mobileNavHeight+mobileMiniGap+mobileMiniHeight+c.SafeArea().Get().Bottom+20, 16)
 					}
-					return style.Padding(12, 16, playerHeight+extra+c.SafeArea().Get().Bottom+16, 16)
+					return style.Padding(12, 16, playerHeight+c.SafeArea().Get().Bottom+16, 16)
 				}
 				return style.Padding(24, 32, playerHeight+24, 32)
 			})
@@ -891,14 +946,16 @@ func (a *app) mobileBottomNav(c *ui.Context) {
 			style.Position(style.Absolute), style.Bottom(0), style.Left(0), style.Right(0),
 			style.Height(mobileNavHeight+b), style.Padding(0, 4, b, 4),
 		)
-	}), style.Background(p.sidebar), style.BorderColor(p.hairline), style.BorderWidth(1, 0, 0, 0), style.Align(style.Center)).Children(func() {
+	}), style.Background(style.Transparent), style.Align(style.Center)).Children(func() {
 		for _, item := range items {
 			active := a.route.page == item.page
 			col := p.muted
 			weight := style.Regular
+			pillBg := style.Transparent
 			if active {
 				col = p.accent
 				weight = style.Bold
+				pillBg = p.accent.Alpha(0.14)
 			}
 			tab := ui.Column().Key(item.key).Label(item.label).Style(
 				style.Grow(1), style.Height(mobileNavHeight), style.Align(style.Center), style.Justify(style.Center),
@@ -909,8 +966,10 @@ func (a *app) mobileBottomNav(c *ui.Context) {
 				a.touch()
 			})
 			tab.Children(func() {
-				ui.Icon(item.icon).Style(style.Width(20), style.Height(20), style.TextColor(col))
-				ui.Text(item.label).Style(style.FontSize(10.5), style.FontWeight(weight), style.TextColor(col), style.SingleLine(true))
+				ui.Box().Style(style.Width(44), style.Height(26), style.Radius(13), style.Background(pillBg), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					ui.Icon(item.icon).Style(style.Width(19), style.Height(19), style.TextColor(col))
+				})
+				ui.Text(item.label).Style(style.FontSize(10), style.FontWeight(weight), style.TextColor(col), style.SingleLine(true))
 			})
 		}
 	})
