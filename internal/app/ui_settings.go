@@ -233,22 +233,39 @@ func (a *app) settingsScrollBody(c *ui.Context, p palette) {
 					{4096, "4G"},
 					{-1, locales.Unlimited()},
 				}
-				opts := make([]m3SegmentOption, len(cacheOptions))
-				for i, opt := range cacheOptions {
-					o := opt
-					opts[i] = m3SegmentOption{
-						key:    "cache-" + o.label,
-						label:  o.label,
-						active: a.settings.CacheMB == o.mb,
-						onTap: func() {
+				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
+					for _, opt := range cacheOptions {
+						o := opt
+						active := a.settings.CacheMB == o.mb
+						bg := s.Transparent
+						fg := p.text
+						borderW := float32(1)
+						if active {
+							bg = p.secondaryContainer
+							fg = p.onSecondaryContainer
+							borderW = 0
+						}
+						chip := ui.Row().Key("cache-"+o.label).Label(o.label).Style(
+							s.Height(36), s.Radius(m3RadiusChip),
+							s.Background(bg),
+							s.BorderWidth(borderW), s.BorderColor(p.outline),
+							s.Padding(0, 14), s.Align(s.Center), s.Gap(6),
+							s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)),
+						)
+						chip.OnClick(func() {
 							a.settings.CacheMB = o.mb
 							a.settings.save()
 							a.applyCacheLimit()
 							a.touch()
-						},
+						})
+						chip.Children(func() {
+							if active {
+								ui.Icon(iconCheck).Style(s.Width(18), s.Height(18), s.TextColor(fg), s.NoShrink(true))
+							}
+							ui.Text(o.label).Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(fg), s.SingleLine(true))
+						})
 					}
-				}
-				m3SegmentedGroup(p, opts)
+				})
 
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 					ui.Text(locales.CacheLimitHint()).Style(s.FontSize(12), s.TextColor(p.muted))
