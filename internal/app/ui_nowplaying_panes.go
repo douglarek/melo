@@ -260,7 +260,9 @@ func (a *app) npRelatedPane(paneW float32) {
 					}
 				}
 				ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-					a.npShelfTitle(shelfTitle(trackShelf.Title, locales.YouMightAlsoLike()))
+					if trackShelf.Title != "" && trackShelf.Title != locales.YouMightAlsoLike() {
+						a.npShelfTitle(trackShelf.Title)
+					}
 					for i := range tracks {
 						idx := i
 						tr := tracks[i]

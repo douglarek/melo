@@ -1718,10 +1718,13 @@ func TestNowPlayingRelatedTab(t *testing.T) {
 		t.Fatalf("click related tab failed: %v", err)
 	}
 	tt.Frame()
-	for _, text := range []string{"你可能还喜欢", "相关歌曲", "推荐的播放列表", "推荐歌单"} {
+	for _, text := range []string{"相关歌曲", "推荐的播放列表", "推荐歌单"} {
 		if !tt.HasText(text) {
 			t.Fatalf("related tab is missing %q", text)
 		}
+	}
+	if tt.HasText("你可能还喜欢") {
+		t.Fatal("related tab should omit redundant YouMightAlsoLike heading")
 	}
 
 	tt.RightClickAt(pointAt(t, tt, "推荐歌单"))

@@ -1055,12 +1055,23 @@ func (a *app) navButtons() {
 	p := a.pal
 	narrow := a.narrow(ui.Current())
 	if narrow && len(a.history) == 0 {
+		logoBtn := ui.Box().Key("nav-logo").Label("Melo").Style(style.Width(40), style.Height(40), style.Radius(20), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)), style.NoShrink(true))
+		logoBtn.OnClick(func() {
+			a.open(route{page: pageHome})
+			if a.contentScroll != nil {
+				a.contentScroll.ScrollTo(0, 0)
+			}
+			a.touch()
+		})
+		logoBtn.Children(func() {
+			ui.Icon(iconMeloLogo).Style(style.Width(30), style.Height(30))
+		})
 		return
 	}
 
 	backSize := float32(32)
 	if narrow {
-		backSize = 36
+		backSize = 40
 	}
 	backBtn := ui.Box().Key("nav-back").Label(locales.Back()).Style(style.Width(backSize), style.Height(backSize), style.Radius(backSize/2), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer))
 	if len(a.history) == 0 {
