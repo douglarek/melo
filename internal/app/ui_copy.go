@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 
@@ -130,6 +131,23 @@ func (a *app) trackMenuWithOptions(t ytmusic.Track, opts trackMenuOptions) func(
 	}
 }
 
+func isSingleCard(item ytmusic.CardItem) bool {
+	sub := strings.TrimSpace(item.Subtitle)
+	if sub == "" {
+		return false
+	}
+	for _, prefix := range []string{"单曲", "單曲", "single"} {
+		low := strings.ToLower(sub)
+		if low == prefix ||
+			strings.HasPrefix(low, prefix+" ") ||
+			strings.HasPrefix(low, prefix+"•") ||
+			strings.HasPrefix(low, prefix+"·") {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *app) cardMenu(item ytmusic.CardItem) func(*ui.Menu) {
 	if item.Type == "track" || item.Track != nil {
 		track := ytmusic.Track{
@@ -159,11 +177,17 @@ func (a *app) cardMenu(item ytmusic.CardItem) func(*ui.Menu) {
 			})
 			playable = true
 		case "album":
-			m.Item(locales.PlayThisAlbum()).Icon(menuIconPlay).OnClick(func() {
+			playLabel := locales.PlayThisAlbum()
+			cacheLabel := locales.CacheAlbum()
+			if isSingleCard(item) {
+				playLabel = locales.Play()
+				cacheLabel = locales.CacheSong()
+			}
+			m.Item(playLabel).Icon(menuIconPlay).OnClick(func() {
 				a.playAlbumCard(item)
 				a.touch()
 			})
-			m.Item(locales.CacheAlbum()).Icon(menuIconDownload).OnClick(func() {
+			m.Item(cacheLabel).Icon(menuIconDownload).OnClick(func() {
 				a.cacheAlbumByID(item.ID)
 				a.touch()
 			})
@@ -184,17 +208,29 @@ func (a *app) cardMenu(item ytmusic.CardItem) func(*ui.Menu) {
 		if playable {
 			m.Separator()
 		}
-		m.Item(locales.CopyTitle()).Icon(menuIconCopy).OnClick(func() {
-			c.Clipboard().SetText(item.Title)
-		})
-		if item.Subtitle != "" {
-			m.Item(locales.CopySubtitle()).Icon(menuIconCopy).OnClick(func() {
-				c.Clipboard().SetText(item.Subtitle)
+		if androidUI {
+			text := item.Title
+			label := locales.CopyTitle()
+			if item.Subtitle != "" {
+				text = item.Title + " - " + item.Subtitle
+				label = locales.CopyInformation()
+			}
+			m.Item(label).Icon(menuIconCopy).OnClick(func() {
+				c.Clipboard().SetText(text)
 			})
-			m.Separator()
-			m.Item(locales.CopyInformation()).Icon(menuIconCopy).OnClick(func() {
-				c.Clipboard().SetText(item.Title + " - " + item.Subtitle)
+		} else {
+			m.Item(locales.CopyTitle()).Icon(menuIconCopy).OnClick(func() {
+				c.Clipboard().SetText(item.Title)
 			})
+			if item.Subtitle != "" {
+				m.Item(locales.CopySubtitle()).Icon(menuIconCopy).OnClick(func() {
+					c.Clipboard().SetText(item.Subtitle)
+				})
+				m.Separator()
+				m.Item(locales.CopyInformation()).Icon(menuIconCopy).OnClick(func() {
+					c.Clipboard().SetText(item.Title + " - " + item.Subtitle)
+				})
+			}
 		}
 	}
 }

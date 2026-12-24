@@ -224,17 +224,27 @@ func (a *app) renderSectionWithArt(key string, sec ytmusic.Section, loadArt bool
 
 func (a *app) renderShortcuts(key string, sec ytmusic.Section) {
 	p := a.pal
-	ui.Row().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
+	narrow := a.narrow(ui.Current())
+	gap, padV, padH, h, fontSize, radius := float32(16), float32(16), float32(16), float32(96), float32(15), float32(10)
+	if narrow {
+		gap, padV, padH, h, fontSize, radius = 8, 12, 8, 84, 12, m3RadiusCard
+	}
+	ui.Row().Style(style.Width(style.Fill), style.Gap(gap)).Children(func() {
 		for i, item := range sec.Items {
 			item := item
-			card := ui.Column().Key(fmt.Sprintf("%s-%d", key, i)).Style(style.Grow(1), style.Basis(0), style.Height(96), style.Radius(10), style.Padding(16), style.Background(p.card), style.Align(style.Start), style.Justify(style.SpaceBetween), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)))
+			card := ui.Column().Key(fmt.Sprintf("%s-%d", key, i)).Style(style.Grow(1), style.Basis(0), style.Height(h), style.Radius(radius), style.Padding(padV, padH), style.Background(p.card), style.Align(style.Start), style.Justify(style.SpaceBetween), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)))
 			card.OnClick(func() {
 				a.openShortcut(item)
 				a.touch()
 			})
 			card.Children(func() {
 				ui.Icon(shortcutIcon(item.Icon)).Style(style.Width(20), style.Height(20), style.TextColor(p.text))
-				ui.Text(item.Title).Style(style.FontSize(15), style.FontWeight(style.Bold), style.TextColor(p.text), style.SingleLine(true))
+				t := ui.Text(item.Title).Style(style.FontSize(fontSize), style.FontWeight(style.Bold), style.TextColor(p.text))
+				if narrow {
+					t.Style(style.MaxLines(2))
+				} else {
+					t.Style(style.SingleLine(true))
+				}
 			})
 		}
 	})
