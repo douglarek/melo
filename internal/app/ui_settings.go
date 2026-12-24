@@ -47,15 +47,13 @@ func (a *app) settingsModalView() {
 	if narrow {
 		page := ui.Column().Key("settings-backdrop").Style(
 			s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0),
+			s.Width(s.Fill), s.Height(s.Fill),
 			s.Background(p.sidebar),
-			s.Dynamic(func() s.Attr {
-				safe := c.SafeArea().Get()
-				return s.Padding(safe.Top+8, safe.Right+16, safe.Bottom+16, safe.Left+16)
-			}),
-			s.Gap(16),
+			s.Padding(4, 12, 16, 12),
+			s.Gap(12),
 		)
 		page.Children(func() {
-			ui.Column().Key("settings-dialog").Style(s.Width(s.Fill), s.Grow(1), s.Gap(18)).Children(func() {
+			ui.Column().Key("settings-dialog").Style(s.Width(s.Fill), s.Grow(1), s.Gap(14)).Children(func() {
 				renderBody()
 				a.settingsScrollBody(c, p)
 			})

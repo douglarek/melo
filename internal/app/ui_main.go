@@ -215,11 +215,10 @@ func (a *app) view() {
 							// Soft bottom gradient so scrolled rows melt behind the
 							// floating capsule and borderless bottom navigation bar.
 							ui.Box().Style(style.Dynamic(func() style.Attr {
-								b := c.SafeArea().Get().Bottom
 								bgCol := paletteFor(c.Theme()).bg
 								return style.Of(
 									style.Position(style.Absolute), style.Bottom(0), style.Left(0), style.Right(0),
-									style.Height(mobileNavHeight+mobileMiniGap+mobileMiniHeight+28+b),
+									style.Height(mobileNavHeight+mobileMiniGap+mobileMiniHeight+28),
 									ui.GradientFill(ui.LinearGradient{
 										Angle: 180,
 										Oklab: true,
@@ -234,10 +233,6 @@ func (a *app) view() {
 						}
 						// Docked bottom player bar (floating cover-tinted capsule on phones)
 						playerBarBox := ui.Box().Style(style.Dynamic(func() style.Attr {
-							var bottom float32
-							if narrow {
-								bottom = c.SafeArea().Get().Bottom
-							}
 							if phone {
 								_ = a.chromeSig.Get()
 								_ = a.gen.Get()
@@ -259,7 +254,7 @@ func (a *app) view() {
 								}
 								return style.Of(
 									style.Position(style.Absolute),
-									style.Bottom(bottom+mobileNavHeight+mobileMiniGap),
+									style.Bottom(mobileNavHeight+mobileMiniGap),
 									style.Left(mobileMiniInset), style.Right(mobileMiniInset),
 									style.Height(mobileMiniHeight),
 									style.Radius(14),
@@ -272,7 +267,7 @@ func (a *app) view() {
 							}
 							p := paletteFor(c.Theme())
 							return style.Of(
-								style.Position(style.Absolute), style.Bottom(bottom), style.Left(0), style.Right(0),
+								style.Position(style.Absolute), style.Bottom(0), style.Left(0), style.Right(0),
 								style.Height(playerHeight),
 								style.Background(p.sidebar),
 								style.BorderWidth(1, 0, 0, 0),
@@ -283,14 +278,6 @@ func (a *app) view() {
 							playerBarBox.Hidden(func() bool { return keyboardOpen(c) })
 						}
 						playerBarBox.Children(func() {
-							if !phone && narrow {
-								// On rail/tablet widths without the bottom nav bar, extend the
-								// background cleanly underneath the gesture bar.
-								ui.Box().Style(style.Dynamic(func() style.Attr {
-									b := c.SafeArea().Get().Bottom
-									return style.Of(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(-b), style.Height(b))
-								}), liveBackground(c, func(p palette) style.Color { return p.sidebar })).PassThrough(true)
-							}
 							ui.DynamicOn(func() playerBarKey {
 								// Reading the state's signal subscribes the bar
 								// to a play or a pause, which rebuilds it alone.
@@ -473,14 +460,13 @@ func (a *app) pageArea(c *ui.Context) {
 			a.pullBanner()
 			padding := style.Dynamic(func() style.Attr {
 				if narrow {
-					b := c.SafeArea().Get().Bottom
-					if b > keyboardInsetThreshold {
-						return style.Padding(12, 16, b+16, 16)
+					if keyboardOpen(c) {
+						return style.Padding(12, 16, 16, 16)
 					}
 					if a.isPhone(c) {
-						return style.Padding(12, 16, mobileNavHeight+mobileMiniGap+mobileMiniHeight+b+20, 16)
+						return style.Padding(12, 16, mobileNavHeight+mobileMiniGap+mobileMiniHeight+20, 16)
 					}
-					return style.Padding(12, 16, playerHeight+b+16, 16)
+					return style.Padding(12, 16, playerHeight+16, 16)
 				}
 				return style.Padding(24, 32, playerHeight+24, 32)
 			})
@@ -957,13 +943,11 @@ func (a *app) mobileBottomNav(c *ui.Context) {
 		{"bnav-library", pageLibrary, iconLibrary, locales.Library()},
 		{"bnav-charts", pageCharts, iconTrending, locales.Charts()},
 	}
-	ui.Row().Key("mobile-bottom-nav").Hidden(func() bool { return keyboardOpen(c) }).Style(style.Dynamic(func() style.Attr {
-		b := c.SafeArea().Get().Bottom
-		return style.Of(
-			style.Position(style.Absolute), style.Bottom(0), style.Left(0), style.Right(0),
-			style.Height(mobileNavHeight+b), style.Padding(0, 4, b, 4),
-		)
-	}), style.Background(style.Transparent), style.Align(style.Center)).Children(func() {
+	ui.Row().Key("mobile-bottom-nav").Hidden(func() bool { return keyboardOpen(c) }).Style(
+		style.Position(style.Absolute), style.Bottom(0), style.Left(0), style.Right(0),
+		style.Height(mobileNavHeight), style.Padding(0, 4, 0, 4),
+		style.Background(style.Transparent), style.Align(style.Center),
+	).Children(func() {
 		for _, item := range items {
 			active := a.route.page == item.page
 			col := p.muted
@@ -1007,10 +991,10 @@ func (a *app) navigationRail(c *ui.Context) {
 		{"rail-library", pageLibrary, iconLibrary, locales.Library()},
 		{"rail-charts", pageCharts, iconTrending, locales.Charts()},
 	}
-	ui.Column().Key("navigation-rail").Style(style.Dynamic(func() style.Attr {
-		safe := c.SafeArea().Get()
-		return style.Of(style.Padding(safe.Top+8, 0, safe.Bottom+8, safe.Left))
-	}), style.Width(railWidth), style.Height(style.Fill), style.Background(p.sidebar), style.BorderColor(p.hairline), style.BorderWidth(0, 1, 0, 0), style.Align(style.Center), style.Gap(8)).Children(func() {
+	ui.Column().Key("navigation-rail").Style(
+		style.Padding(8, 0, 8, 0),
+		style.Width(railWidth), style.Height(style.Fill), style.Background(p.sidebar), style.BorderColor(p.hairline), style.BorderWidth(0, 1, 0, 0), style.Align(style.Center), style.Gap(8),
+	).Children(func() {
 		for _, item := range items {
 			active := a.route.page == item.page
 			col := p.muted
@@ -1064,7 +1048,7 @@ func (a *app) navButtons() {
 			a.touch()
 		})
 		logoBtn.Children(func() {
-			ui.Icon(iconMeloLogo).Style(style.Width(30), style.Height(30))
+			ui.Image(iconMeloLogo).Style(style.Width(30), style.Height(30))
 		})
 		return
 	}
