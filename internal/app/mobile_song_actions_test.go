@@ -64,6 +64,7 @@ func TestTouchArtistLinksOpenArtist(t *testing.T) {
 		}, 0)
 		a.npPane = paneQueue
 		a.setNowPlaying(true)
+		a.npMobileExpanded = true
 
 		tt := ui.NewTester(a.view, 390, 844)
 		tt.SetInsets(24, 0, 24, 0)
@@ -126,6 +127,7 @@ func TestLongPressSongMenuOpensArtistAndAlbum(t *testing.T) {
 				}, 0)
 				a.npPane = paneQueue
 				a.setNowPlaying(true)
+				a.npMobileExpanded = true
 			} else {
 				a.liked = []ytmusic.Track{track}
 				a.route = route{page: pageLiked}
@@ -187,6 +189,7 @@ func TestQueueRowMenuDoesNotOfferAddToQueue(t *testing.T) {
 	}, 0)
 	a.npPane = paneQueue
 	a.setNowPlaying(true)
+	a.npMobileExpanded = true
 
 	tt := ui.NewTester(a.view, 390, 844)
 	tt.SetInsets(24, 0, 24, 0)

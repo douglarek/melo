@@ -79,6 +79,27 @@ func TestMobileNowPlayingLayout(t *testing.T) {
 		t.Fatal("the phone Now Playing view has no Lyrics tab")
 	}
 
+	// Default phone view shows the large poster cover.
+	if a.npMobileExpanded {
+		t.Fatal("Now Playing should open in the big-cover view by default")
+	}
+	// Tapping a bottom tab expands into the full-height pane view.
+	if err := tt.Click(locales.Lyrics()); err != nil {
+		t.Fatalf("expand lyrics pane: %v", err)
+	}
+	tt.Frame()
+	if !a.npMobileExpanded {
+		t.Fatal("tapping Lyrics did not expand Now Playing pane")
+	}
+	// Tapping the active tab collapses back to the big-cover view.
+	if err := tt.Click(locales.Lyrics()); err != nil {
+		t.Fatalf("collapse lyrics pane: %v", err)
+	}
+	tt.Frame()
+	if a.npMobileExpanded {
+		t.Fatal("tapping the active tab did not collapse back to the big-cover view")
+	}
+
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	if a.nowPlayingOpen {

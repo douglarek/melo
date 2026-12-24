@@ -244,6 +244,7 @@ type app struct {
 	npRelatedScroll   *ui.ScrollState
 	npLyricsManual    bool
 	npPane            paneKind
+	npMobileExpanded  bool
 	npShown           *ui.Signal[bool]
 	pageSig           *ui.Signal[uint64]
 	lyricSig          *ui.Signal[uint64]

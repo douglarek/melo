@@ -139,6 +139,9 @@ func (a *app) setNowPlaying(open bool) {
 	if open && a.npDrag != nil {
 		a.npDrag.Set(ui.Point{})
 	}
+	if open {
+		a.npMobileExpanded = false
+	}
 	a.nowPlayingOpen = open
 	if a.npShown != nil {
 		a.npShown.Set(open)
@@ -369,11 +372,29 @@ func (a *app) npShortcuts() {
 func (a *app) npTopBar() {
 	// A bare drag region: a click handler here would take the pointer and
 	// the window would never move (see the sidebar's drag region).
-	bar := ui.Row().Key("np-top-bar").Style(style.Width(style.Fill), style.Height(npTopBarHeight), style.Align(style.Center), style.Justify(style.Center))
-	if !a.narrow(ui.Current()) {
+	narrow := a.narrow(ui.Current())
+	h := npTopBarHeight
+	if narrow {
+		h = 36
+	}
+	bar := ui.Row().Key("np-top-bar").Style(style.Width(style.Fill), style.Height(h), style.Align(style.Center), style.Justify(style.Center))
+	if !narrow {
 		bar.DragWindow()
 	}
 	bar.Children(func() {
+		if narrow {
+			handle := ui.Box().Key("np-close").Label(locales.HideNowPlaying()).Style(
+				style.Width(72), style.Height(32), style.Align(style.Center), style.Justify(style.Center),
+				style.Cursor(style.CursorPointer),
+			)
+			handle.OnClick(func() {
+				a.closeNowPlaying()
+			})
+			handle.Children(func() {
+				ui.Box().Style(style.Width(38), style.Height(4), style.Radius(2), style.Background(npWhite.Alpha(0.32)))
+			})
+			return
+		}
 		close := ui.Box().Key("np-close").Label(locales.HideNowPlaying()).Style(
 			style.Width(34), style.Height(34), style.Radius(17), style.Align(style.Center), style.Justify(style.Center),
 			style.Cursor(style.CursorPointer),
@@ -454,6 +475,11 @@ func (a *app) npTabButton(pane paneKind) {
 		}
 	})
 	btn.OnClick(func() {
+		if a.narrow(ui.Current()) && a.npMobileExpanded && a.showingPane() == pane {
+			a.npMobileExpanded = false
+			a.touch()
+			return
+		}
 		a.choosePane(pane)
 	})
 }
@@ -551,22 +577,97 @@ func (a *app) npWideShortBody(cur *ytmusic.Track, w, h float32) {
 // window, with the tabs and their pane taking the room that is left. The
 // volume slider is a desktop gesture; phones have their own volume keys.
 func (a *app) npMobileBody(cur *ytmusic.Track, w, h float32) {
-	const inset = float32(16)
-	cover := min(w-2*inset, max(float32(120), h*0.24))
-	ui.Column().Key("np-body").Style(style.Grow(1), style.Width(style.Fill), style.Padding(0, inset, 12, inset), style.Gap(6), style.MinHeight(0)).Children(func() {
+	if a.npMobileExpanded {
+		a.npMobileExpandedBody(cur, w)
+		return
+	}
+	const inset = float32(24)
+	cover := min(w-2*inset, max(float32(180), h*0.42))
+	ui.Column().Key("np-body").Style(style.Grow(1), style.Width(style.Fill), style.Padding(0, inset, 14, inset), style.MinHeight(0)).Children(func() {
+		ui.Spacer()
 		ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
 			a.npCover(cur, cover)
 		})
+		ui.Spacer()
 		a.npInfo(cur)
 		a.npScrubber()
 		a.npTimes()
 		a.npTransport()
-		ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
-			a.npTabs()
-			ui.Box().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
-				a.npPaneContent(cur, w-2*inset, 0)
-			})
+		a.npMobileTabBar()
+	})
+}
+
+func (a *app) npMobileExpandedBody(cur *ytmusic.Track, w float32) {
+	const inset = float32(16)
+	ui.Column().Key("np-body").Style(style.Grow(1), style.Width(style.Fill), style.Padding(0, inset, 12, inset), style.Gap(10), style.MinHeight(0)).Children(func() {
+		// Tapping the compact header collapses back to the full poster view.
+		header := ui.Row().Key("np-mini-header").Style(
+			style.Width(style.Fill), style.Height(56), style.Align(style.Center), style.Gap(12),
+			style.Padding(0, 2), style.Cursor(style.CursorPointer),
+		)
+		header.OnClick(func() {
+			a.npMobileExpanded = false
+			a.touch()
 		})
+		header.Children(func() {
+			a.coverImageTinted(cur.Thumbnail, 44, 8, true, npCard, npWhite.Alpha(0.35))
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+				ui.Text(cur.Title).Style(style.FontSize(15), style.FontWeight(600), style.TextColor(npWhite), style.SingleLine(true))
+				ui.Text(cur.ArtistNames()).Style(style.FontSize(12.5), style.TextColor(npWhite.Alpha(0.55)), style.SingleLine(true))
+			})
+			ui.DynamicOn(func() uint64 { return a.chromeSig.Get() }, func(uint64) {
+				active := a.pl.Active()
+				label := locales.Play()
+				icon := iconPlay
+				if active {
+					label = locales.Pause()
+					icon = iconPause
+				}
+				play := ui.Box().Key("np-mini-play").Label(label).Style(
+					style.Width(40), style.Height(40), style.Radius(20),
+					style.Background(npWhite.Alpha(0.14)), style.Align(style.Center), style.Justify(style.Center),
+					style.Cursor(style.CursorPointer), style.NoShrink(true),
+				)
+				play.OnClick(func() {
+					a.pl.TogglePlay()
+					a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
+				})
+				play.Children(func() {
+					ui.Icon(icon).Style(style.Width(18), style.Height(18), style.TextColor(npWhite))
+				})
+			})
+			a.npMoreButton(*cur)
+		})
+		a.npTabs()
+		ui.Box().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
+			a.npPaneContent(cur, w-2*inset, 0)
+		})
+	})
+}
+
+func (a *app) npMobileTabBar() {
+	panes := a.npPanes()
+	ui.Row().Key("np-mobile-tabs").Style(
+		style.Width(style.Fill), style.Height(48), style.Margin(18, 0, 0, 0),
+		style.BorderWidth(1, 0, 0, 0), style.BorderColor(npWhite.Alpha(0.1)),
+		style.Align(style.Center),
+	).Children(func() {
+		for _, pane := range panes {
+			p := pane
+			label := npPaneLabel(p)
+			btn := ui.ButtonBase().Key("np-tab-"+npPaneKey(p)).Style(
+				style.Grow(1), style.Height(44), style.Align(style.Center), style.Justify(style.Center),
+				style.Cursor(style.CursorPointer), style.Radius(10),
+				style.Hover(style.Background(npWhite.Alpha(0.08))),
+			).FocusRing(false).Label(label)
+			btn.OnClick(func() {
+				a.npMobileExpanded = true
+				a.choosePane(p)
+			})
+			btn.Children(func() {
+				ui.Text(label).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(npWhite.Alpha(0.75)))
+			})
+		}
 	})
 }
 
@@ -607,7 +708,7 @@ func (a *app) npInfo(cur *ytmusic.Track) {
 	narrow := a.narrow(ui.Current())
 	top, titleSize := float32(26), float32(22)
 	if narrow {
-		top, titleSize = 10, 19
+		top, titleSize = 20, 22
 	}
 	ui.Column().Style(style.Width(style.Fill), style.Margin(top, 0, 0, 0), style.Gap(6)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(2)).Children(func() {
@@ -803,7 +904,7 @@ func (a *app) npTransport() {
 	narrow := a.narrow(ui.Current())
 	top, height, gap := float32(16), float32(56), float32(10)
 	if narrow {
-		top, height, gap = 6, 48, 4
+		top, height, gap = 18, 64, 14
 	}
 	ui.Row().Style(style.Width(style.Fill), style.Margin(top, 0, 0, 0), style.Height(height), style.Align(style.Center), style.Justify(style.Center), style.Gap(gap)).Children(func() {
 		a.npIconButton("np-shuffle", iconShuffle, 18, locales.Shuffle(), a.pl.Shuffle(), func() {
@@ -852,12 +953,19 @@ func (a *app) npPlayButton() {
 		}
 		size, iconSize := float32(56), float32(36)
 		if a.narrow(ui.Current()) {
-			size, iconSize = 48, 30
+			size, iconSize = 64, 28
+		}
+		bg := style.Transparent
+		fg := npWhite
+		if a.narrow(ui.Current()) {
+			bg = npWhite
+			fg = npDeep
 		}
 		btn := ui.Box().Key("np-play").Label(label).Style(
 			style.Width(size), style.Height(size), style.Radius(size/2), style.Align(style.Center), style.Justify(style.Center),
+			style.Background(bg),
 			style.Cursor(style.CursorPointer),
-			style.Hover(style.Background(style.RGBA(255, 255, 255, 0.08))),
+			style.Hover(style.Opacity(0.92)),
 		)
 		btn.OnClick(func() {
 			a.pl.TogglePlay()
@@ -868,7 +976,7 @@ func (a *app) npPlayButton() {
 			if active {
 				icon = iconPause
 			}
-			ui.Icon(icon).Style(style.Width(iconSize), style.Height(iconSize), style.TextColor(npWhite))
+			ui.Icon(icon).Style(style.Width(iconSize), style.Height(iconSize), style.TextColor(fg))
 		})
 	})
 }
