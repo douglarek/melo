@@ -579,6 +579,7 @@ func TestSectionMoreGridFillsPhoneWidth(t *testing.T) {
 	if err := tt.Click("更多"); err != nil {
 		t.Fatalf("click more: %v", err)
 	}
+	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
 
 	first, ok := tt.Find("卡片 0")

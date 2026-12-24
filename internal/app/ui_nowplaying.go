@@ -11,6 +11,7 @@ import (
 
 	"github.com/douglarek/melo/locales"
 
+	"github.com/douglarek/melo/internal/appcontrol"
 	"github.com/douglarek/melo/internal/player"
 	"github.com/douglarek/melo/internal/ytmusic"
 )
@@ -122,6 +123,29 @@ func (a *app) choosePane(pane paneKind) {
 	a.touch()
 }
 
+// stepPane switches to the adjacent Now Playing tab (delta -1 or +1).
+func (a *app) stepPane(delta int) {
+	panes := a.npPanes()
+	if len(panes) <= 1 {
+		return
+	}
+	cur := a.showingPane()
+	idx := 0
+	for i, p := range panes {
+		if p == cur {
+			idx = i
+			break
+		}
+	}
+	next := idx + delta
+	if next < 0 || next >= len(panes) {
+		return
+	}
+	a.npPaneDir = delta
+	appcontrol.Haptic("tick")
+	a.choosePane(panes[next])
+}
+
 // closeNowPlaying starts hiding the view: the layer sinks away on its own
 // track, and nothing under it is built again.
 func (a *app) closeNowPlaying() {
@@ -141,6 +165,7 @@ func (a *app) setNowPlaying(open bool) {
 	}
 	if open {
 		a.npMobileExpanded = false
+		a.npPaneDir = 0
 	}
 	a.nowPlayingOpen = open
 	if a.npShown != nil {
@@ -160,7 +185,7 @@ func (a *app) setNowPlaying(open bool) {
 }
 
 // npSlide is how long Now Playing takes to slide in or down.
-const npSlide = 450 * time.Millisecond
+const npSlide = 380 * time.Millisecond
 
 // nowPlayingLayer holds Now Playing over the whole window, rising into view
 // as it opens and sinking away as it closes: it moves itself, staying on
@@ -173,8 +198,8 @@ func (a *app) nowPlayingLayer(c *ui.Context) {
 			layer := ui.Box().Key("now-playing-layer").Style(
 				style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
 				ui.Animate(&ui.Transition{Animation: npSpring, Pose: true, Opacity: true}),
-				style.Enter(style.Y(npLift), style.Opacity(0)),
-				style.Exit(style.Y(npLift), style.Opacity(0)),
+				style.Enter(style.Y(npLift), style.Scale(0.96), style.Opacity(0)),
+				style.Exit(style.Y(npLift), style.Scale(0.96), style.Opacity(0)),
 			)
 			layer.Children(func() {
 				ui.DynamicOn(c.Size().Get, func(size ui.Size) {
@@ -190,18 +215,31 @@ func (a *app) nowPlayingLayer(c *ui.Context) {
 								if !a.npPaneAtTop() {
 									return ui.Point{}
 								}
+								// When expanded on a pane, pulling down collapses
+								// back to the big poster cover instead of dismissing.
+								if a.npMobileExpanded {
+									if p.Y > size.Height*0.16 {
+										appcontrol.Haptic("tick")
+										a.npMobileExpanded = false
+										a.touch()
+									}
+									return ui.Point{}
+								}
 								if p.Y > size.Height*0.2 {
 									return ui.Point{Y: size.Height}
 								}
 								return ui.Point{}
 							},
 							OnDragEnd: func(velocity ui.Point) {
-								if a.npPaneAtTop() && velocity.Y > 600 {
+								if !a.npPaneAtTop() || a.npMobileExpanded {
+									return
+								}
+								if velocity.Y > 600 {
 									a.closeNowPlaying()
 								}
 							},
 							OnSettle: func(at ui.Point) {
-								if at.Y >= size.Height*0.9 {
+								if !a.npMobileExpanded && at.Y >= size.Height*0.9 {
 									a.closeNowPlaying()
 								}
 							},
@@ -234,11 +272,13 @@ func (a *app) npPaneAtTop() bool {
 }
 
 // npLift is how far down Now Playing starts from, and sinks to, in DIPs.
-const npLift = 60
+const npLift = 120
 
 // npSpring is how Now Playing comes and goes: a gentle spring that rises
 // and fades in, as it did before.
-var npSpring = ui.Animation{Spring: ui.SpringOptions{Duration: npSlide, Bounce: 0.08}}
+var npSpring = ui.Animation{Spring: ui.SpringOptions{Duration: npSlide, Bounce: 0.06}}
+
+var npStateSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 320 * time.Millisecond, Bounce: 0.05}}
 
 // syncNowPlayingWindowButtons lights the window's buttons for the dark view
 // while it shows, and back for the appearance's own once it is gone.
@@ -360,7 +400,20 @@ func (a *app) npBackdrop(tint style.Color, w float32) {
 
 // npShortcuts binds Esc to closing the view and ⌘1 to ⌘4 to its tabs.
 func (a *app) npShortcuts() {
-	ui.Shortcut(0, ui.KeyEscape, a.closeNowPlaying)
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		if a.npMobileExpanded && a.win != nil {
+			if w, _ := a.win.Size(); w < int(mobileBreakpoint) {
+				a.npMobileExpanded = false
+				a.touch()
+				return
+			}
+		} else if a.npMobileExpanded && a.narrow(ui.Current()) {
+			a.npMobileExpanded = false
+			a.touch()
+			return
+		}
+		a.closeNowPlaying()
+	})
 	for i, pane := range a.npPanes() {
 		if i >= 4 {
 			break
@@ -583,7 +636,12 @@ func (a *app) npMobileBody(cur *ytmusic.Track, w, h float32) {
 	}
 	const inset = float32(24)
 	cover := min(w-2*inset, max(float32(180), h*0.42))
-	ui.Column().Key("np-body").Style(style.Grow(1), style.Width(style.Fill), style.Padding(0, inset, 14, inset), style.MinHeight(0)).Children(func() {
+	ui.Column().Key("np-body-poster").Style(
+		style.Grow(1), style.Width(style.Fill), style.Padding(0, inset, 14, inset), style.MinHeight(0),
+		ui.Animate(&ui.Transition{Animation: npStateSpring, Pose: true, Opacity: true}),
+		style.Enter(style.Y(-18), style.Scale(0.97), style.Opacity(0)),
+		style.Exit(style.Y(-18), style.Opacity(0)),
+	).Children(func() {
 		ui.Spacer()
 		ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
 			a.npCover(cur, cover)
@@ -599,7 +657,12 @@ func (a *app) npMobileBody(cur *ytmusic.Track, w, h float32) {
 
 func (a *app) npMobileExpandedBody(cur *ytmusic.Track, w float32) {
 	const inset = float32(16)
-	ui.Column().Key("np-body").Style(style.Grow(1), style.Width(style.Fill), style.Padding(0, inset, 12, inset), style.Gap(10), style.MinHeight(0)).Children(func() {
+	ui.Column().Key("np-body-expanded").Style(
+		style.Grow(1), style.Width(style.Fill), style.Padding(0, inset, 12, inset), style.Gap(10), style.MinHeight(0),
+		ui.Animate(&ui.Transition{Animation: npStateSpring, Pose: true, Opacity: true}),
+		style.Enter(style.Y(24), style.Opacity(0)),
+		style.Exit(style.Y(24), style.Opacity(0)),
+	).Children(func() {
 		// Tapping the compact header collapses back to the full poster view.
 		header := ui.Row().Key("np-mini-header").Style(
 			style.Width(style.Fill), style.Height(56), style.Align(style.Center), style.Gap(12),
@@ -639,7 +702,86 @@ func (a *app) npMobileExpandedBody(cur *ytmusic.Track, w float32) {
 			a.npMoreButton(*cur)
 		})
 		a.npTabs()
-		ui.Box().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
+		dragX := ui.NewSignal(float32(0))
+		dragging := ui.NewSignal(false)
+		var startX, startY float32
+		var tracking bool
+		enterX := float32(0)
+		if a.npPaneDir > 0 {
+			enterX = 28
+		} else if a.npPaneDir < 0 {
+			enterX = -28
+		}
+		paneKey := "np-pane-swipe-" + npPaneKey(a.showingPane())
+		paneBox := ui.Box().Key(paneKey).DragAxis(style.Horizontal).Style(style.Dynamic(func() style.Attr {
+			var trans *ui.Transition
+			if !dragging.Get() {
+				trans = &ui.Transition{Animation: npStateSpring, Pose: true, Opacity: true}
+			}
+			return style.Of(
+				style.Grow(1), style.Width(style.Fill), style.MinHeight(0),
+				style.Overflow(style.ClipX),
+				style.X(dragX.Get()),
+				style.Enter(style.X(enterX), style.Opacity(0.15)),
+				ui.Animate(trans),
+			)
+		}))
+		paneBox.OnPointer(func(ev ui.PointerEvent) {
+			switch ev.Kind {
+			case ui.PointerPress:
+				if ev.Button != 0 {
+					return
+				}
+				tracking = true
+				startX, startY = ev.Window.X, ev.Window.Y
+				dragging.Set(true)
+			case ui.PointerMove:
+				if !tracking {
+					return
+				}
+				dx := ev.Window.X - startX
+				dy := ev.Window.Y - startY
+				adx, ady := dx, dy
+				if adx < 0 {
+					adx = -adx
+				}
+				if ady < 0 {
+					ady = -ady
+				}
+				if adx > ady {
+					// Slight rubber-band follow under the finger while dragging horizontally.
+					dragX.Set(clamp32(dx*0.35, -60, 60))
+				}
+			case ui.PointerCancel:
+				tracking = false
+				dragging.Set(false)
+				dragX.Set(0)
+			case ui.PointerRelease:
+				if !tracking {
+					return
+				}
+				tracking = false
+				dx := ev.Window.X - startX
+				dy := ev.Window.Y - startY
+				dragging.Set(false)
+				dragX.Set(0)
+				adx, ady := dx, dy
+				if adx < 0 {
+					adx = -adx
+				}
+				if ady < 0 {
+					ady = -ady
+				}
+				if adx > 48 && adx > ady*1.25 {
+					if dx < 0 {
+						a.stepPane(1)
+					} else {
+						a.stepPane(-1)
+					}
+				}
+			}
+		})
+		paneBox.Children(func() {
 			a.npPaneContent(cur, w-2*inset, 0)
 		})
 	})

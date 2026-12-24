@@ -383,6 +383,11 @@ func (a *app) goBack(c *ui.Context) {
 		a.closePlaylistPicker()
 		a.touch()
 	case a.nowPlayingOpen:
+		if c != nil && a.narrow(c) && a.npMobileExpanded {
+			a.npMobileExpanded = false
+			a.touch()
+			return
+		}
 		a.closeNowPlaying()
 	case a.settingsModalOpen:
 		a.settingsModalOpen = false
@@ -446,13 +451,28 @@ func (a *app) touchPullToRefresh(el pullRefresher) {
 	}
 }
 
+var pageSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: 0.04}}
+
 // pageArea is the page under the header: what a pull to refresh shows, and the
 // page itself, scrolling or listing its tracks.
 func (a *app) pageArea(c *ui.Context) {
 	a.refreshPalette(c)
 	narrow := a.narrow(c)
 	a.shelfEls = a.shelfEls[:0]
-	page := ui.Box().Key("page-"+a.routeKey()).Style(style.Grow(1), style.Width(style.Fill))
+	key := a.routeKey()
+	page := ui.Box().Key("page-" + key).Style(style.Grow(1), style.Width(style.Fill))
+	if a.lastPageKey != "" && a.lastPageKey != key && a.navDir != 0 {
+		enterX := float32(24)
+		if a.navDir < 0 {
+			enterX = -24
+		}
+		page.Style(
+			ui.Animate(&ui.Transition{Animation: pageSpring, Pose: true, Opacity: true}),
+			style.Enter(style.X(enterX), style.Opacity(0)),
+		)
+	}
+	a.lastPageKey = key
+	a.navDir = 0
 	page.Ref(&a.pageEl)
 
 	page.Children(func() {

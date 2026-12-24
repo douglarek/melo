@@ -100,6 +100,58 @@ func TestMobileNowPlayingLayout(t *testing.T) {
 		t.Fatal("tapping the active tab did not collapse back to the big-cover view")
 	}
 
+	// Re-expand and verify left/right swipe switches Lyrics <-> Queue <-> Related.
+	if err := tt.Click(locales.Lyrics()); err != nil {
+		t.Fatalf("re-expand lyrics pane: %v", err)
+	}
+	tt.Frame()
+	swipe := func(fromX, toX, y float32) {
+		tt.FingerDown(ui.Point{X: fromX, Y: y})
+		tt.Advance(16 * time.Millisecond)
+		tt.FingerMove(ui.Point{X: (fromX + toX) / 2, Y: y})
+		tt.Advance(16 * time.Millisecond)
+		tt.FingerMove(ui.Point{X: toX, Y: y})
+		tt.Advance(16 * time.Millisecond)
+		tt.FingerUp(ui.Point{X: toX, Y: y})
+		tt.Frame()
+	}
+	swipe(320, 100, 460)
+	if a.npPane != paneQueue {
+		t.Fatalf("swipe left from Lyrics = %v, want Queue", a.npPane)
+	}
+	swipe(320, 100, 460)
+	if a.npPane != paneRelated {
+		t.Fatalf("swipe left from Queue = %v, want Related", a.npPane)
+	}
+	swipe(80, 300, 460)
+	if a.npPane != paneQueue {
+		t.Fatalf("swipe right from Related = %v, want Queue", a.npPane)
+	}
+	// Pull down while expanded collapses back to the big-cover view instead of closing.
+	tt.FingerDown(ui.Point{X: 200, Y: 60})
+	tt.Advance(16 * time.Millisecond)
+	tt.FingerMove(ui.Point{X: 200, Y: 260})
+	tt.Advance(16 * time.Millisecond)
+	tt.FingerUp(ui.Point{X: 200, Y: 260})
+	tt.Advance(400 * time.Millisecond)
+	tt.Frame()
+	if !a.nowPlayingOpen {
+		t.Fatal("pull down from expanded pane should return to cover, not close Now Playing")
+	}
+	if a.npMobileExpanded {
+		t.Fatal("pull down from expanded pane did not collapse back to the big-cover view")
+	}
+	// Re-expand and verify Back collapses expanded pane before closing Now Playing.
+	if err := tt.Click(locales.Lyrics()); err != nil {
+		t.Fatalf("re-expand lyrics pane for Escape test: %v", err)
+	}
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !a.nowPlayingOpen || a.npMobileExpanded {
+		t.Fatalf("first Escape should collapse expanded pane, open=%v expanded=%v", a.nowPlayingOpen, a.npMobileExpanded)
+	}
+
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	if a.nowPlayingOpen {

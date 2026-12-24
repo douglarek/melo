@@ -51,6 +51,9 @@ func (a *app) settingsModalView() {
 			s.Background(p.sidebar),
 			s.Padding(4, 12, 16, 12),
 			s.Gap(12),
+			ui.Animate(&ui.Transition{Animation: npStateSpring, Pose: true, Opacity: true}),
+			s.Enter(s.Y(36), s.Opacity(0)),
+			s.Exit(s.Y(36), s.Opacity(0)),
 		)
 		page.Children(func() {
 			ui.Column().Key("settings-dialog").Style(s.Width(s.Fill), s.Grow(1), s.Gap(14)).Children(func() {
