@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"runtime/debug"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -110,6 +111,9 @@ func artworkCacheKey(u string, side int) string {
 }
 
 func sizedArtworkURL(u string, side int) string {
+	if !strings.Contains(u, "=w") {
+		return u
+	}
 	return artworkSizePattern.ReplaceAllString(u, fmt.Sprintf("=w%d-h%d", side, side))
 }
 

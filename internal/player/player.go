@@ -850,27 +850,6 @@ func (p *Player) DetachFeed() {
 	p.mu.Unlock()
 }
 
-// AttachRadio configures auto-continuation for endless radio playback.
-func (p *Player) AttachRadio(radioID string, feed func(got func([]ytmusic.Track))) {
-	p.mu.Lock()
-	p.radio = radioID
-	p.feed = feed
-	p.feeding = false
-	p.radioGen++
-	p.mu.Unlock()
-	p.checkRadioFeed()
-}
-
-// DetachRadio disconnects radio auto-feed.
-func (p *Player) DetachRadio() {
-	p.mu.Lock()
-	p.radio = ""
-	p.feed = nil
-	p.feeding = false
-	p.radioGen++
-	p.mu.Unlock()
-}
-
 // cutShort reports whether an output stopped before its track did, so a
 // stream that broke in the middle is not taken for the end of the song.
 func (p *Player) cutShort(out *audio.Player) bool {
@@ -1190,16 +1169,6 @@ func (g *seekGuardDecoder) notifyReject() {
 	if g.onReject != nil {
 		g.onReject(cur)
 	}
-}
-
-// Spectrum returns current frequency spectrum readings.
-func (p *Player) Spectrum() []float32 {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.stream == nil || !p.playing {
-		return make([]float32, 16)
-	}
-	return p.stream.Spectrum()
 }
 
 // Session returns snapshot for persistence.

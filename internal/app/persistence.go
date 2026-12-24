@@ -154,6 +154,7 @@ func (a *app) restoreLibraryCache() {
 		a.playlists["LM"] = cache.Liked
 		if len(cache.Liked.Tracks) > 0 {
 			a.liked = append([]ytmusic.Track(nil), cache.Liked.Tracks...)
+			a.likedSet = nil
 		}
 	}
 }

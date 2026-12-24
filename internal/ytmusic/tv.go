@@ -83,23 +83,29 @@ func (c *Client) resolveTV(ctx context.Context, videoID string) (*StreamInfo, er
 	return nil, errors.New("tv player: no AAC audio format")
 }
 
+var (
+	tvVisitorRE  = regexp.MustCompile(`"visitorData":"([^"]+)"`)
+	tvAPIKeyRE   = regexp.MustCompile(`INNERTUBE_API_KEY\\?"\s*:\s*\\?"([^"\\]+)`)
+	tvPlayerIDRE = regexp.MustCompile(`/s/player/([a-f0-9]{8,})/`)
+)
+
 func (c *Client) tvPlayer(ctx context.Context, videoID string, solver TVPlayerSolver) (*tvPlayerResult, error) {
 	html, err := c.tvPageText(ctx, "https://www.youtube.com/tv")
 	if err != nil {
 		return nil, err
 	}
-	visitor, err := match1(regexp.MustCompile(`"visitorData":"([^"]+)"`), html)
+	visitor, err := match1(tvVisitorRE, html)
 	if err != nil {
 		return nil, fmt.Errorf("tv player: %w", err)
 	}
 	if visitor, err = strconv.Unquote(`"` + visitor + `"`); err != nil {
 		return nil, fmt.Errorf("tv player: visitor: %w", err)
 	}
-	apiKey, err := match1(regexp.MustCompile(`INNERTUBE_API_KEY\\?"\s*:\s*\\?"([^"\\]+)`), html)
+	apiKey, err := match1(tvAPIKeyRE, html)
 	if err != nil {
 		return nil, fmt.Errorf("tv player: API key: %w", err)
 	}
-	playerID, err := match1(regexp.MustCompile(`/s/player/([a-f0-9]{8,})/`), html)
+	playerID, err := match1(tvPlayerIDRE, html)
 	if err != nil {
 		return nil, fmt.Errorf("tv player: player id: %w", err)
 	}

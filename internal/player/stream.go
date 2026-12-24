@@ -37,7 +37,6 @@ var directMediaClient = &http.Client{Transport: http.DefaultTransport.(*http.Tra
 type stream interface {
 	audio.Decoder
 	Close() error
-	Spectrum() []float32
 }
 
 type hlsStream struct {
@@ -72,7 +71,7 @@ type hlsStream struct {
 	cacheData []byte
 	decReader *segmentReader
 	decoder   *aacpcm.Decoder
-	spectrum  []float32
+	pcmBuf    []byte
 }
 
 func openHLSStream(ctx context.Context, info *ytmusic.StreamInfo, cache *Cache) (*hlsStream, error) {
@@ -101,7 +100,6 @@ func openHLSStream(ctx context.Context, info *ytmusic.StreamInfo, cache *Cache) 
 		downloading: make(map[int]bool),
 		cancel:      cancel,
 		ctx:         streamCtx,
-		spectrum:    make([]float32, 16),
 	}
 	for i := range s.segDone {
 		s.segDone[i] = make(chan struct{})
@@ -409,10 +407,13 @@ func (s *hlsStream) Read(buf []float32) (int, error) {
 	}
 
 	neededBytes := len(buf) * 2 // 16-bit PCM = 2 bytes per sample
-	pcmRaw := make([]byte, neededBytes)
+	if cap(s.pcmBuf) < neededBytes {
+		s.pcmBuf = make([]byte, neededBytes)
+	}
+	pcmRaw := s.pcmBuf[:neededBytes]
 	nBytes, err := dec.Read(pcmRaw)
-	s.decMu.Unlock()
 	if nBytes <= 0 && err != nil {
+		s.decMu.Unlock()
 		return 0, err
 	}
 
@@ -422,40 +423,13 @@ func (s *hlsStream) Read(buf []float32) (int, error) {
 		f := float32(val) / 32768.0
 		buf[i] = f
 	}
+	s.decMu.Unlock()
 
 	s.mu.Lock()
-	s.updateSpectrumLocked(buf[:samplesRead])
 	s.curFrame += int64(samplesRead) / int64(max(1, s.channels))
 	s.mu.Unlock()
 
 	return samplesRead, err
-}
-
-func (s *hlsStream) updateSpectrumLocked(samples []float32) {
-	if len(samples) == 0 {
-		return
-	}
-	bands := len(s.spectrum)
-	chunkSize := max(1, len(samples)/bands)
-	for b := range bands {
-		var sum float64
-		start := b * chunkSize
-		end := min(len(samples), start+chunkSize)
-		for i := start; i < end; i++ {
-			sum += math.Abs(float64(samples[i]))
-		}
-		avg := float32(sum / float64(max(1, end-start)))
-		// Smooth filter
-		s.spectrum[b] = s.spectrum[b]*0.6 + avg*0.4
-	}
-}
-
-func (s *hlsStream) Spectrum() []float32 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	res := make([]float32, len(s.spectrum))
-	copy(res, s.spectrum)
-	return res
 }
 
 func (s *hlsStream) SetPosition(frame int64) error {
@@ -641,7 +615,7 @@ type mp4Stream struct {
 	channels    int
 	totalFrames int64
 	curFrame    int64
-	spectrum    []float32
+	pcmBuf      []byte
 	cancel      context.CancelFunc
 }
 
@@ -675,7 +649,6 @@ func newMP4Stream(r io.ReadSeeker, closer io.Closer) (*mp4Stream, error) {
 		sampleRate:  sr,
 		channels:    ch,
 		totalFrames: totalFrames,
-		spectrum:    make([]float32, 16),
 	}, nil
 }
 
@@ -700,7 +673,10 @@ func (s *mp4Stream) Read(buf []float32) (int, error) {
 	}
 
 	neededBytes := len(buf) * 2 // 16-bit PCM = 2 bytes per sample
-	pcmRaw := make([]byte, neededBytes)
+	if cap(s.pcmBuf) < neededBytes {
+		s.pcmBuf = make([]byte, neededBytes)
+	}
+	pcmRaw := s.pcmBuf[:neededBytes]
 	nBytes, err := s.dec.Read(pcmRaw)
 	if nBytes <= 0 && err != nil {
 		return 0, err
@@ -713,35 +689,8 @@ func (s *mp4Stream) Read(buf []float32) (int, error) {
 		buf[i] = f
 	}
 
-	s.updateSpectrum(buf[:samplesRead])
 	s.curFrame += int64(samplesRead / s.channels)
 	return samplesRead, err
-}
-
-func (s *mp4Stream) updateSpectrum(samples []float32) {
-	if len(samples) == 0 {
-		return
-	}
-	bands := len(s.spectrum)
-	chunkSize := max(1, len(samples)/bands)
-	for b := 0; b < bands; b++ {
-		var sum float64
-		start := b * chunkSize
-		end := min(len(samples), start+chunkSize)
-		for i := start; i < end; i++ {
-			sum += math.Abs(float64(samples[i]))
-		}
-		avg := float32(sum / float64(max(1, end-start)))
-		s.spectrum[b] = s.spectrum[b]*0.6 + avg*0.4
-	}
-}
-
-func (s *mp4Stream) Spectrum() []float32 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	res := make([]float32, len(s.spectrum))
-	copy(res, s.spectrum)
-	return res
 }
 
 func (s *mp4Stream) SetPosition(frame int64) error {
@@ -1149,38 +1098,6 @@ func detectFragmentedMP4Init(src io.ReaderAt, avail int64) (int64, bool) {
 	return 0, false
 }
 
-func openStreamingFMP4(dl *download, contentLength, initLen, durationMs int64) (*fmp4Stream, error) {
-	rd, err := newFMP4Reader(dl, contentLength, 0, initLen, nil)
-	if err != nil {
-		return nil, err
-	}
-	dec, err := aacpcm.NewDecoder(rd, aacpcm.WithRawStream(rd.ASC()))
-	if err != nil {
-		return nil, err
-	}
-	sr := rd.init.sampleRate
-	if sr <= 0 {
-		sr = 44100
-	}
-	ch := rd.init.channels
-	if ch <= 0 {
-		ch = 2
-	}
-	var totalFrames int64
-	if durationMs > 0 {
-		totalFrames = durationMs * int64(sr) / 1000
-	}
-	return &fmp4Stream{
-		closer:      &downloadCloser{d: dl},
-		rd:          rd,
-		dec:         dec,
-		sampleRate:  sr,
-		channels:    ch,
-		totalFrames: totalFrames,
-		spectrum:    make([]float32, 16),
-	}, nil
-}
-
 func openStreamingMP4(ctx context.Context, u string, cachePath string, durationMs int64, contentLength int64, resumeAt time.Duration) (stream, error) {
 	// If already fully cached on disk:
 	if info, err := os.Stat(cachePath); err == nil && info.Size() > 0 {
@@ -1290,7 +1207,6 @@ func openStreamingMP4(ctx context.Context, u string, cachePath string, durationM
 		sampleRate:  sr,
 		channels:    ch,
 		totalFrames: totalFrames,
-		spectrum:    make([]float32, 16),
 		cancel:      dl.cancel,
 	}, nil
 }

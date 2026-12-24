@@ -22,8 +22,7 @@ func (a *app) cacheBadge(id string, ink style.Color) {
 	slot := ui.Box().Style(style.Width(cacheBadgeWidth), style.Height(20), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true))
 	slot.Children(func() {
 		ui.DynamicOn(func() cacheState {
-			_ = a.cacheSig.Get()
-			return a.cacheStateOf(id)
+			return a.cacheBadgeStateOf(id, a.cacheSig.Get())
 		}, func(st cacheState) {
 			switch st {
 			case cacheCached:

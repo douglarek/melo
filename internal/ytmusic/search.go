@@ -23,54 +23,6 @@ func (c *Client) Search(ctx context.Context, query string, filter SearchType) (*
 	return parseSearchResponse(data)
 }
 
-// SearchSuggest retrieves search autocomplete suggestions.
-func (c *Client) SearchSuggest(ctx context.Context, query string) ([]string, error) {
-	body := map[string]any{
-		"input": query,
-	}
-	data, err := c.post(ctx, "music/get_search_suggestions", body, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	var root map[string]any
-	if err := json.Unmarshal(data, &root); err != nil {
-		return nil, err
-	}
-
-	var suggestions []string
-	contents, _ := root["contents"].([]any)
-	for _, sec := range contents {
-		secMap, ok := sec.(map[string]any)
-		if !ok {
-			continue
-		}
-		sr, ok := secMap["searchSuggestionsSectionRenderer"].(map[string]any)
-		if !ok {
-			continue
-		}
-		items, ok := sr["contents"].([]any)
-		if !ok {
-			continue
-		}
-		for _, item := range items {
-			itemMap, ok := item.(map[string]any)
-			if !ok {
-				continue
-			}
-			sug, ok := itemMap["searchSuggestionRenderer"].(map[string]any)
-			if !ok {
-				continue
-			}
-			suggestion := RunsToString(sug["suggestion"])
-			if suggestion != "" {
-				suggestions = append(suggestions, suggestion)
-			}
-		}
-	}
-	return suggestions, nil
-}
-
 func parseSearchResponse(data []byte) (*SearchResult, error) {
 	var root map[string]any
 	if err := json.Unmarshal(data, &root); err != nil {

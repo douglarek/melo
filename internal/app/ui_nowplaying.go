@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -40,7 +41,6 @@ const (
 
 var (
 	npWhite = style.RGB(255, 255, 255)
-	npInk   = style.Hex("#0b0b0f")
 	npDeep  = style.Hex("#0a0d15")
 	npCard  = style.RGBA(255, 255, 255, 0.08)
 )
@@ -51,16 +51,15 @@ func activeLyricLine(lines []ytmusic.LyricLine, synced bool, pos time.Duration) 
 	if !synced {
 		return -1
 	}
-	curMs := pos.Milliseconds()
-	active := -1
-	for i, line := range lines {
-		if curMs >= line.TimeMs {
-			active = i
-		} else {
-			break
-		}
+	if len(lines) == 0 {
+		return -1
 	}
-	return active
+	curMs := pos.Milliseconds()
+	// Find first line with TimeMs > curMs; the active line is the one before it.
+	idx := sort.Search(len(lines), func(i int) bool {
+		return lines[i].TimeMs > curMs
+	})
+	return idx - 1
 }
 
 // npPanes returns the tabs Now Playing shows. A podcast episode has no

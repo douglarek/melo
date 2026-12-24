@@ -795,34 +795,6 @@ func (c *Client) hlsManifestURL(ctx context.Context, videoID string) (string, er
 	return u, nil
 }
 
-// videoFormatScore ranks a video format: H.264 at 720p and under first, as
-// it costs least to decode, then the rest.
-func videoFormatScore(itag float64, mime string) int {
-	switch itag {
-	case 136:
-		return 100 // 720p H.264
-	case 135:
-		return 90 // 480p H.264
-	case 134:
-		return 80 // 360p H.264
-	case 137:
-		return 70 // 1080p H.264
-	case 298:
-		return 60 // 720p60 H.264
-	case 299:
-		return 50 // 1080p60 H.264
-	}
-	switch {
-	case strings.Contains(mime, "avc1"):
-		return 40
-	case strings.Contains(mime, "av01"):
-		return 30
-	case strings.Contains(mime, "vp9"):
-		return 20
-	}
-	return 10
-}
-
 func (c *Client) fetchText(ctx context.Context, u string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/douglarek/melo/internal/ytmusic"
@@ -62,6 +63,9 @@ type Cache struct {
 	// sizes is what the last scan found, for the settings window, which asks
 	// every frame.
 	sizes Sizes
+	// dirGen bumps whenever Cache mutates files on disk so UI snapshots can
+	// refresh once with os.ReadDir instead of issuing os.Stat per row.
+	dirGen atomic.Uint64
 }
 
 // NewCache returns a cache located at dir with a size limit in bytes.
@@ -103,6 +107,41 @@ func (c *Cache) HasAudio(videoID string) bool {
 	return err == nil && fi.Size() > 0
 }
 
+// AudioGen returns a generation counter that increments whenever Cache
+// mutates files on disk.
+func (c *Cache) AudioGen() uint64 {
+	if c == nil {
+		return 0
+	}
+	return c.dirGen.Load()
+}
+
+// CachedAudioIDs scans the cache directory once and returns the set of track
+// IDs whose .mp4 audio file is present and non-empty.
+func (c *Cache) CachedAudioIDs() map[string]struct{} {
+	ids := make(map[string]struct{})
+	if c == nil {
+		return ids
+	}
+	entries, err := os.ReadDir(c.dir)
+	if err != nil {
+		return ids
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		id, ok := strings.CutSuffix(e.Name(), ".mp4")
+		if !ok || id == "" {
+			continue
+		}
+		if info, err := e.Info(); err == nil && info.Size() > 0 {
+			ids[id] = struct{}{}
+		}
+	}
+	return ids
+}
+
 // RemoveAudio removes a track's cached audio and an unfinished cached
 // download of it, reporting whether anything was removed.
 func (c *Cache) RemoveAudio(videoID string) bool {
@@ -115,6 +154,9 @@ func (c *Cache) RemoveAudio(videoID string) bool {
 		if err := os.Remove(path); err == nil {
 			removed = true
 		}
+	}
+	if removed {
+		c.dirGen.Add(1)
 	}
 	return removed
 }
@@ -174,6 +216,7 @@ func (c *Cache) Refresh() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.sizes = scanSizes(c.filesLocked())
+	c.dirGen.Add(1)
 }
 
 // Sizes returns what the cache holds, as the last Refresh, Prune or write
@@ -220,6 +263,7 @@ func (c *Cache) ClearExcept(videoID string) {
 	clearExcept(c.dir, keep)
 	_ = os.RemoveAll(c.ArtworkDir())
 	c.sizes = scanSizes(c.filesLocked())
+	c.dirGen.Add(1)
 }
 
 // clearExcept removes the files of dir that are not one track's, whose name
@@ -312,6 +356,7 @@ func (c *Cache) Save(videoID string, info *ytmusic.StreamInfo, audioData []byte)
 	}
 
 	c.pruneLocked()
+	c.dirGen.Add(1)
 	return nil
 }
 
@@ -348,6 +393,7 @@ func (c *Cache) Clear() {
 	_ = os.RemoveAll(c.dir)
 	_ = os.MkdirAll(c.dir, 0o700)
 	c.sizes = Sizes{}
+	c.dirGen.Add(1)
 }
 
 // cacheFile is one file the cache holds, as filesLocked found it.
@@ -538,6 +584,7 @@ func (c *Cache) pruneLocked() {
 		}
 	}
 	c.sizes = scanSizes(c.filesLocked())
+	c.dirGen.Add(1)
 }
 
 // sidecars returns the metadata file that goes with an audio file.

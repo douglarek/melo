@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -52,7 +51,6 @@ type mp3Stream struct {
 	contentLength  int64
 	totalFrames    int64
 	curFrame       int64
-	spectrum       []float32
 }
 
 const (
@@ -79,7 +77,6 @@ func openMP3Stream(ctx context.Context, info *ytmusic.StreamInfo) (*mp3Stream, e
 		seekable:      true,
 		chunk:         make([]byte, mp3ReadChunk),
 		pcm:           make([]float32, mp3FrameSamples*2),
-		spectrum:      make([]float32, 16),
 	}
 	if err := s.open(0); err != nil {
 		cancel()
@@ -170,7 +167,6 @@ func (s *mp3Stream) Read(buf []float32) (int, error) {
 			return 0, err
 		}
 	}
-	s.updateSpectrum(buf[:n])
 	return n, nil
 }
 
@@ -365,32 +361,6 @@ func (s *mp3Stream) SetPosition(frame int64) error {
 	}
 	s.curFrame = frame
 	return nil
-}
-
-func (s *mp3Stream) updateSpectrum(samples []float32) {
-	if len(samples) == 0 {
-		return
-	}
-	bands := len(s.spectrum)
-	chunkSize := max(1, len(samples)/bands)
-	for b := 0; b < bands; b++ {
-		var sum float64
-		start := b * chunkSize
-		end := min(len(samples), start+chunkSize)
-		for i := start; i < end; i++ {
-			sum += math.Abs(float64(samples[i]))
-		}
-		avg := float32(sum / float64(max(1, end-start)))
-		s.spectrum[b] = s.spectrum[b]*0.6 + avg*0.4
-	}
-}
-
-func (s *mp3Stream) Spectrum() []float32 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	res := make([]float32, len(s.spectrum))
-	copy(res, s.spectrum)
-	return res
 }
 
 func (s *mp3Stream) Close() error {

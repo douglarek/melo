@@ -66,7 +66,6 @@ type listPager interface {
 }
 
 type app struct {
-	mu     sync.Mutex
 	win    *mygo.Window
 	postFn func(func())
 	// gen versions what the window shows: the regions the view builds inside
@@ -153,6 +152,11 @@ type app struct {
 	cacheRunning int
 	cacheResume  bool
 	cacheSig     *ui.Signal[uint64]
+	// cacheAudioSet caches the set of track IDs whose .mp4 file exists on disk
+	// so song-row badges do one os.ReadDir per cache mutation instead of os.Stat per row.
+	cacheAudioSet map[string]struct{}
+	cacheAudioSig uint64
+	cacheAudioGen uint64
 	cacheNote    *mygo.Notification
 	cacheNoteKey string
 
@@ -201,6 +205,9 @@ type app struct {
 	navAt        time.Time
 	navFired     bool
 	liked        []ytmusic.Track
+	likedSet     map[string]struct{}
+	likedSetLen  int
+	likedSetFirst string
 	// likedLoading says the liked songs are being fetched, so a page
 	// waiting for them shows a spinner rather than an empty list.
 	likedLoading bool
@@ -225,8 +232,6 @@ type app struct {
 	searchInput     ui.Element
 	searchQuery     *ui.Signal[string]
 	searchFilter    ytmusic.SearchType
-	suggestions     []string
-	showSuggestions bool
 
 	// Now Playing UI
 	nowPlayingOpen    bool
@@ -250,7 +255,6 @@ type app struct {
 	mediaTrackID      string
 	mediaArtwork      string
 	mediaDuration     time.Duration
-	lastPlayedTrackID string
 	chromeSig         *ui.Signal[uint64]
 	mobileMenuShown   *ui.Signal[bool]
 	// drawerShown mounts the phone's navigation drawer layer while it shows
@@ -764,6 +768,7 @@ func (a *app) loadLibrary() {
 				a.playlists["LM"] = liked
 				if len(liked.Tracks) > 0 {
 					a.liked = append([]ytmusic.Track(nil), liked.Tracks...)
+					a.likedSet = nil
 				}
 				updated = true
 			}
@@ -1284,7 +1289,6 @@ func (a *app) search(query string) {
 		return
 	}
 	a.searchQuery.Set(query)
-	a.showSuggestions = false
 	// Add to history
 	if !slices.Contains(a.settings.SearchHistory, query) {
 		a.settings.SearchHistory = append([]string{query}, a.settings.SearchHistory...)
@@ -1390,6 +1394,7 @@ func (a *app) toggleLike(track ytmusic.Track) {
 	for i, t := range a.liked {
 		if t.ID == track.ID {
 			a.liked = append(a.liked[:i], a.liked[i+1:]...)
+			a.likedSet = nil
 			a.saveLibraryCache()
 			if a.profile != nil {
 				go func(id string) {
@@ -1408,6 +1413,7 @@ func (a *app) toggleLike(track ytmusic.Track) {
 		}
 	}
 	a.liked = append([]ytmusic.Track{track}, a.liked...)
+	a.likedSet = nil
 	a.saveLibraryCache()
 	if a.profile != nil {
 		go func(id string) {
@@ -1521,6 +1527,7 @@ func (a *app) loadMoreCurrentList() {
 			if key == "LM" {
 				before := len(a.liked)
 				a.liked = appendUniqueTracks(a.liked, tracks)
+				a.likedSet = nil
 				if len(a.liked) > before {
 					added++
 					if p := a.playlists[key]; p != nil {
@@ -1633,6 +1640,7 @@ func (a *app) playListAt(key string, tracks []ytmusic.Track, at int) {
 			}
 			if key == "LM" {
 				a.liked = appendUniqueTracks(a.liked, more)
+				a.likedSet = nil
 			}
 		})
 	})
@@ -1645,12 +1653,25 @@ func isLikedPlaylistID(id string) bool {
 }
 
 func (a *app) isLiked(videoID string) bool {
-	for _, t := range a.liked {
-		if t.ID == videoID {
-			return true
-		}
+	n := len(a.liked)
+	if n == 0 {
+		a.likedSet = nil
+		a.likedSetLen = 0
+		a.likedSetFirst = ""
+		return false
 	}
-	return false
+	first := a.liked[0].ID
+	if a.likedSet == nil || a.likedSetLen != n || a.likedSetFirst != first {
+		set := make(map[string]struct{}, n)
+		for i := range a.liked {
+			set[a.liked[i].ID] = struct{}{}
+		}
+		a.likedSet = set
+		a.likedSetLen = n
+		a.likedSetFirst = first
+	}
+	_, ok := a.likedSet[videoID]
+	return ok
 }
 
 // browseLikedSongs fetches the liked songs, a seam the tests stub.
@@ -1704,6 +1725,7 @@ func (a *app) fetchLiked(force bool) {
 			a.playlists["LM"] = liked
 			if len(liked.Tracks) > 0 || force {
 				a.liked = append([]ytmusic.Track(nil), liked.Tracks...)
+				a.likedSet = nil
 			}
 			a.saveLibraryCache()
 		})

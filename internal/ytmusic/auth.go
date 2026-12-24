@@ -304,30 +304,6 @@ func SessionSnapshot() (SessionData, uint64, bool) {
 	return *cloneSession(currentSession), sessionGen, true
 }
 
-func sessionGeneration() (uint64, bool) {
-	sessionMu.RLock()
-	defer sessionMu.RUnlock()
-	return sessionGen, currentSession != nil
-}
-
-// UpdateSessionCookie applies a cookie refresh to the matching session
-// generation.
-func UpdateSessionCookie(gen uint64, cookie string) error {
-	sessionMu.Lock()
-	defer sessionMu.Unlock()
-	if currentSession == nil || sessionGen != gen {
-		return ErrSessionStale
-	}
-
-	clone := cloneSession(currentSession)
-	clone.Cookie = cookie
-	if err := writeSession(clone); err != nil {
-		return err
-	}
-	currentSession = clone
-	return nil
-}
-
 func (c *Client) applyRefreshedCookies(setCookies []*http.Cookie, sentCookie string, authGen, sGen uint64, hasSession bool) {
 	if len(setCookies) == 0 || sentCookie == "" {
 		return

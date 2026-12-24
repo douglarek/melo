@@ -83,16 +83,6 @@ func (c *Client) httpDo(req *http.Request) (*http.Response, error) {
 	return hc.Do(req)
 }
 
-func (c *Client) httpTransport() http.RoundTripper {
-	c.mu.RLock()
-	hc := c.httpClient
-	c.mu.RUnlock()
-	if hc == nil {
-		return nil
-	}
-	return hc.Transport
-}
-
 // SetTestTransport replaces the client's HTTP transport for tests and returns
 // a function that restores the previous HTTP client.
 func (c *Client) SetTestTransport(rt http.RoundTripper) func() {
@@ -109,13 +99,6 @@ func (c *Client) SetTestTransport(rt http.RoundTripper) func() {
 	}
 }
 
-// SetLanguage sets the preferred language.
-func (c *Client) SetLanguage(lang string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.language = lang
-}
-
 func (c *Client) post(ctx context.Context, endpoint string, body map[string]any, q url.Values) ([]byte, error) {
 	return c.postWithClient(ctx, endpoint, body, q, nil, "")
 }
@@ -124,12 +107,6 @@ func (c *Client) post(ctx context.Context, endpoint string, body map[string]any,
 // and user agent. A nil override uses the WEB_REMIX client.
 func (c *Client) postWithClient(ctx context.Context, endpoint string, body map[string]any, q url.Values, clientOverride map[string]any, userAgent string) ([]byte, error) {
 	return c.postRequest(ctx, endpoint, body, q, clientOverride, userAgent, true)
-}
-
-// guestPost performs a request without the signed-in session: no cookie and
-// no Authorization, as a visitor of its own.
-func (c *Client) guestPost(ctx context.Context, endpoint string, body map[string]any) ([]byte, error) {
-	return c.postRequest(ctx, endpoint, body, nil, nil, "", false)
 }
 
 func (c *Client) postRequest(ctx context.Context, endpoint string, body map[string]any, q url.Values, clientOverride map[string]any, userAgent string, withAuth bool) ([]byte, error) {

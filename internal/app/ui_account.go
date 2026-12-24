@@ -406,6 +406,7 @@ func (a *app) signOut() {
 	a.libraryItems = nil
 	a.libraryLoading = false
 	a.liked = nil
+	a.likedSet = nil
 	a.likedLoading = false
 	a.playlists = map[string]*ytmusic.Playlist{}
 	a.playlistRefreshing = map[string]bool{}

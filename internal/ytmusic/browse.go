@@ -19,15 +19,6 @@ func (c *Client) BrowseExplore(ctx context.Context) ([]Section, error) {
 	return c.browseSections(ctx, "FEmusic_explore")
 }
 
-// BrowseCharts retrieves the charts for the region YouTube Music chooses.
-func (c *Client) BrowseCharts(ctx context.Context) ([]Section, error) {
-	page, err := c.BrowseChartsPage(ctx, "")
-	if err != nil {
-		return nil, err
-	}
-	return page.Sections, nil
-}
-
 // BrowseChartsPage retrieves the charts for country and the country menu.
 // An empty country keeps the region YouTube Music chooses.
 func (c *Client) BrowseChartsPage(ctx context.Context, country string) (*ChartsPage, error) {

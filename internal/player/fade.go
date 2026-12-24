@@ -53,12 +53,6 @@ func (f *fader) setGain(g float64) {
 	f.apply(time.Now())
 }
 
-func (f *fader) silent() bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.level(time.Now()) == 0
-}
-
 func (f *fader) fade(to float64, d time.Duration, done func()) {
 	f.mu.Lock()
 	now := time.Now()

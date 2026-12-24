@@ -79,6 +79,35 @@ func (a *app) cacheStateOf(id string) cacheState {
 	return cacheAbsent
 }
 
+// cacheBadgeStateOf reports a track's cache state for song-row badges without
+// issuing os.Stat per row. It keeps a snapshot of cached .mp4 IDs refreshed
+// once per cacheSig or Cache.AudioGen change.
+func (a *app) cacheBadgeStateOf(id string, sig uint64) cacheState {
+	if id == "" {
+		return cacheAbsent
+	}
+	a.cacheMu.Lock()
+	defer a.cacheMu.Unlock()
+	if a.cacheActive[id] != nil {
+		return cacheCaching
+	}
+	if a.pl != nil && a.pl.Cache != nil {
+		gen := a.pl.Cache.AudioGen()
+		if a.cacheAudioSet == nil || a.cacheAudioSig != sig || a.cacheAudioGen != gen {
+			a.cacheAudioSet = a.pl.Cache.CachedAudioIDs()
+			a.cacheAudioSig = sig
+			a.cacheAudioGen = gen
+		}
+		if _, ok := a.cacheAudioSet[id]; ok {
+			return cacheCached
+		}
+	}
+	if a.cacheQueued[id] {
+		return cacheWaiting
+	}
+	return cacheAbsent
+}
+
 // cacheTracks adds tracks to the cache queue, skipping the ones already
 // cached, already queued or downloading. It returns how many were added.
 func (a *app) cacheTracks(tracks []ytmusic.Track) int {
@@ -374,6 +403,9 @@ func (a *app) cancelCacheQueue() {
 // cacheChanged tells every song row the cache state moved, and updates the
 // system notification that names the songs being cached.
 func (a *app) cacheChanged() {
+	a.cacheMu.Lock()
+	a.cacheAudioSet = nil
+	a.cacheMu.Unlock()
 	if a.cacheSig != nil {
 		a.cacheSig.Update(func(n uint64) uint64 { return n + 1 })
 	}
@@ -444,6 +476,9 @@ func (a *app) syncCacheNotification() {
 // refreshCacheMarks repaints the cache marks, for audio that a playback
 // download finished behind the queue's back.
 func (a *app) refreshCacheMarks() {
+	a.cacheMu.Lock()
+	a.cacheAudioSet = nil
+	a.cacheMu.Unlock()
 	if a.cacheSig != nil {
 		a.cacheSig.Update(func(n uint64) uint64 { return n + 1 })
 	}
