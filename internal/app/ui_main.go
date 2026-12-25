@@ -1003,6 +1003,13 @@ func (a *app) mobileBottomNav(c *ui.Context) {
 				a.open(route{page: item.page})
 				a.touch()
 			})
+			if item.page == pageExplore {
+				// A small shortcut for the search-minded: hold Explore to
+				// put the cursor in the header's search field.
+				tab.OnLongPress(func() {
+					a.searchInput.Focus()
+				})
+			}
 			tab.Children(func() {
 				ui.Box().Style(style.Width(64), style.Height(32), style.Radius(16), style.Background(pillBg), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 					ui.Icon(item.icon).Style(style.Width(22), style.Height(22), style.TextColor(iconCol))

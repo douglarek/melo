@@ -77,6 +77,40 @@ func TestMobileHeaderKeepsAccountWithBack(t *testing.T) {
 	}
 }
 
+func TestMobileExploreTabLongPressFocusesSearch(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+
+	tab, ok := tt.Find(locales.Explore())
+	if !ok {
+		t.Fatal("the Explore tab is missing from the phone bottom bar")
+	}
+	fingerLongPress(tt, tab.Center())
+	if !a.searchInput.Focused() {
+		t.Fatal("holding the Explore tab did not focus the search input")
+	}
+	tt.Type("晴天")
+	if got := a.searchQuery.Peek(); got != "晴天" {
+		t.Fatalf("typing after holding Explore put %q in the search field, want %q", got, "晴天")
+	}
+}
+
+func TestMobileExploreTabTapStillNavigates(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+
+	tab, ok := tt.Find(locales.Explore())
+	if !ok {
+		t.Fatal("the Explore tab is missing from the phone bottom bar")
+	}
+	fingerTap(tt, tab.Center())
+	if a.route.page != pageExplore {
+		t.Fatalf("tapping Explore went to %v, want pageExplore", a.route.page)
+	}
+}
+
 func TestMobileBackButton(t *testing.T) {
 	a := newTestApp(t)
 	a.route = route{page: pageExplore}
