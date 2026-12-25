@@ -32,7 +32,13 @@ func (a *app) setupMediaKeys() {
 				if cur := a.pl.Current(); cur != nil {
 					a.toggleLike(*cur)
 					a.likeChanged()
-					a.publishNowPlaying()
+				}
+			})
+		})
+		mediasession.OnWidgetAction(func() {
+			a.post(func() {
+				if a.widgetsReady {
+					a.applyPendingWidgetAction()
 				}
 			})
 		})
@@ -98,6 +104,34 @@ func (a *app) syncWidgets(cur *ytmusic.Track, art []byte, artURL string, playing
 		DurationMs: durMs,
 		PositionMs: posMs,
 	})
+}
+
+// applyPendingWidgetAction runs the control a home-screen widget tapped
+// while Melo was not running. The widget restores the player session first,
+// and boot waits for the saved account session so playback can resolve.
+func (a *app) applyPendingWidgetAction() {
+	if a.widgets == nil || a.pl == nil {
+		return
+	}
+	action, err := a.widgets.TakePendingAction()
+	if err != nil || action == "" {
+		return
+	}
+	switch action {
+	case "play":
+		a.pl.Play()
+	case "pause":
+		a.pl.Pause()
+	case "next":
+		a.pl.Next()
+	case "previous":
+		a.pl.Prev()
+	case "like":
+		if cur := a.pl.Current(); cur != nil {
+			a.toggleLike(*cur)
+			a.likeChanged()
+		}
+	}
 }
 
 func (a *app) handleMediaCommand(cmd mygo.MediaCommand, pos time.Duration) {

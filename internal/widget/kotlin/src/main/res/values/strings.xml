@@ -5,4 +5,5 @@
     <string name="melo_widget_square_label">Melo 2×2</string>
     <string name="melo_widget_empty_title">Melo</string>
     <string name="melo_widget_empty_artist">Tap to play music</string>
+    <string name="melo_widget_restoring">Restoring playback…</string>
 </resources>

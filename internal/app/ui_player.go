@@ -144,7 +144,7 @@ func (a *app) playerBar() {
 				likeBtn := ui.Box().Key("player-like-btn").Label(likeLabel).Style(s.Width(28), s.Height(28), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.NoShrink(true), s.Hover(s.Background(p.hover)))
 				likeBtn.OnClick(func() {
 					a.toggleLike(*cur)
-					a.touch()
+					a.likeChanged()
 				})
 				likeBtn.Children(func() {
 					if liked {

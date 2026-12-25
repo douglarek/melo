@@ -1704,6 +1704,9 @@ func (a *app) likeChanged() {
 	if a.route.page == pageLiked || a.route.id == "LM" {
 		a.touch()
 	}
+	if a.pl != nil {
+		a.publishNowPlaying()
+	}
 }
 
 func albumCardType(typ string) string {

@@ -17,27 +17,48 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.widget.RemoteViews
+import dev.mygo.HostImpl
 import dev.mygo.PluginHost
+import java.io.File
 
 fun makeWidgets(): Widgets = AndroidWidgets()
 
 private class AndroidWidgets : Widgets {
     override fun update(state: State) {
         val ctx = PluginHost.context
-        WidgetStore.save(state)
+        WidgetStore.save(ctx, state)
         WidgetRenderer.updateAll(ctx)
     }
 
     override fun clear() {
         val ctx = PluginHost.context
-        WidgetStore.clear()
+        WidgetStore.clear(ctx)
         WidgetRenderer.updateAll(ctx)
     }
+
+    override fun takePendingAction(): String = WidgetStore.takePendingAction(PluginHost.context)
 }
 
 internal object WidgetStore {
+    private const val PREFS = "melo_widget"
+    private const val KEY_TITLE = "title"
+    private const val KEY_ARTIST = "artist"
+    private const val KEY_PLAYING = "playing"
+    private const val KEY_LIKED = "liked"
+    private const val KEY_DURATION_MS = "durationMs"
+    private const val KEY_POSITION_MS = "positionMs"
+    private const val KEY_HAS_ARTWORK = "hasArtwork"
+    private const val KEY_PENDING_ACTION = "pendingAction"
+    private const val ARTWORK_FILE = "melo_widget_cover"
+
     @Volatile
     var current: State? = null
+        private set
+
+    // Whether Go has written the current state in this process, rather than
+    // this object restoring it from disk after the process died.
+    @Volatile
+    var live: Boolean = false
         private set
 
     @Volatile
@@ -59,24 +80,31 @@ internal object WidgetStore {
         else -> lastRoundedSquare
     }
 
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
     @Synchronized
-    fun save(state: State) {
+    fun save(context: Context, state: State) {
         current = state
+        live = true
         val bytes = state.artwork
+        val prevArt = lastArtworkBytes
+        val artworkChanged = prevArt == null || !prevArt.contentEquals(bytes)
+        if (artworkChanged) {
+            applyArtwork(bytes)
+        }
+        persist(context, state, artworkChanged)
+    }
+
+    private fun applyArtwork(bytes: ByteArray) {
+        lastArtworkBytes = bytes.copyOf()
         if (bytes.isEmpty()) {
             coverBitmap = null
-            lastArtworkBytes = null
             lastRoundedSmall = null
             lastRoundedMedium = null
             lastRoundedSquare = null
             tintColor = Color.rgb(28, 28, 34)
             return
         }
-        val prevArt = lastArtworkBytes
-        if (prevArt != null && prevArt.contentEquals(bytes) && coverBitmap != null) {
-            return
-        }
-        lastArtworkBytes = bytes.copyOf()
         val bmp = decodeDownsampled(bytes, 384)
         coverBitmap = bmp
         val tint = if (bmp != null) computeTonalBg(bmp) else Color.rgb(28, 28, 34)
@@ -93,14 +121,93 @@ internal object WidgetStore {
     }
 
     @Synchronized
-    fun clear() {
+    fun load(context: Context): State? {
+        current?.let { return it }
+        val p = prefs(context)
+        val title = p.getString(KEY_TITLE, null) ?: return null
+        val artwork = if (p.getBoolean(KEY_HAS_ARTWORK, false)) {
+            runCatching { File(context.filesDir, ARTWORK_FILE).readBytes() }.getOrDefault(ByteArray(0))
+        } else {
+            ByteArray(0)
+        }
+        val state = State(
+            title = title,
+            artist = p.getString(KEY_ARTIST, "").orEmpty(),
+            artwork = artwork,
+            playing = p.getBoolean(KEY_PLAYING, false),
+            liked = p.getBoolean(KEY_LIKED, false),
+            durationMs = p.getLong(KEY_DURATION_MS, 0L),
+            positionMs = p.getLong(KEY_POSITION_MS, 0L),
+        )
+        current = state
+        live = false
+        applyArtwork(artwork)
+        return state
+    }
+
+    @Synchronized
+    fun clear(context: Context) {
         current = null
+        live = false
         coverBitmap = null
         lastArtworkBytes = null
         lastRoundedSmall = null
         lastRoundedMedium = null
         lastRoundedSquare = null
         tintColor = Color.rgb(28, 28, 34)
+        runCatching { prefs(context).edit().clear().apply() }
+        runCatching { File(context.filesDir, ARTWORK_FILE).delete() }
+    }
+
+    private fun persist(context: Context, state: State, artworkChanged: Boolean) {
+        if (artworkChanged) {
+            val file = File(context.filesDir, ARTWORK_FILE)
+            runCatching {
+                if (state.artwork.isEmpty()) {
+                    file.delete()
+                } else {
+                    val tmp = File(context.filesDir, "$ARTWORK_FILE.tmp")
+                    tmp.writeBytes(state.artwork)
+                    if (!tmp.renameTo(file)) {
+                        tmp.copyTo(file, overwrite = true)
+                        tmp.delete()
+                    }
+                }
+            }
+        }
+        prefs(context).edit()
+            .putString(KEY_TITLE, state.title)
+            .putString(KEY_ARTIST, state.artist)
+            .putBoolean(KEY_PLAYING, state.playing)
+            .putBoolean(KEY_LIKED, state.liked)
+            .putLong(KEY_DURATION_MS, state.durationMs)
+            .putLong(KEY_POSITION_MS, state.positionMs)
+            .putBoolean(KEY_HAS_ARTWORK, state.artwork.isNotEmpty())
+            .apply()
+    }
+
+    @Synchronized
+    fun queueAction(context: Context, action: String) {
+        val name = action.substringAfterLast('.').lowercase()
+        if (name !in setOf("play", "pause", "next", "previous", "like")) {
+            return
+        }
+        prefs(context).edit().putString(KEY_PENDING_ACTION, name).apply()
+    }
+
+    @Synchronized
+    fun takePendingAction(context: Context): String {
+        val p = prefs(context)
+        val action = p.getString(KEY_PENDING_ACTION, "").orEmpty()
+        if (action.isNotEmpty()) {
+            p.edit().remove(KEY_PENDING_ACTION).apply()
+        }
+        return action
+    }
+
+    @Synchronized
+    fun clearPendingAction(context: Context) {
+        prefs(context).edit().remove(KEY_PENDING_ACTION).apply()
     }
 
     private fun decodeDownsampled(bytes: ByteArray, maxPx: Int): Bitmap? = runCatching {
@@ -155,6 +262,7 @@ internal object WidgetRenderer {
     internal const val SERVICE_CLASS = "dev.mygo.MediaPlaybackService"
     internal const val ACTIVITY_CLASS = "dev.mygo.MyGoActivity"
 
+    internal const val ACTION_START = "dev.mygo.mediasession.START"
     internal const val ACTION_PLAY = "dev.mygo.mediasession.PLAY"
     internal const val ACTION_PAUSE = "dev.mygo.mediasession.PAUSE"
     internal const val ACTION_NEXT = "dev.mygo.mediasession.NEXT"
@@ -177,6 +285,7 @@ internal object WidgetRenderer {
     ) {
         val ids = mgr.getAppWidgetIds(ComponentName(context, provider))
         if (ids.isEmpty()) return
+        WidgetStore.load(context)
         val views = buildViews(context, layoutId, kind)
         for (id in ids) {
             mgr.updateAppWidget(id, views)
@@ -285,22 +394,53 @@ internal object WidgetRenderer {
 }
 
 /**
- * Routes home-screen widget button taps. When no track is loaded in memory
- * (for example after process death), it opens Melo instead of starting
- * MediaPlaybackService without a notification, which crashes on Android 12+.
+ * Routes home-screen widget button taps. After process death, the last state
+ * comes from disk and the player is restored headlessly; a control tapped in
+ * that state is queued for Go to run once the session is back. With Go
+ * already alive, the media service handles the action directly.
  */
 class MeloWidgetActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
+        WidgetStore.load(context)
         if (WidgetStore.current == null) {
-            runCatching { context.startActivity(WidgetRenderer.openAppIntent(context)) }
+            openApp(context)
             return
         }
+        if (WidgetStore.live) {
+            // Go is in this process: the media service's usual command path
+            // reaches the player without involving the activity.
+            WidgetStore.clearPendingAction(context)
+            if (!startService(context, action)) {
+                openApp(context)
+            }
+            return
+        }
+        // The process is cold. Keep the pending control across the restore,
+        // wake Go without an activity, and start a foreground service with a
+        // short placeholder notification so Android does not reject the
+        // widget's service start while Go is still starting.
+        WidgetStore.queueAction(context, action)
+        val started = runCatching {
+            HostImpl.startHeadless(context)
+            startService(context, WidgetRenderer.ACTION_START)
+        }.getOrDefault(false)
+        if (!started) {
+            WidgetStore.clearPendingAction(context)
+            openApp(context)
+        }
+    }
+
+    private fun startService(context: Context, action: String): Boolean = runCatching {
         val serviceIntent = Intent().apply {
             setClassName(context, WidgetRenderer.SERVICE_CLASS)
             this.action = action
         }
-        runCatching { context.startForegroundService(serviceIntent) }
+        context.startForegroundService(serviceIntent)
+    }.isSuccess
+
+    private fun openApp(context: Context) {
+        runCatching { context.startActivity(WidgetRenderer.openAppIntent(context)) }
     }
 }
 

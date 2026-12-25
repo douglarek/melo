@@ -264,6 +264,7 @@ type app struct {
 	mediaLiked        bool
 	widgets           widget.Widgets
 	widgetInitDone    bool
+	widgetsReady      bool
 	widgetTrackID     string
 	widgetArtwork     string
 	widgetPlaying     bool
@@ -699,6 +700,13 @@ func (a *app) boot() {
 				prof = p
 			}
 		}
+		// A home-screen widget may have queued a play/pause/like control
+		// while the process was gone. Run it only now that the player
+		// session and account are both restored.
+		a.post(func() {
+			a.widgetsReady = true
+			a.applyPendingWidgetAction()
+		})
 
 		// Load home sections
 		home, _ := ytmusic.DefaultClient.BrowseHome(ctx)

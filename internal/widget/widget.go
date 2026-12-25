@@ -18,4 +18,7 @@ type State struct {
 type Widgets interface {
 	Update(state State) error
 	Clear() error
+	// TakePendingAction returns and clears the control a home-screen widget
+	// queued while the app was not running. It is empty when there is none.
+	TakePendingAction() (string, error)
 }

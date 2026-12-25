@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo"
 )
 
-func TestAndroidPlaybackServiceStopsWithTask(t *testing.T) {
+func TestAndroidPlaybackServiceReceivesTaskRemoval(t *testing.T) {
 	data, err := os.ReadFile("mygo-plugin.json")
 	if err != nil {
 		t.Fatal(err)
@@ -30,9 +30,12 @@ func TestAndroidPlaybackServiceStopsWithTask(t *testing.T) {
 			continue
 		}
 		if strings.Contains(entry, `android:stopWithTask="true"`) {
-			return
+			t.Fatalf("the media playback service must receive onTaskRemoved to release its notification and session: %s", entry)
 		}
-		t.Fatalf("the media playback service should stop with its task: %s", entry)
+		if !strings.Contains(entry, `android:stopWithTask="false"`) {
+			t.Fatalf("the media playback service should keep its task-removal callback: %s", entry)
+		}
+		return
 	}
 	t.Fatal("the media playback service is not declared in mygo-plugin.json")
 }

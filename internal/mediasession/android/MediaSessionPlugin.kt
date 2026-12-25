@@ -79,6 +79,7 @@ internal object MediaPlayback {
     private const val PLUGIN = "mediasession"
     private const val MAX_ARTWORK_PX = 512
     private const val WAKE_LOCK_TIMEOUT_MS = 4L * 60L * 60L * 1000L
+    private const val RESTORING_TIMEOUT_MS = 15_000L
     private const val ACTION_CUSTOM_LIKE = "dev.mygo.mediasession.TOGGLE_LIKE"
 
     private var app: Context? = null
@@ -298,8 +299,12 @@ internal object MediaPlayback {
 
     fun onServiceStarted(service: Service) {
         serviceStarted = true
-        val notification = buildNotification(service)
-        if (!hasTrack || notification == null) {
+        // A home-screen widget may start playback while Go is still restoring
+        // the saved player session. Keep the foreground service alive with a
+        // placeholder until Set replaces it with the real media notification.
+        val notification = buildNotification(service) ?: buildPendingNotification(service)
+        if (notification == null) {
+            serviceStarted = false
             service.stopSelf()
             return
         }
@@ -313,14 +318,22 @@ internal object MediaPlayback {
             serviceStarted = false
             Log.w(TAG, "mediasession: startForeground: ${e.message}")
             service.stopSelf()
+            return
+        }
+        if (!hasTrack) {
+            mainHandler.postDelayed({
+                if (!hasTrack) {
+                    service.stopSelf()
+                }
+            }, RESTORING_TIMEOUT_MS)
         }
     }
 
     fun onServiceDestroyed() {
         if (hasTrack) {
             command("pause")
-            clear()
         }
+        clear()
         serviceStarted = false
     }
 
@@ -339,6 +352,7 @@ internal object MediaPlayback {
 
     private fun publishPlaybackState() {
         val s = session ?: return
+        val ctx = app ?: return
         val actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
             PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or
             PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or
@@ -349,7 +363,7 @@ internal object MediaPlayback {
                 PlaybackState.CustomAction.Builder(
                     ACTION_CUSTOM_LIKE,
                     if (liked) labelUnlike else labelLike,
-                    if (liked) android.R.drawable.btn_star_big_on else android.R.drawable.btn_star_big_off, // Android CustomAction requires drawable resId
+                    likeIcon(ctx, liked),
                 ).build(),
             )
             .setState(
@@ -607,6 +621,45 @@ internal object MediaPlayback {
         return b.build()
     }
 
+    /**
+     * PlaybackState.CustomAction takes a drawable resource id, not an Icon.
+     * Use Melo's heart vectors from the widget module (merged into the app's
+     * resources) and fall back to the system icons only if they are absent.
+     */
+    private fun likeIcon(ctx: Context, liked: Boolean): Int {
+        val name = if (liked) "ic_melo_heart_fill" else "ic_melo_heart"
+        val id = ctx.resources.getIdentifier(name, "drawable", ctx.packageName)
+        if (id != 0) {
+            return id
+        }
+        return if (liked) android.R.drawable.btn_star_big_on else android.R.drawable.btn_star_big_off
+    }
+
+    /** A neutral foreground notification while a cold widget action resumes. */
+    private fun buildPendingNotification(ctx: Context): Notification? {
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return null
+        if (nm.getNotificationChannel(CHANNEL) == null) {
+            val name = ctx.applicationInfo.loadLabel(ctx.packageManager).toString()
+            val channel = NotificationChannel(CHANNEL, name, NotificationManager.IMPORTANCE_LOW)
+            channel.description = "Melo playback controls"
+            channel.setShowBadge(false)
+            nm.createNotificationChannel(channel)
+        }
+        val restoringId = ctx.resources.getIdentifier("melo_widget_restoring", "string", ctx.packageName)
+        val text = if (restoringId != 0) ctx.getString(restoringId) else ""
+        return Notification.Builder(ctx, CHANNEL)
+            .setSmallIcon(notificationSmallIcon(ctx))
+            .setContentTitle(ctx.applicationInfo.loadLabel(ctx.packageManager).toString())
+            .setContentText(text)
+            .setContentIntent(openAppIntent(ctx))
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+            .setShowWhen(false)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .build()
+    }
+
     private fun actionIcon(ctx: Context, kind: String): Icon {
         actionIcons[kind]?.let { return it }
         val size = maxOf(64, (ctx.resources.displayMetrics.density * 24).toInt())
@@ -743,6 +796,7 @@ class MediaPlaybackService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         MediaPlayback.init(applicationContext)
         when (intent?.action) {
+            ACTION_START -> PluginHost.emit("mediasession", "widgetAction", null)
             ACTION_PLAY -> MediaPlayback.command("play")
             ACTION_PAUSE -> MediaPlayback.command("pause")
             ACTION_NEXT -> MediaPlayback.command("next")
@@ -754,20 +808,22 @@ class MediaPlaybackService : Service() {
     }
 
     /**
-     * stopWithTask normally stops the service without calling this; Android
-     * builds that still deliver the callback get the same cleanup here.
-     * Swiping the app's task away is the user ending it, not a request to
-     * keep a headless playback service alive.
+     * The service declares stopWithTask="false" so Android delivers this
+     * callback instead of silently stopping the service without cleanup.
+     * Swiping the app's task away is the user ending it: pause playback,
+     * release the MediaSession and remove the foreground notification.
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
         MediaPlayback.command("pause")
         MediaPlayback.clear()
+        stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
         MediaPlayback.onServiceDestroyed()
+        stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
 }

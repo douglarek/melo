@@ -142,6 +142,17 @@ func OnLike(fn func()) (off func()) {
 	})
 }
 
+// OnWidgetAction reports that Android started the playback service from a
+// home-screen widget with a control queued while the app was not running.
+func OnWidgetAction(fn func()) (off func()) {
+	if !Available() || fn == nil {
+		return func() {}
+	}
+	return mygo.Native(pluginID).On("widgetAction", func([]byte) {
+		fn()
+	})
+}
+
 type commandEvent struct {
 	Command    string `json:"command"`
 	PositionMs int64  `json:"positionMs"`
