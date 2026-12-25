@@ -279,6 +279,56 @@ func (p *Player) QueueView() ([]ytmusic.Track, int) {
 	return tracks, p.at
 }
 
+// MoveQueueRows moves the upcoming rows at the given indexes of the playback
+// order before index to, as a list's drag reorder does. Only rows after the
+// current track move: history and the current track keep their places. A drop
+// above the current track lands first in the upcoming part. It reports
+// whether the order changed.
+func (p *Player) MoveQueueRows(rows []int, to int) bool {
+	p.mu.Lock()
+	n := len(p.order)
+	first := max(p.at+1, 0)
+	if n == 0 || len(rows) == 0 || to < 0 || to > n {
+		p.mu.Unlock()
+		return false
+	}
+	if to < first {
+		to = first
+	}
+	taken := make([]bool, n)
+	for _, r := range rows {
+		if r < first || r >= n || taken[r] {
+			p.mu.Unlock()
+			return false
+		}
+		taken[r] = true
+	}
+	moved := make([]int, 0, len(rows))
+	rest := make([]int, 0, n)
+	for i, idx := range p.order {
+		if taken[i] {
+			moved = append(moved, idx)
+		} else {
+			rest = append(rest, idx)
+		}
+	}
+	at := to
+	for _, r := range rows {
+		if r < to {
+			at--
+		}
+	}
+	order := slices.Insert(rest, at, moved...)
+	if slices.Equal(order, p.order) {
+		p.mu.Unlock()
+		return false
+	}
+	p.order = order
+	p.mu.Unlock()
+	p.changed()
+	return true
+}
+
 // PlayAt jumps to the track at index in the playback order.
 func (p *Player) PlayAt(index int) {
 	p.mu.Lock()

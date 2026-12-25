@@ -796,6 +796,127 @@ func TestPlayerQueueViewAndPlayAt(t *testing.T) {
 	}
 }
 
+func queueIDs(tracks []ytmusic.Track) []string {
+	ids := make([]string, len(tracks))
+	for i, track := range tracks {
+		ids[i] = track.ID
+	}
+	return ids
+}
+
+func TestMoveQueueRowsReordersOnlyUpcomingTracks(t *testing.T) {
+	p := newTestPlayer(t)
+	p.SetQueue([]ytmusic.Track{{ID: "v0"}, {ID: "v1"}, {ID: "v2"}, {ID: "v3"}, {ID: "v4"}, {ID: "v5"}}, 2)
+
+	if !p.MoveQueueRows([]int{5}, 3) {
+		t.Fatal("moving an upcoming row was refused")
+	}
+	view, at := p.QueueView()
+	want := []string{"v0", "v1", "v2", "v5", "v3", "v4"}
+	if got := queueIDs(view); !slices.Equal(got, want) || at != 2 {
+		t.Fatalf("queue = %v at %d, want %v at 2", got, at, want)
+	}
+	if cur := p.Current(); cur == nil || cur.ID != "v2" {
+		t.Fatalf("current = %+v, want v2", cur)
+	}
+	p.Next()
+	if cur := p.Current(); cur == nil || cur.ID != "v5" {
+		t.Fatalf("next after the move = %+v, want v5", cur)
+	}
+}
+
+func TestMoveQueueRowsDropsAboveCurrentAsNext(t *testing.T) {
+	p := newTestPlayer(t)
+	p.SetQueue([]ytmusic.Track{{ID: "v0"}, {ID: "v1"}, {ID: "v2"}, {ID: "v3"}, {ID: "v4"}}, 2)
+
+	if !p.MoveQueueRows([]int{4}, 0) {
+		t.Fatal("a drop above the current track was refused")
+	}
+	view, at := p.QueueView()
+	want := []string{"v0", "v1", "v2", "v4", "v3"}
+	if got := queueIDs(view); !slices.Equal(got, want) || at != 2 {
+		t.Fatalf("queue = %v at %d, want %v at 2", got, at, want)
+	}
+}
+
+func TestMoveQueueRowsKeepsSeveralRowsInOrder(t *testing.T) {
+	p := newTestPlayer(t)
+	p.SetQueue([]ytmusic.Track{{ID: "v0"}, {ID: "v1"}, {ID: "v2"}, {ID: "v3"}, {ID: "v4"}, {ID: "v5"}}, 2)
+
+	if !p.MoveQueueRows([]int{4, 5}, 3) {
+		t.Fatal("moving several upcoming rows was refused")
+	}
+	view, at := p.QueueView()
+	want := []string{"v0", "v1", "v2", "v4", "v5", "v3"}
+	if got := queueIDs(view); !slices.Equal(got, want) || at != 2 {
+		t.Fatalf("queue = %v at %d, want %v at 2", got, at, want)
+	}
+}
+
+func TestMoveQueueRowsRejectsInvalidMoves(t *testing.T) {
+	p := newTestPlayer(t)
+	p.SetQueue([]ytmusic.Track{{ID: "v0"}, {ID: "v1"}, {ID: "v2"}, {ID: "v3"}, {ID: "v4"}}, 2)
+	before, beforeAt := p.QueueView()
+
+	tests := []struct {
+		name string
+		rows []int
+		to   int
+	}{
+		{"history", []int{1}, 3},
+		{"current", []int{2}, 3},
+		{"negative target", []int{4}, -1},
+		{"past the end", []int{4}, 6},
+		{"duplicate rows", []int{3, 3}, 4},
+		{"row past the end", []int{5}, 3},
+		{"dropped where it is", []int{4}, 4},
+		{"no rows", nil, 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if p.MoveQueueRows(tt.rows, tt.to) {
+				t.Fatalf("MoveQueueRows(%v, %d) reported a change", tt.rows, tt.to)
+			}
+		})
+	}
+
+	after, at := p.QueueView()
+	if !slices.Equal(queueIDs(after), queueIDs(before)) || at != beforeAt {
+		t.Fatalf("invalid moves changed the queue: %v at %d", queueIDs(after), at)
+	}
+}
+
+func TestPlayerSessionKeepsMovedQueueOrder(t *testing.T) {
+	p := newTestPlayer(t)
+	p.SetQueue([]ytmusic.Track{{ID: "v0"}, {ID: "v1"}, {ID: "v2"}, {ID: "v3"}, {ID: "v4"}, {ID: "v5"}}, 2)
+	p.SetShuffle(true)
+	before, at := p.QueueView()
+	last := len(before) - 1
+	moved := before[last].ID
+	if !p.MoveQueueRows([]int{last}, at+1) {
+		t.Fatal("moving the last row in shuffle order was refused")
+	}
+	after, afterAt := p.QueueView()
+	ids := queueIDs(after)
+	if afterAt != at || len(ids) != len(before) || ids[at+1] != moved {
+		t.Fatalf("shuffled queue after move = %v at %d, want %q at %d", ids, afterAt, moved, at+1)
+	}
+
+	session, ok := p.Session()
+	if !ok {
+		t.Fatal("expected a session")
+	}
+	p2 := newTestPlayer(t)
+	p2.Restore(session)
+	restored, restoredAt := p2.QueueView()
+	if !slices.Equal(queueIDs(restored), ids) || restoredAt != at {
+		t.Fatalf("restored queue = %v at %d, want %v at %d", queueIDs(restored), restoredAt, ids, at)
+	}
+	if cur, want := p2.Current(), p.Current(); cur == nil || want == nil || cur.ID != want.ID {
+		t.Fatalf("restored current = %+v, want %+v", cur, want)
+	}
+}
+
 func TestPlayerFillsResolvedDuration(t *testing.T) {
 	p := newTestPlayer(t)
 	p.Resolve = func(ctx context.Context, track ytmusic.Track) (*ytmusic.StreamInfo, error) {

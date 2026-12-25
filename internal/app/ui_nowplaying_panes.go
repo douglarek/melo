@@ -153,10 +153,18 @@ func (a *app) npQueuePane() {
 	}
 	// A list builds the rows that show, so a queue of hundreds of songs
 	// costs what a pane of them costs: the old column built every row.
-	list := ui.List(indexTracks(tracks), func(it indexedTrack) int { return it.i }, func(it indexedTrack, _ ui.ListRow) {
-		a.npTrackRow(fmt.Sprintf("np-queue-%d", it.i), it.t, it.i == at, true, func() {
+	list := ui.List(indexTracks(tracks), func(it indexedTrack) int { return it.i }, func(it indexedTrack, row ui.ListRow) {
+		// The menu lives on the list's row, which is also its drag source:
+		// holding it still opens the menu, holding and moving reorders it.
+		row.Element().ContextMenu(a.trackMenuInQueue(it.t))
+		a.npTrackRow(fmt.Sprintf("np-queue-%d", it.i), it.t, it.i == at, func() {
 			a.pl.PlayAt(it.i)
 		})
+	})
+	list.Reorder(func(rows []int, to int) {
+		if a.pl.MoveQueueRows(rows, to) {
+			a.touch()
+		}
 	})
 	list.RowHeight(npQueueRowHeight)
 	list.KeyboardDismiss()
@@ -166,13 +174,8 @@ func (a *app) npQueuePane() {
 
 // npTrackRow is a row of a pane's list: its cover, what it is, and how long
 // it runs.
-func (a *app) npTrackRow(key string, t ytmusic.Track, playing bool, inQueue bool, onClick func()) {
+func (a *app) npTrackRow(key string, t ytmusic.Track, playing bool, onClick func()) ui.Element {
 	row := ui.Row().Key(key).Style(s.Width(s.Fill), s.Height(56), s.Radius(10), s.Padding(0, 10), s.Align(s.Center), s.Gap(12), s.Cursor(s.CursorPointer)).Unselectable()
-	if inQueue {
-		row.ContextMenu(a.trackMenuInQueue(t))
-	} else {
-		row.ContextMenu(a.trackMenu(t))
-	}
 	if playing {
 		row.Style(s.Background(npWhite.Alpha(0.12)))
 	} else {
@@ -212,6 +215,7 @@ func (a *app) npTrackRow(key string, t ytmusic.Track, playing bool, inQueue bool
 			ui.Text(t.DurationString()).Style(s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(npWhite.Alpha(0.4)))
 		}
 	})
+	return row
 }
 
 // npRelatedPane shows what to play next, beside what plays: tracks you may
@@ -266,9 +270,9 @@ func (a *app) npRelatedPane(paneW float32) {
 					for i := range tracks {
 						idx := i
 						tr := tracks[i]
-						a.npTrackRow(fmt.Sprintf("np-related-track-%d", idx), tr, false, false, func() {
+						a.npTrackRow(fmt.Sprintf("np-related-track-%d", idx), tr, false, func() {
 							a.playTrackNow(tr)
-						})
+						}).ContextMenu(a.trackMenu(tr))
 					}
 				})
 			}
