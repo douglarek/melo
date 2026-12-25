@@ -7,6 +7,13 @@ import (
 	"github.com/egoist/mygo"
 
 	"github.com/douglarek/melo/internal/ytmusic"
+	"github.com/douglarek/melo/locales"
+)
+
+const (
+	notificationActionPrevious = "previous"
+	notificationActionToggle   = "toggle"
+	notificationActionNext     = "next"
 )
 
 func (a *app) maybeNotifyTrack(t *ytmusic.Track) {
@@ -43,6 +50,9 @@ func (a *app) notifyTrack(t *ytmusic.Track, seq int64) {
 		a.showFromNotification()
 		n.Close()
 	})
+	n.OnAction(func(action string) {
+		a.post(func() { a.handleTrackNotificationAction(action) })
+	})
 	_ = n.Show()
 }
 
@@ -62,6 +72,38 @@ func (a *app) notificationOptions(t *ytmusic.Track, cover []byte) mygo.Notificat
 		Body:   t.ArtistNames(),
 		Image:  cover,
 		Silent: true,
+		Actions: []mygo.NotificationAction{
+			{ID: notificationActionPrevious, Title: locales.Previous()},
+			{ID: notificationActionToggle, Title: a.notificationToggleLabel()},
+			{ID: notificationActionNext, Title: locales.Next()},
+		},
+	}
+}
+
+func (a *app) notificationToggleLabel() string {
+	if a.pl != nil && (a.pl.Playing() || a.pl.PendingPlay()) {
+		return locales.Pause()
+	}
+	return locales.Play()
+}
+
+func (a *app) handleTrackNotificationAction(action string) {
+	switch action {
+	case notificationActionPrevious:
+		a.playerPrev()
+	case notificationActionToggle:
+		a.togglePlayback()
+	case notificationActionNext:
+		a.playerNext()
+	default:
+		return
+	}
+	// Tapping an action removes its notification. If playback is still on,
+	// bring one back for the new track (or the state after a replay), without
+	// waiting for the next track change.
+	a.notifyTrackID = ""
+	if cur := a.pl.Current(); cur != nil {
+		a.maybeNotifyTrack(cur)
 	}
 }
 
