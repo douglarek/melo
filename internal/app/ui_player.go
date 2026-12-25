@@ -125,7 +125,7 @@ func (a *app) playerBar() {
 				})
 
 				// Title & Artist
-				info := ui.Column().Style(s.Shrink(1), s.MinWidth(0), s.Gap(2)).ContextMenu(a.trackMenu(*cur))
+				info := ui.Column().Style(s.Shrink(1), s.MinWidth(0), s.Gap(2)).Unselectable().ContextMenu(a.trackMenu(*cur))
 				info.Children(func() {
 					titleText := ui.Text(cur.Title).Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(p.text), s.Cursor(s.CursorPointer), s.SingleLine(true)).Tooltip(cur.Title)
 					titleText.OnClick(func() {

@@ -811,7 +811,7 @@ func cardGridLayout(available float32, narrow bool, gap float32) (int, float32) 
 func (a *app) renderCardAt(item ytmusic.CardItem, loadArt bool, width float32) {
 	p := a.pal
 
-	card := ui.Column().Style(style.Width(width), style.Gap(8), style.Cursor(style.CursorPointer)).ContextMenu(a.cardMenu(item))
+	card := ui.Column().Style(style.Width(width), style.Gap(8), style.Cursor(style.CursorPointer)).Unselectable().ContextMenu(a.cardMenu(item))
 	card.OnClick(func() {
 		a.openCard(item)
 		a.touch()
@@ -1548,7 +1548,7 @@ func (a *app) renderTrackRow(tracks []ytmusic.Track, idx int, cur *ytmusic.Track
 		a.playListFromPage(tracks, idx)
 		a.touch()
 	}
-	row := ui.Row().Key(fmt.Sprintf("track-%s-%d", t.ID, idx)).Style(style.Width(style.Fill), style.Height(52), style.Radius(8), style.Padding(0, 12), style.Align(style.Center), style.Gap(14), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover))).ContextMenu(a.trackMenuWithList(t, playList, a.trackListPlayLabel()))
+	row := ui.Row().Key(fmt.Sprintf("track-%s-%d", t.ID, idx)).Style(style.Width(style.Fill), style.Height(52), style.Radius(8), style.Padding(0, 12), style.Align(style.Center), style.Gap(14), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover))).Unselectable().ContextMenu(a.trackMenuWithList(t, playList, a.trackListPlayLabel()))
 	row.OnClick(func() {
 		a.playTracksFromPage(tracks, idx)
 		a.touch()

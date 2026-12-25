@@ -368,7 +368,7 @@ func (a *app) sidebarPlaylist(key, label string, active bool, open, play, cache 
 	if !active {
 		attrs = append(attrs, style.Hover(style.Background(p.hover)))
 	}
-	b := ui.Row().Key(key).Style(attrs...).ContextMenu(a.playlistMenu(label, play, cache))
+	b := ui.Row().Key(key).Style(attrs...).Unselectable().ContextMenu(a.playlistMenu(label, play, cache))
 	b.OnClick(func() {
 		open()
 		a.touch()

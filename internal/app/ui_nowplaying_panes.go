@@ -167,7 +167,7 @@ func (a *app) npQueuePane() {
 // npTrackRow is a row of a pane's list: its cover, what it is, and how long
 // it runs.
 func (a *app) npTrackRow(key string, t ytmusic.Track, playing bool, inQueue bool, onClick func()) {
-	row := ui.Row().Key(key).Style(s.Width(s.Fill), s.Height(56), s.Radius(10), s.Padding(0, 10), s.Align(s.Center), s.Gap(12), s.Cursor(s.CursorPointer))
+	row := ui.Row().Key(key).Style(s.Width(s.Fill), s.Height(56), s.Radius(10), s.Padding(0, 10), s.Align(s.Center), s.Gap(12), s.Cursor(s.CursorPointer)).Unselectable()
 	if inQueue {
 		row.ContextMenu(a.trackMenuInQueue(t))
 	} else {
@@ -309,7 +309,7 @@ func (a *app) npRelatedCards(items []ytmusic.CardItem, paneW float32) {
 }
 
 func (a *app) npRelatedCard(key string, item ytmusic.CardItem, width float32) {
-	card := ui.Column().Key(key).Style(s.Width(width), s.Gap(8), s.Cursor(s.CursorPointer)).ContextMenu(a.cardMenu(item))
+	card := ui.Column().Key(key).Style(s.Width(width), s.Gap(8), s.Cursor(s.CursorPointer)).Unselectable().ContextMenu(a.cardMenu(item))
 	card.OnClick(func() {
 		a.closeNowPlaying()
 		a.openCard(item)
