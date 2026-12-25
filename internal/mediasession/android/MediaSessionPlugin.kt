@@ -23,11 +23,8 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaMetadata
-import android.media.browse.MediaBrowser
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
-import android.os.Bundle
-import android.service.media.MediaBrowserService
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.net.wifi.WifiManager
@@ -115,10 +112,8 @@ internal object MediaPlayback {
     private val actionIcons = mutableMapOf<String, Icon>()
 
     internal fun isPlayingNow(): Boolean = playing
-    internal fun hasCurrentTrack(): Boolean = hasTrack
     internal fun currentTitle(): String = title
     internal fun currentArtist(): String = artist
-    internal fun currentToken(): MediaSession.Token? = session?.sessionToken
     private val mainHandler = Handler(Looper.getMainLooper())
     private val artExecutor = Executors.newSingleThreadExecutor()
     private val artGen = AtomicLong(0)
@@ -864,39 +859,5 @@ class MeloTileService : TileService() {
             tile.subtitle = MediaPlayback.currentArtist()
         }
         tile.updateTile()
-    }
-}
-
-/** Minimal MediaBrowserService exposing Melo's active session to Android Auto. */
-class MeloMediaBrowserService : MediaBrowserService() {
-    companion object {
-        private const val ROOT_ID = "melo_root"
-        private const val CURRENT_ID = "melo_current"
-    }
-
-    override fun onCreate() {
-        super.onCreate()
-        MediaPlayback.init(applicationContext)
-        MediaPlayback.currentToken()?.let { sessionToken = it }
-    }
-
-    override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot {
-        MediaPlayback.currentToken()?.let {
-            if (sessionToken == null) sessionToken = it
-        }
-        return BrowserRoot(ROOT_ID, null)
-    }
-
-    override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaBrowser.MediaItem>>) {
-        val items = mutableListOf<MediaBrowser.MediaItem>()
-        if (parentId == ROOT_ID && MediaPlayback.hasCurrentTrack()) {
-            val desc = android.media.MediaDescription.Builder()
-                .setMediaId(CURRENT_ID)
-                .setTitle(MediaPlayback.currentTitle())
-                .setSubtitle(MediaPlayback.currentArtist())
-                .build()
-            items.add(MediaBrowser.MediaItem(desc, MediaBrowser.MediaItem.FLAG_PLAYABLE))
-        }
-        result.sendResult(items)
     }
 }

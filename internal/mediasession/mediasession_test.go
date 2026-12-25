@@ -40,6 +40,18 @@ func TestAndroidPlaybackServiceReceivesTaskRemoval(t *testing.T) {
 	t.Fatal("the media playback service is not declared in mygo-plugin.json")
 }
 
+func TestAndroidDoesNotAdvertiseMediaBrowserResumption(t *testing.T) {
+	data, err := os.ReadFile("mygo-plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A MediaBrowserService lets SystemUI keep a playback-resumption card for
+	// Melo after its task is swiped away, which is not what Melo wants.
+	if strings.Contains(string(data), "android.media.browse.MediaBrowserService") {
+		t.Fatal("mygo-plugin.json advertises a MediaBrowserService, which re-enables SystemUI media resumption")
+	}
+}
+
 func TestDecodeCommand(t *testing.T) {
 	tests := []struct {
 		name string
