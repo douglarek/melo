@@ -1012,7 +1012,7 @@ func mobileNavIcon(page pageKind) *ui.SVG {
 	}
 }
 
-// mobileNavItemOffset is the final centre of a menu item from the turntable
+// mobileNavItemOffset is the final centre of a menu item from the fan's
 // centre: dx to the right and up above it, following a fan from left to right.
 func mobileNavItemOffset(i int) (dx, up float32) {
 	rad := float64(-135+30*i) * math.Pi / 180
@@ -1048,8 +1048,8 @@ func (a *app) selectMobileNav(page pageKind) {
 }
 
 // mobileNavMenu is the fan of destinations that opens above the phone's
-// player bar when its turntable is tapped. The scrim stops above the bar so
-// playback controls stay live while the fan is open.
+// player bar when the disc at the left of the bar is tapped. The scrim stops
+// above the bar so playback controls stay live while the fan is open.
 func (a *app) mobileNavMenu(c *ui.Context) {
 	ui.Show(a.navShown, func() {
 		p := a.refreshPalette(c)

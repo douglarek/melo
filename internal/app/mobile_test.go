@@ -192,7 +192,7 @@ func TestMobileNavFanWorksWithoutTrack(t *testing.T) {
 	}
 }
 
-func TestMobilePlayerBarCentersTurntable(t *testing.T) {
+func TestMobilePlayerBarPutsCoverLeftAndHeartRight(t *testing.T) {
 	a := newTestApp(t)
 	a.pl.SetQueue([]ytmusic.Track{{
 		ID: "track1", Title: "晴天", Artists: []ytmusic.ArtistRef{{Name: "周杰伦"}}, DurationMs: 269000,
@@ -203,8 +203,30 @@ func TestMobilePlayerBarCentersTurntable(t *testing.T) {
 	if !ok {
 		t.Fatal("the phone player bar has no turntable")
 	}
-	if center := nav.X + nav.W/2; center < 193 || center > 197 {
-		t.Fatalf("the turntable centre is at %.1f, want the middle of the 390dp bar", center)
+	if center := nav.X + nav.W/2; center > 80 {
+		t.Fatalf("the turntable centre is at %.1f, want it at the left of the bar", center)
+	}
+	next, ok := tt.Find(locales.Next())
+	if !ok {
+		t.Fatal("the phone player bar has no Next control")
+	}
+	likeLabel := locales.LikePrefix() + "晴天"
+	like, ok := tt.Find(likeLabel)
+	if !ok {
+		t.Fatal("the phone player bar has no heart for the current song")
+	}
+	if !(nav.X < next.X && next.X < like.X) {
+		t.Fatalf("bar order: cover %.1f, Next %.1f, heart %.1f; want cover, Next, heart", nav.X, next.X, like.X)
+	}
+	if err := tt.Click(likeLabel); err != nil {
+		t.Fatalf("like the current song from the player bar: %v", err)
+	}
+	tt.Frame()
+	if !a.isLiked("track1") {
+		t.Fatal("the player bar's heart did not like the current song")
+	}
+	if _, ok := tt.Find(locales.UnlikePrefix() + "晴天"); !ok {
+		t.Fatal("the player bar's heart did not switch to the liked state")
 	}
 }
 

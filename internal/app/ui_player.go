@@ -326,9 +326,10 @@ func (a *app) playerBar() {
 	})
 }
 
-// mobilePlayerBar is the bar along the bottom of a phone: the song, a
-// turntable that opens the destinations fan and the transport controls.
-// Swiping up opens Now Playing and swiping left/right changes track.
+// mobilePlayerBar is the bar along the bottom of a phone: the disc that
+// opens the destinations fan, the song and the transport controls, with a
+// heart to like the song. Swiping up opens Now Playing and swiping
+// left/right changes track.
 func (a *app) mobilePlayerBar() {
 	p := a.pal
 	cur := a.pl.Current()
@@ -379,7 +380,9 @@ func (a *app) mobilePlayerBar() {
 		}
 	})
 	bar.Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 8, 0, 8), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 8, 0, 8), s.Align(s.Center), s.Gap(6)).Children(func() {
+			a.mobileTurntable(cur, p, a.isPhone(ui.Current()))
+
 			ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2), s.Justify(s.Center)).Children(func() {
 				if cur == nil {
 					ui.Text(locales.NowPlayingEmptyHint()).Style(s.FontSize(11), s.TextColor(p.muted), s.MaxLines(3), s.LineHeight(1.35))
@@ -393,12 +396,11 @@ func (a *app) mobilePlayerBar() {
 				a.artistLinks(*cur, p.muted, p.text, true).Tooltip(cur.ArtistNames())
 			})
 
-			a.mobileTurntable(cur, p, a.isPhone(ui.Current()))
+			if cur == nil {
+				return
+			}
 
-			ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Justify(s.End), s.Align(s.Center)).Children(func() {
-				if cur == nil {
-					return
-				}
+			ui.Row().Style(s.NoShrink(true), s.Align(s.Center)).Children(func() {
 				prevBtn := ui.Box().Key("mnp-prev").Label(locales.Previous()).Style(s.Width(36), s.Height(48), s.Radius(18), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
 				prevBtn.OnClick(func() {
 					appcontrol.Haptic("tick")
@@ -438,47 +440,50 @@ func (a *app) mobilePlayerBar() {
 				nextBtn.Children(func() {
 					ui.Icon(iconNext).Style(s.Width(18), s.Height(18), s.TextColor(p.text))
 				})
+
+				liked := a.isLiked(cur.ID)
+				likeLabel := locales.LikePrefix() + cur.Title
+				if liked {
+					likeLabel = locales.UnlikePrefix() + cur.Title
+				}
+				likeBtn := ui.Box().Key("mnp-like").Label(likeLabel).Style(s.Width(36), s.Height(48), s.Radius(18), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
+				likeBtn.OnClick(func() {
+					a.toggleLike(*cur)
+					a.likeChanged()
+				})
+				likeBtn.Children(func() {
+					if liked {
+						ui.Icon(iconHeartFill).Style(s.Width(18), s.Height(18), s.TextColor(p.accent))
+						return
+					}
+					ui.Icon(iconHeart).Style(s.Width(18), s.Height(18), s.TextColor(p.muted))
+				})
 			})
 		})
 	})
 }
 
-// mobileTurntable is the round centre of the phone's player bar: album art
-// and playback progress, with a badge naming the page underneath. Tapping
-// it opens the destinations fan. On a foldable or tablet the destinations
-// already live in the left rail, so the same disc only opens Now Playing.
+// mobileTurntable is the disc at the left of the compact player bar: album
+// art and playback progress, with a badge naming the page underneath. On a
+// phone tapping it opens the destinations fan. On a foldable or tablet the
+// destinations already live in the left rail, so the disc opens Now Playing.
 func (a *app) mobileTurntable(cur *ytmusic.Track, p palette, phone bool) {
-	if !phone {
-		cover := ui.Box().Key("mnp-cover").Label(locales.NowPlaying()).Style(
-			s.Width(56), s.Height(56), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
-			s.Cursor(s.CursorPointer),
-		)
-		cover.OnClick(func() {
-			a.setNowPlaying(true)
-		})
-		cover.Children(func() {
-			disc := ui.Box().Style(
-				s.Width(48), s.Height(48), s.Radius(24), s.Overflow(s.Clip), s.Background(p.card),
-				s.Align(s.Center), s.Justify(s.Center),
-			)
-			disc.Children(func() {
-				if cur != nil {
-					a.coverImage(cur.Thumbnail, 48, 24)
-					return
-				}
-				ui.Icon(iconMusic).Style(s.Width(22), s.Height(22), s.TextColor(p.muted))
-			})
-		})
-		return
+	key, label := "mnp-cover", locales.NowPlaying()
+	if phone {
+		key, label = "mnp-nav", locales.Navigation()
 	}
-	nav := ui.Box().Key("mnp-nav").Label(locales.Navigation()).Style(
+	cover := ui.Box().Key(key).Label(label).Style(
 		s.Width(56), s.Height(56), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
 		s.Cursor(s.CursorPointer),
 	)
-	nav.OnClick(func() {
-		a.setNavMenu(!a.navMenuOpen)
+	cover.OnClick(func() {
+		if phone {
+			a.setNavMenu(!a.navMenuOpen)
+			return
+		}
+		a.setNowPlaying(true)
 	})
-	nav.Children(func() {
+	cover.Children(func() {
 		disc := ui.Box().Style(
 			s.Width(48), s.Height(48), s.Radius(24), s.Overflow(s.Clip), s.Background(p.card),
 			s.Align(s.Center), s.Justify(s.Center),
@@ -489,7 +494,11 @@ func (a *app) mobileTurntable(cur *ytmusic.Track, p palette, phone bool) {
 			})
 		} else {
 			disc.Children(func() {
-				ui.Icon(mobileNavIcon(a.route.page)).Style(s.Width(22), s.Height(22), s.TextColor(p.muted))
+				icon := iconMusic
+				if phone {
+					icon = mobileNavIcon(a.route.page)
+				}
+				ui.Icon(icon).Style(s.Width(22), s.Height(22), s.TextColor(p.muted))
 			})
 		}
 		if cur != nil {
