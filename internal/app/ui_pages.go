@@ -1033,9 +1033,9 @@ func (a *app) playlistHeaderView(pl *ytmusic.Playlist, tracks []ytmusic.Track, s
 	ui.Column().Style(style.Width(style.Fill), style.Padding(0, 0, 24, 0)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(gap), style.Align(style.End)).Children(func() {
 			a.playlistCover(pl, coverSize, 12)
-			ui.Column().Style(style.Grow(1), style.Gap(8)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(8)).Children(func() {
 				ui.Text(kind).Style(style.FontSize(12), style.FontWeight(style.Bold), style.TextColor(p.accent))
-				ui.Text(pl.Title).Style(style.FontSize(titleSize), style.FontWeight(style.Bold), style.TextColor(p.text))
+				a.detailMarqueeTitle(pl.Title, titleSize, p.text)
 				if pl.Podcast && pl.Author != "" {
 					if pl.AuthorID != "" {
 						// The author's channel, or the host's: a page to open.
@@ -1167,9 +1167,9 @@ func (a *app) albumHeaderView(al *ytmusic.Album, size ui.Size) {
 	ui.Column().Style(style.Width(style.Fill), style.Padding(0, 0, 24, 0)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(gap), style.Align(style.End)).Children(func() {
 			a.coverImage(al.Thumbnail, coverSize, 12)
-			ui.Column().Style(style.Grow(1), style.Gap(8)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(8)).Children(func() {
 				ui.Text(locales.Albums()).Style(style.FontSize(12), style.FontWeight(style.Bold), style.TextColor(p.accent))
-				ui.Text(al.Title).Style(style.FontSize(titleSize), style.FontWeight(style.Bold), style.TextColor(p.text))
+				a.detailMarqueeTitle(al.Title, titleSize, p.text)
 				if len(al.Artists) > 0 {
 					// The byline links like the artist line of every track
 					// below it, opening the artist rather than dead-ending.
@@ -1276,8 +1276,8 @@ func (a *app) artistHeaderView(art *ytmusic.Artist, size ui.Size) {
 	ui.Column().Style(style.Width(style.Fill), style.Gap(24), style.Padding(0, 0, 20, 0)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(gap), style.Align(style.Center)).Children(func() {
 			a.coverImage(art.Thumbnail, coverSize, coverRadius)
-			ui.Column().Style(style.Grow(1), style.Gap(8)).Children(func() {
-				ui.Text(art.Name).Style(style.FontSize(titleSize), style.FontWeight(style.Bold), style.TextColor(p.text))
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(8)).Children(func() {
+				a.detailMarqueeTitle(art.Name, titleSize, p.text)
 				if art.Subscribers != "" {
 					ui.Text(art.Subscribers+locales.SubscribersSuffix()).Style(style.FontSize(13), style.TextColor(p.muted))
 				}
@@ -1420,9 +1420,9 @@ func (a *app) artistSongsHeaderView(artistID, key string, pl *ytmusic.Playlist, 
 	ui.Column().Style(style.Width(style.Fill), style.Padding(0, 0, 24, 0)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(gap), style.Align(style.End)).Children(func() {
 			a.coverImage(cover, coverSize, 12)
-			ui.Column().Style(style.Grow(1), style.Gap(8)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(8)).Children(func() {
 				ui.Text(locales.Artists()).Style(style.FontSize(12), style.FontWeight(style.Bold), style.TextColor(p.accent))
-				ui.Text(name).Style(style.FontSize(titleSize), style.FontWeight(style.Bold), style.TextColor(p.text))
+				a.detailMarqueeTitle(name, titleSize, p.text)
 				ui.Text(artistSongsCount(len(tracks), pl.Continuation != "")).Style(style.FontSize(13), style.TextColor(p.muted))
 				playAllH, playAllPad := float32(36), float32(18)
 				if androidUI {

@@ -796,6 +796,52 @@ func TestMobilePlayerTitleScrolls(t *testing.T) {
 	}
 }
 
+// A playlist title wider than the phone's detail header stays on one line
+// and scrolls instead of wrapping into the rows below.
+func TestPlaylistTitleScrollsOnOneLine(t *testing.T) {
+	a := newTestApp(t)
+	const title = "热门现场表演前 100 榜单 - 美国"
+	a.playlists["pl1"].Title = title
+	a.playlists["pl1"].Subtitle = "播放列表 • 2026"
+	a.route = route{page: pagePlaylist, id: "pl1"}
+
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+	if !tt.HasText(title) {
+		t.Fatalf("the playlist header does not show its title, texts: %v", tt.Texts())
+	}
+	if a.detailTitleStart.IsZero() {
+		t.Fatal("the detail title has no marquee start")
+	}
+	r, ok := tt.Find(title)
+	if !ok {
+		t.Fatal("the detail title label disappeared")
+	}
+	if r.H > 40 {
+		t.Fatalf("the detail title wraps: %+v", r)
+	}
+	start := a.detailTitleStart
+
+	before := tt.Image()
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	if !a.detailTitleStart.Equal(start) {
+		t.Fatal("a frame restarted the detail title marquee")
+	}
+	after := tt.Image()
+	changed := 0
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
+				changed++
+			}
+		}
+	}
+	if changed == 0 {
+		t.Fatal("the long playlist title did not move after the pause")
+	}
+}
+
 // A track whose title is too long for the phone's list still takes one
 // line: it must not wrap over the row below.
 func TestMobileTrackRowKeepsLongTextInOneLine(t *testing.T) {

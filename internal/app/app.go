@@ -82,14 +82,18 @@ type app struct {
 	// when its title began to scroll: a rebuild keeps the scroll in step.
 	mnpTitle      string
 	mnpTitleStart time.Time
-	shelfEls      []ui.Element
-	pageEl        ui.Element
-	pl            *player.Player
-	art           *artCache
-	artPins       map[string]bool
-	pal           palette
-	settings      settings
-	update        updateStatus
+	// detailTitle is the title the current detail header scrolls, and
+	// detailTitleStart when that scroll began.
+	detailTitle      string
+	detailTitleStart time.Time
+	shelfEls         []ui.Element
+	pageEl           ui.Element
+	pl               *player.Player
+	art              *artCache
+	artPins          map[string]bool
+	pal              palette
+	settings         settings
+	update           updateStatus
 	// androidCheck is the state of the Android release check, and
 	// androidCheckSeq tells a finished check apart from one whose channel
 	// has changed since it started.

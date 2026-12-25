@@ -18,6 +18,15 @@ const (
 	m3ChipHeight   float32 = 34
 )
 
+// marqueeGap, marqueeSpeed and the holds are the player bar's scrolling
+// title's, shared with the larger detail headers.
+const (
+	marqueeGap       = float32(48)
+	marqueeSpeed     = float32(28) // DIPs per second
+	marqueeHoldStart = 1200 * time.Millisecond
+	marqueeHoldEnd   = 700 * time.Millisecond
+)
+
 type palette struct {
 	dark                 bool
 	bg                   style.Color
@@ -153,6 +162,43 @@ func desktopChoiceButtons(p palette, options []m3SegmentOption, height, gap, fon
 			})
 		}
 	})
+}
+
+// detailMarqueeTitle draws a detail header's title on one line: it stays
+// still when it fits and scrolls like the player bar's title when too wide.
+func (a *app) detailMarqueeTitle(title string, fontSize float32, color style.Color) ui.Element {
+	if a.detailTitle != title {
+		a.detailTitle = title
+		a.detailTitleStart = ui.Current().Now()
+	}
+	titleStyle := style.Of(style.FontSize(fontSize), style.FontWeight(style.Bold))
+	titleBox := ui.Box().Key("detail-title").Label(title).Tooltip(title).Style(
+		style.Width(style.Fill), style.Height(fontSize*1.3), style.MinWidth(0), style.Overflow(style.ClipX),
+	)
+	titleBox.Draw(func(pt *ui.Painter, r ui.Rect) {
+		if pt.ReduceMotion() {
+			l := pt.ShapeText(title, style.Of(titleStyle, style.SingleLine(true)), r.W)
+			pt.Text(l, r.X, r.Y+(r.H-l.Height)/2, color)
+			return
+		}
+		l := pt.ShapeText(title, titleStyle, 0)
+		y := r.Y + (r.H-l.Height)/2
+		if l.Width <= r.W {
+			pt.Text(l, r.X, y, color)
+			return
+		}
+		offset := marqueeOffset(pt.Now().Sub(a.detailTitleStart), l.Width+marqueeGap, marqueeSpeed, marqueeHoldStart, marqueeHoldEnd)
+		pt.Clip(r, 0, func() {
+			pt.Text(l, r.X-offset, y, color)
+			if offset > 0 {
+				pt.Text(l, r.X-offset+l.Width+marqueeGap, y, color)
+			}
+		})
+		if !a.appInactive {
+			pt.AnimationFrameRate(30)
+		}
+	})
+	return titleBox
 }
 
 // formatTime formats duration as mm:ss or hh:mm:ss.

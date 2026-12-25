@@ -535,12 +535,6 @@ func (a *app) mobileTurntable(cur *ytmusic.Track, p palette, phone bool) {
 // fits stays still; a longer one scrolls across the bar like a marquee,
 // after a short pause, and wraps around with the same gap after it leaves.
 func (a *app) mobilePlayerTitle(title string, p palette) {
-	const (
-		gap       = float32(48)
-		speed     = float32(28) // DIPs per second
-		holdStart = 1200 * time.Millisecond
-		holdEnd   = 700 * time.Millisecond
-	)
 	titleStyle := s.Of(s.FontSize(13), s.FontWeight(s.Bold))
 	titleBox := ui.Box().Key("mnp-title").Label(title).Tooltip(title).Style(
 		s.Width(s.Fill), s.Height(18), s.Cursor(s.CursorPointer), s.Overflow(s.ClipX),
@@ -560,11 +554,11 @@ func (a *app) mobilePlayerTitle(title string, p palette) {
 			pt.Text(l, r.X, y, p.text)
 			return
 		}
-		offset := marqueeOffset(pt.Now().Sub(a.mnpTitleStart), l.Width+gap, speed, holdStart, holdEnd)
+		offset := marqueeOffset(pt.Now().Sub(a.mnpTitleStart), l.Width+marqueeGap, marqueeSpeed, marqueeHoldStart, marqueeHoldEnd)
 		pt.Clip(r, 0, func() {
 			pt.Text(l, r.X-offset, y, p.text)
 			if offset > 0 {
-				pt.Text(l, r.X-offset+l.Width+gap, y, p.text)
+				pt.Text(l, r.X-offset+l.Width+marqueeGap, y, p.text)
 			}
 		})
 		if !a.appInactive {
