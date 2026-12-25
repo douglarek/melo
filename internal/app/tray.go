@@ -2,10 +2,22 @@ package app
 
 import (
 	_ "embed"
-	"github.com/douglarek/melo/locales"
 	"runtime"
 
 	"github.com/egoist/mygo"
+
+	"github.com/douglarek/melo/internal/ytmusic"
+	"github.com/douglarek/melo/locales"
+)
+
+const (
+	trayItemShowHide   = "show-hide"
+	trayItemNowPlaying = "now-playing"
+	trayItemPlayPause  = "play-pause"
+	trayItemPrevious   = "previous"
+	trayItemNext       = "next"
+	trayItemUpdate     = "update"
+	trayItemQuit       = "quit"
 )
 
 // macOS tints the black-and-transparent template image to match the menu
@@ -39,40 +51,67 @@ func (a *app) setupTray() {
 	}
 	a.tray = tray
 
+	refreshMenu := func() { tray.SetMenu(a.trayMenu()) }
 	if runtime.GOOS == "linux" {
 		// AppIndicator only exposes menus.
-		tray.SetMenu(a.trayMenu())
+		refreshMenu()
 	} else {
 		tray.OnClick(a.toggleWindow)
 		tray.OnRightClick(func() {
-			tray.SetMenu(a.trayMenu())
+			refreshMenu()
 			defer tray.SetMenu(nil)
 			tray.PopUpMenu()
 		})
 	}
+	// Rebuild the menu as it opens, so live state such as the track and
+	// play/pause label never goes stale. Linux panels ask through
+	// AboutToShow; macOS and Windows rebuild it just above before showing it.
+	tray.OnMenuWillOpen(refreshMenu)
 }
 
-// trayMenu is the menu of the tray icon, built each time it shows: its
-// update item names the version a background check found, when there is one.
+// trayMenu is the menu of the tray icon, built as it opens: it shows what
+// plays and its state, and its update item names the version a background
+// check found, when there is one. The action items keep their IDs so the
+// backends can update the menu without moving them.
 func (a *app) trayMenu() *mygo.Menu {
 	items := []*mygo.MenuItem{
-		{Label: locales.ShowHideApp(), Click: func(*mygo.MenuItem, *mygo.Window) { a.toggleWindow() }},
-		mygo.Separator(),
-		{Label: locales.PlayPauseMenu(), Click: func(*mygo.MenuItem, *mygo.Window) { a.togglePlayback() }},
-		{Label: locales.Previous(), Click: func(*mygo.MenuItem, *mygo.Window) { a.playerPrev() }},
-		{Label: locales.Next(), Click: func(*mygo.MenuItem, *mygo.Window) { a.playerNext() }},
+		{ID: trayItemShowHide, Label: locales.ShowHideApp(), Click: func(*mygo.MenuItem, *mygo.Window) { a.toggleWindow() }},
 		mygo.Separator(),
 	}
+	if cur := a.currentTrack(); cur != nil {
+		items = append(items,
+			&mygo.MenuItem{
+				ID:       trayItemNowPlaying,
+				Label:    locales.NowPlayingPrefix() + cur.Title,
+				Subtitle: cur.ArtistNames(),
+				Disabled: true,
+			},
+			mygo.Separator(),
+		)
+	}
+	items = append(items,
+		&mygo.MenuItem{ID: trayItemPlayPause, Label: a.playbackToggleLabel(), Click: func(*mygo.MenuItem, *mygo.Window) { a.togglePlayback() }},
+		&mygo.MenuItem{ID: trayItemPrevious, Label: locales.Previous(), Click: func(*mygo.MenuItem, *mygo.Window) { a.playerPrev() }},
+		&mygo.MenuItem{ID: trayItemNext, Label: locales.Next(), Click: func(*mygo.MenuItem, *mygo.Window) { a.playerNext() }},
+		mygo.Separator(),
+	)
 	// A build that cannot install an update offers no check for one, as its
 	// settings page hides the update section.
 	if a.update.supported {
 		items = append(items,
-			&mygo.MenuItem{Label: a.updateMenuLabel(), Click: func(*mygo.MenuItem, *mygo.Window) { a.checkUpdates() }},
+			&mygo.MenuItem{ID: trayItemUpdate, Label: a.updateMenuLabel(), Click: func(*mygo.MenuItem, *mygo.Window) { a.checkUpdates() }},
 			mygo.Separator(),
 		)
 	}
-	items = append(items, &mygo.MenuItem{Label: locales.QuitApp(), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }})
+	items = append(items, &mygo.MenuItem{ID: trayItemQuit, Label: locales.QuitApp(), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }})
 	return mygo.NewMenu(items)
+}
+
+func (a *app) currentTrack() *ytmusic.Track {
+	if a.pl == nil {
+		return nil
+	}
+	return a.pl.Current()
 }
 
 // updateMenuLabel names the update item after what a background check found.
@@ -93,8 +132,8 @@ func (a *app) offeredUpdate() string {
 	return a.settings.UpdateAvailable
 }
 
-// refreshTray points the tooltip, and on Linux the menu, at a version a
-// background check found. It runs on the main thread.
+// refreshTray points the tooltip at a version a background check found. The
+// menu is built again each time it opens. It runs on the main thread.
 func (a *app) refreshTray() {
 	if a.tray == nil {
 		return
@@ -104,10 +143,6 @@ func (a *app) refreshTray() {
 		tip = "Melo " + v + locales.IsAvailableSuffix()
 	}
 	a.tray.SetToolTip(tip)
-	if runtime.GOOS == "linux" {
-		// The AppIndicator shows the menu set last.
-		a.tray.SetMenu(a.trayMenu())
-	}
 }
 
 func (a *app) toggleWindow() {

@@ -74,13 +74,13 @@ func (a *app) notificationOptions(t *ytmusic.Track, cover []byte) mygo.Notificat
 		Silent: true,
 		Actions: []mygo.NotificationAction{
 			{ID: notificationActionPrevious, Title: locales.Previous()},
-			{ID: notificationActionToggle, Title: a.notificationToggleLabel()},
+			{ID: notificationActionToggle, Title: a.playbackToggleLabel()},
 			{ID: notificationActionNext, Title: locales.Next()},
 		},
 	}
 }
 
-func (a *app) notificationToggleLabel() string {
+func (a *app) playbackToggleLabel() string {
 	if a.pl != nil && (a.pl.Playing() || a.pl.PendingPlay()) {
 		return locales.Pause()
 	}
