@@ -591,11 +591,11 @@ func npMetrics(w, h float32) npLayout {
 }
 
 func (a *app) npBody(cur *ytmusic.Track, w, h float32) {
+	if h < 560 && w >= 560 {
+		a.npWideShortBody(cur, w, h)
+		return
+	}
 	if w < mobileBreakpoint {
-		if h < 560 && w >= 560 {
-			a.npWideShortBody(cur, w, h)
-			return
-		}
 		a.npMobileBody(cur, w, h)
 		return
 	}
@@ -622,9 +622,10 @@ func (a *app) npBody(cur *ytmusic.Track, w, h float32) {
 	})
 }
 
-// npWideShortBody is Now Playing on a phone turned sideways: there is too
-// little height for the cover and controls above the pane, so the cover and
-// controls keep a column on the start side and the pane takes the rest.
+// npWideShortBody is Now Playing in a short, wide window, such as a phone
+// turned sideways: there is too little height for the cover and controls
+// above the pane, so the cover and controls keep a column on the start side
+// and the pane takes the rest.
 func (a *app) npWideShortBody(cur *ytmusic.Track, w, h float32) {
 	const inset, gap = float32(24), float32(24)
 	sideW := min(max(w*0.32, 252), 320)

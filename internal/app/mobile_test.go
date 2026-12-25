@@ -462,6 +462,42 @@ func TestMobileNowPlayingLayout(t *testing.T) {
 	}
 }
 
+// A large phone turned sideways is wider than the phone breakpoint, but it
+// still has far too little height for the desktop layout: the transport
+// controls must stay inside the window.
+func TestLandscapeNowPlayingKeepsTransportControls(t *testing.T) {
+	a := newTestApp(t)
+	a.pl.SetQueue([]ytmusic.Track{{
+		ID: "track1", Title: "晴天", Artists: []ytmusic.ArtistRef{{Name: "周杰伦"}}, DurationMs: 269000,
+	}}, 0)
+	a.setNowPlaying(true)
+	tt := ui.NewTester(a.view, 915, 412)
+	tt.SetInsets(24, 0, 24, 0)
+	tt.Frame()
+	tt.Advance(700 * time.Millisecond)
+	tt.Frame()
+
+	play, ok := tt.Find(locales.Play())
+	if !ok {
+		play, ok = tt.Find(locales.Pause())
+	}
+	if !ok {
+		t.Fatal("landscape Now Playing has no play control")
+	}
+	for _, label := range []string{locales.Shuffle(), locales.Previous(), locales.Next(), locales.Repeat()} {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("landscape Now Playing has no %q control", label)
+		}
+		if r.X < 0 || r.Y < 0 || r.X+r.W > 915 || r.Y+r.H > 412 {
+			t.Fatalf("the %q control is outside the landscape window: %+v", label, r)
+		}
+	}
+	if play.X < 0 || play.Y < 0 || play.X+play.W > 915 || play.Y+play.H > 412 {
+		t.Fatalf("the play control is outside the landscape window: %+v", play)
+	}
+}
+
 // The Up Next count shows on the bottom tab bar of the big-cover view too,
 // not only after the tab is tapped and the pane opens.
 func TestMobileNowPlayingTabShowsUpcomingCount(t *testing.T) {
