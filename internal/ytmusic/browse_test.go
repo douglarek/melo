@@ -782,3 +782,65 @@ func TestPlaylistTrackKeepsItsSetVideoID(t *testing.T) {
 		})
 	}
 }
+
+// Newer playlist headers name the creator in the facepile; their subtitle is
+// the kind and year, once mistaken for the author.
+func TestBrowsePlaylistReadsFacepileOwner(t *testing.T) {
+	pl := browsePlaylistAt(t, "VLPL28dD80NI9so-UNw7kZf2Gca47EMTeclH", `{
+		"header": {
+			"title": {"runs": [{"text": "成熟味歌單"}]},
+			"facepile": {
+				"avatarStackViewModel": {
+					"text": {"content": "HaHa Lin"},
+					"rendererContext": {
+						"accessibilityContext": {"label": "HaHa Lin"},
+						"commandContext": {
+							"onTap": {
+								"innertubeCommand": {
+									"browseEndpoint": {
+										"browseId": "UC_FhrbV8zQBrnezFLYzEssw",
+										"browseEndpointContextSupportedConfigs": {
+											"browseEndpointContextMusicConfig": {
+												"pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL"
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			},
+			"subtitle": {"runs": [{"text": "播放列表"}, {"text": " • "}, {"text": "2022"}]},
+			"secondSubtitle": {"runs": [
+				{"text": "28万次观看"}, {"text": " • "}, {"text": "31 首曲目"}, {"text": " • "}, {"text": "2小时9分钟"}
+			]}
+		},
+		"contents": {"singleColumnBrowseResultsRenderer": {"tabs": [{"tabRenderer": {"content": {
+			"sectionListRenderer": {"contents": [{"musicPlaylistShelfRenderer": {"contents": []}}]}
+		}}}]}}
+	}`)
+
+	if pl.Title != "成熟味歌單" || pl.Author != "HaHa Lin" || pl.AuthorID != "UC_FhrbV8zQBrnezFLYzEssw" {
+		t.Fatalf("playlist = %q by %q (%q)", pl.Title, pl.Author, pl.AuthorID)
+	}
+	if pl.TrackCount != 31 {
+		t.Fatalf("TrackCount = %d, want 31", pl.TrackCount)
+	}
+}
+
+func TestBrowsePlaylistDoesNotUseSubtitleAsAuthor(t *testing.T) {
+	pl := browsePlaylistAt(t, "VLPLnoowner", `{
+		"header": {
+			"title": {"runs": [{"text": "成熟味歌單"}]},
+			"subtitle": {"runs": [{"text": "播放列表"}, {"text": " • "}, {"text": "2022"}]}
+		},
+		"contents": {"singleColumnBrowseResultsRenderer": {"tabs": [{"tabRenderer": {"content": {
+			"sectionListRenderer": {"contents": [{"musicPlaylistShelfRenderer": {"contents": []}}]}
+		}}}]}}
+	}`)
+
+	if pl.Author != "" || pl.AuthorID != "" {
+		t.Fatalf("subtitle became the author: %q (%q)", pl.Author, pl.AuthorID)
+	}
+}

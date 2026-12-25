@@ -827,12 +827,13 @@ func parsePlaylistHeader(raw any, pl *Playlist) {
 	if desc != "" {
 		pl.Description = desc
 	}
-	author := RunsToString(m["straplineTextOne"])
+	author, authorID := facepileAuthor(m["facepile"])
 	if author == "" {
-		author = RunsToString(m["subtitle"])
+		author = RunsToString(m["straplineTextOne"])
+		authorID = linkedChannelID(m["straplineTextOne"])
 	}
 	pl.Author = author
-	pl.AuthorID = linkedChannelID(m["straplineTextOne"])
+	pl.AuthorID = authorID
 
 	if count := playlistTrackCount(m); count > 0 {
 		pl.TrackCount = count
@@ -840,6 +841,34 @@ func parsePlaylistHeader(raw any, pl *Playlist) {
 
 	thumbs := extractThumbnail(m)
 	pl.Thumbnail = BestThumbnail(thumbs)
+}
+
+// facepileAuthor reads the creator from the header's avatar stack. Newer
+// playlist pages put the owner there instead of in straplineTextOne; their
+// subtitle names the kind and year, not the owner.
+func facepileAuthor(raw any) (string, string) {
+	face, _ := raw.(map[string]any)
+	stack, _ := face["avatarStackViewModel"].(map[string]any)
+	text, _ := stack["text"].(map[string]any)
+	author, _ := text["content"].(string)
+	author = strings.TrimSpace(author)
+	if author == "" {
+		author = RunsToString(text)
+	}
+
+	ctx, _ := stack["rendererContext"].(map[string]any)
+	if author == "" {
+		accessibility, _ := ctx["accessibilityContext"].(map[string]any)
+		author, _ = accessibility["label"].(string)
+		author = strings.TrimSpace(author)
+	}
+
+	command, _ := ctx["commandContext"].(map[string]any)
+	onTap, _ := command["onTap"].(map[string]any)
+	innerTube, _ := onTap["innertubeCommand"].(map[string]any)
+	browse, _ := innerTube["browseEndpoint"].(map[string]any)
+	authorID, _ := browse["browseId"].(string)
+	return author, authorID
 }
 
 // linkedChannelID returns the channel a line of runs links to, or "" when it
