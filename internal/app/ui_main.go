@@ -898,12 +898,16 @@ func (a *app) header(c *ui.Context) {
 		ui.DynamicOn(a.regionKey(c), func(regionKey) {
 			a.navButtons()
 		})
-		a.searchBar(c)
 		if narrow {
+			// The account avatar takes the slot the brand mark used to
+			// occupy on a phone, and stays beside the back button on pages
+			// opened from a list or a search.
 			ui.DynamicOn(a.regionKey(c), func(regionKey) {
 				a.mobileAccountButton()
 			})
-		} else {
+		}
+		a.searchBar(c)
+		if !narrow {
 			ui.Spacer()
 			if ownWindowButtons() {
 				// The buttons follow the window's state as the region rebuilds.
@@ -1078,17 +1082,8 @@ func (a *app) navButtons() {
 	p := a.pal
 	narrow := a.narrow(ui.Current())
 	if narrow && len(a.history) == 0 {
-		logoBtn := ui.Box().Key("nav-logo").Label("Melo").Style(style.Width(40), style.Height(40), style.Radius(20), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)), style.NoShrink(true))
-		logoBtn.OnClick(func() {
-			a.open(route{page: pageHome})
-			if a.contentScroll != nil {
-				a.contentScroll.ScrollTo(0, 0)
-			}
-			a.touch()
-		})
-		logoBtn.Children(func() {
-			ui.Image(iconMeloLogo).Style(style.Width(30), style.Height(30))
-		})
+		// The phone header shows only the account avatar on a page with
+		// nowhere to go back to.
 		return
 	}
 

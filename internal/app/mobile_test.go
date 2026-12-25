@@ -18,6 +18,17 @@ func TestMobileHeaderAccountOpensSettings(t *testing.T) {
 	tt := ui.NewTester(a.view, 390, 844)
 	tt.Frame()
 
+	acct, ok := tt.Find(locales.Settings())
+	if !ok {
+		t.Fatal("the account avatar is missing from the phone header")
+	}
+	if acct.X+acct.W > 120 {
+		t.Fatalf("the account avatar is still at the right at x=%v, want it in the old logo slot on the left", acct.X)
+	}
+	if _, ok := tt.Find("Melo"); ok {
+		t.Fatal("the in-app Melo logo is still showing in the phone header")
+	}
+
 	if _, ok := tt.Find(locales.SignInWithGoogle()); ok {
 		t.Fatal("the desktop sidebar is showing on a phone")
 	}
@@ -25,11 +36,11 @@ func TestMobileHeaderAccountOpensSettings(t *testing.T) {
 		t.Fatal("the removed mobile menu button is still showing on a phone")
 	}
 	if err := tt.Click(locales.Settings()); err != nil {
-		t.Fatalf("open settings from the top-right account button: %v", err)
+		t.Fatalf("open settings from the account avatar: %v", err)
 	}
 	tt.Frame()
 	if !a.settingsModalOpen {
-		t.Fatal("the top-right account button did not open Settings")
+		t.Fatal("the account avatar did not open Settings")
 	}
 	a.settingsModalOpen = false
 	a.touch()
@@ -37,6 +48,32 @@ func TestMobileHeaderAccountOpensSettings(t *testing.T) {
 	tt.Resize(1200, 800)
 	if _, ok := tt.Find(locales.SignInWithGoogle()); !ok {
 		t.Fatal("the desktop sidebar did not come back after resizing")
+	}
+}
+
+func TestMobileHeaderKeepsAccountWithBack(t *testing.T) {
+	a := newTestApp(t)
+	a.route = route{page: pageExplore}
+	a.history = []route{{page: pageHome}}
+
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+	back, ok := tt.Find(locales.Back())
+	if !ok {
+		t.Fatal("the phone header has no back arrow after opening a page from Home")
+	}
+	acct, ok := tt.Find(locales.Settings())
+	if !ok {
+		t.Fatal("the account avatar disappeared when the back arrow appeared")
+	}
+	if acct.X <= back.X+back.W {
+		t.Fatalf("the account avatar at x=%v overlaps or precedes the back arrow ending at %v", acct.X, back.X+back.W)
+	}
+	if acct.X+acct.W > 120 {
+		t.Fatalf("the account avatar is at x=%v, want it beside the back arrow on the left", acct.X)
+	}
+	if _, ok := tt.Find("Melo"); ok {
+		t.Fatal("the in-app Melo logo is still showing in the phone header")
 	}
 }
 
