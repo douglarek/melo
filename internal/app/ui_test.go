@@ -1108,6 +1108,33 @@ func TestClickingASongKeepsTheExistingQueue(t *testing.T) {
 	}
 }
 
+// A music playlist's header names its subtitle, not its creator.
+func TestPlaylistPageShowsSubtitleInsteadOfCreator(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		width, height float32
+	}{
+		{name: "regular", width: 1200, height: 800},
+		{name: "compact", width: 1200, height: 420},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newTestApp(t)
+			pl := a.playlists["pl1"]
+			pl.Subtitle = "播放列表 • 2022"
+			a.route = route{page: pagePlaylist, id: "pl1"}
+
+			tt := ui.NewTester(a.view, tc.width, tc.height)
+			tt.Frame()
+			if !tt.HasText(pl.Subtitle) {
+				t.Fatalf("the playlist header does not show %q", pl.Subtitle)
+			}
+			if tt.HasText(locales.CreatedByPrefix()) || tt.HasText(pl.Author) {
+				t.Fatalf("the playlist header still shows its creator: %v", tt.Texts())
+			}
+		})
+	}
+}
+
 // A show's page lists episodes, and says so: a podcast is not a playlist of
 // songs, and its count is of episodes.
 func TestPodcastPageSaysPodcast(t *testing.T) {

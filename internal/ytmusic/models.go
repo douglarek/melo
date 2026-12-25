@@ -198,6 +198,7 @@ type PlaylistItem struct {
 type Playlist struct {
 	ID           string  `json:"id"`
 	Title        string  `json:"title"`
+	Subtitle     string  `json:"subtitle,omitempty"`
 	Author       string  `json:"author"`
 	Description  string  `json:"description"`
 	Thumbnail    string  `json:"thumbnail"`

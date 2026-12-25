@@ -1005,8 +1005,10 @@ func (a *app) playlistHeaderView(pl *ytmusic.Playlist, tracks []ytmusic.Track, s
 	if size.Height < detailHeaderCompactHeight {
 		total := max(pl.TrackCount, len(tracks))
 		meta := kind
-		if pl.Author != "" {
+		if pl.Podcast && pl.Author != "" {
 			meta += " · " + byline + pl.Author
+		} else if !pl.Podcast && pl.Subtitle != "" {
+			meta = pl.Subtitle
 		}
 		var onAction func()
 		if len(tracks) > 0 {
@@ -1034,7 +1036,7 @@ func (a *app) playlistHeaderView(pl *ytmusic.Playlist, tracks []ytmusic.Track, s
 			ui.Column().Style(style.Grow(1), style.Gap(8)).Children(func() {
 				ui.Text(kind).Style(style.FontSize(12), style.FontWeight(style.Bold), style.TextColor(p.accent))
 				ui.Text(pl.Title).Style(style.FontSize(titleSize), style.FontWeight(style.Bold), style.TextColor(p.text))
-				if pl.Author != "" {
+				if pl.Podcast && pl.Author != "" {
 					if pl.AuthorID != "" {
 						// The author's channel, or the host's: a page to open.
 						r := artistRoute(ytmusic.ArtistRef{ID: pl.AuthorID, Name: pl.Author}, ytmusic.SearchArtists)
@@ -1045,6 +1047,8 @@ func (a *app) playlistHeaderView(pl *ytmusic.Playlist, tracks []ytmusic.Track, s
 					} else {
 						ui.Text(byline+pl.Author).Style(style.FontSize(13), style.TextColor(p.muted))
 					}
+				} else if !pl.Podcast && pl.Subtitle != "" {
+					ui.Text(pl.Subtitle).Style(style.FontSize(13), style.TextColor(p.muted))
 				}
 				if pl.Description != "" {
 					ui.Text(pl.Description).Style(style.FontSize(12), style.TextColor(p.faint), style.MaxLines(2)).Tooltip(pl.Description)

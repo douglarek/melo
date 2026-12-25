@@ -821,8 +821,8 @@ func TestBrowsePlaylistReadsFacepileOwner(t *testing.T) {
 		}}}]}}
 	}`)
 
-	if pl.Title != "成熟味歌單" || pl.Author != "HaHa Lin" || pl.AuthorID != "UC_FhrbV8zQBrnezFLYzEssw" {
-		t.Fatalf("playlist = %q by %q (%q)", pl.Title, pl.Author, pl.AuthorID)
+	if pl.Title != "成熟味歌單" || pl.Subtitle != "播放列表 • 2022" || pl.Author != "HaHa Lin" || pl.AuthorID != "UC_FhrbV8zQBrnezFLYzEssw" {
+		t.Fatalf("playlist = %q (%q) by %q (%q)", pl.Title, pl.Subtitle, pl.Author, pl.AuthorID)
 	}
 	if pl.TrackCount != 31 {
 		t.Fatalf("TrackCount = %d, want 31", pl.TrackCount)
@@ -840,7 +840,7 @@ func TestBrowsePlaylistDoesNotUseSubtitleAsAuthor(t *testing.T) {
 		}}}]}}
 	}`)
 
-	if pl.Author != "" || pl.AuthorID != "" {
-		t.Fatalf("subtitle became the author: %q (%q)", pl.Author, pl.AuthorID)
+	if pl.Subtitle != "播放列表 • 2022" || pl.Author != "" || pl.AuthorID != "" {
+		t.Fatalf("subtitle = %q, author = %q (%q)", pl.Subtitle, pl.Author, pl.AuthorID)
 	}
 }

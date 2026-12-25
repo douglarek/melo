@@ -827,6 +827,7 @@ func parsePlaylistHeader(raw any, pl *Playlist) {
 	if desc != "" {
 		pl.Description = desc
 	}
+	pl.Subtitle = strings.TrimSpace(RunsToString(m["subtitle"]))
 	author, authorID := facepileAuthor(m["facepile"])
 	if author == "" {
 		author = RunsToString(m["straplineTextOne"])
