@@ -17,6 +17,10 @@ const playerHeight = 72
 const mobilePlayerHeight = 64
 const mobilePlayerInset = 10
 const mobilePlayerBottom = 10
+
+// mobilePlayerGutterPercent is the space on each side of the song's text as
+// a share of the bar's content width, so it grows with the window.
+const mobilePlayerGutterPercent float32 = 4
 const mobileNavItemWidth = 66
 const mobileNavItemHeight = 58
 const mobileNavFanWidth = 340

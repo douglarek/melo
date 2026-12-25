@@ -308,41 +308,43 @@ func (a *app) libraryFilters() {
 		{"podcasts", locales.Podcasts()},
 	}
 
-	row := ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10))
-	if narrow {
-		row.Style(style.Wrap(true))
-	}
-	row.Children(func() {
-		height := float32(30)
-		if narrow {
-			height = m3ChipHeight
-		}
-		for _, f := range filters {
-			active := a.libraryFilter == f.key
-			bg, col := style.Transparent, p.text
-			borderW := float32(1)
-			weight := style.Regular
-			if active {
-				bg, col = p.secondaryContainer, p.onSecondaryContainer
-				borderW = 0
-				weight = style.Medium
-			}
-			pill := ui.Row().Key("lib-filter-"+f.key).Style(style.Height(height), style.Radius(m3RadiusChip), style.Background(bg), style.BorderWidth(borderW), style.BorderColor(p.outlineVariant), style.Padding(0, 14), style.Align(style.Center), style.Gap(4), style.Cursor(style.CursorPointer), style.NoShrink(true))
-			pill.OnClick(func() {
-				a.libraryFilter = f.key
-				a.touch()
-			})
-			pill.Children(func() {
-				if active {
-					ui.Icon(iconCheck).Style(style.Width(15), style.Height(15), style.TextColor(col), style.NoShrink(true))
+	ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10)).Children(func() {
+		// The filters stay on one line: a finger pans the strip when it is
+		// wider than the page, and the state keeps that position as the
+		// chosen filter rebuilds the page.
+		a.scrollView().Key("lib-filter-scroll").Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1), style.MinWidth(0)).TrackScroll(a.sectionScroll("library-filters")).Children(func() {
+			ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+				height := float32(30)
+				if narrow {
+					height = m3ChipHeight
 				}
-				ui.Text(f.label).Style(style.FontSize(13), style.FontWeight(weight), style.TextColor(col), style.SingleLine(true))
+				for _, f := range filters {
+					active := a.libraryFilter == f.key
+					bg, col := style.Transparent, p.text
+					borderW := float32(1)
+					weight := style.Regular
+					if active {
+						bg, col = p.secondaryContainer, p.onSecondaryContainer
+						borderW = 0
+						weight = style.Medium
+					}
+					pill := ui.Row().Key("lib-filter-"+f.key).Style(style.Height(height), style.Radius(m3RadiusChip), style.Background(bg), style.BorderWidth(borderW), style.BorderColor(p.outlineVariant), style.Padding(0, 14), style.Align(style.Center), style.Gap(4), style.Cursor(style.CursorPointer), style.NoShrink(true))
+					pill.OnClick(func() {
+						a.libraryFilter = f.key
+						a.touch()
+					})
+					pill.Children(func() {
+						if active {
+							ui.Icon(iconCheck).Style(style.Width(15), style.Height(15), style.TextColor(col), style.NoShrink(true))
+						}
+						ui.Text(f.label).Style(style.FontSize(13), style.FontWeight(weight), style.TextColor(col), style.SingleLine(true))
+					})
+				}
 			})
-		}
+		})
 		if narrow {
 			return
 		}
-		ui.Spacer()
 		sort := ui.Row().Key("lib-sort").Style(style.Height(30), style.Radius(15), style.Background(p.card), style.Padding(0, 12), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorPointer), style.NoShrink(true))
 		sort.Children(func() {
 			ui.Text(locales.RecentActivity()).Style(style.FontSize(12.5), style.TextColor(p.text), style.SingleLine(true))

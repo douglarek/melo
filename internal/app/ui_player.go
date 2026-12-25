@@ -380,8 +380,9 @@ func (a *app) mobilePlayerBar() {
 		}
 	})
 	bar.Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 8, 0, 8), s.Align(s.Center), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 8, 0, 8), s.Align(s.Center)).Children(func() {
 			a.mobileTurntable(cur, p, a.isPhone(ui.Current()))
+			ui.Box().Style(s.Width(s.Percent(mobilePlayerGutterPercent)), s.NoShrink(true))
 
 			ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2), s.Justify(s.Center)).Children(func() {
 				if cur == nil {
@@ -400,6 +401,7 @@ func (a *app) mobilePlayerBar() {
 				return
 			}
 
+			ui.Box().Style(s.Width(s.Percent(mobilePlayerGutterPercent)), s.NoShrink(true))
 			ui.Row().Style(s.NoShrink(true), s.Align(s.Center)).Children(func() {
 				prevBtn := ui.Box().Key("mnp-prev").Label(locales.Previous()).Style(s.Width(36), s.Height(48), s.Radius(18), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
 				prevBtn.OnClick(func() {

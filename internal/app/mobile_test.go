@@ -192,10 +192,80 @@ func TestMobileNavFanWorksWithoutTrack(t *testing.T) {
 	}
 }
 
+// On a phone the library's filters keep to one line and the strip pans
+// sideways when the row is wider than the page.
+func TestLibraryFiltersStayOnOneLineAndScrollOnPhone(t *testing.T) {
+	a := newTestApp(t)
+	a.route = route{page: pageLibrary}
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+
+	labels := []string{
+		locales.All(), locales.Playlist(), locales.Songs(), locales.Cached(),
+		locales.Albums(), locales.Artists(), locales.Profile(), locales.Podcasts(),
+	}
+	var top float32
+	for i, label := range labels {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("the library filter %q is not shown", label)
+		}
+		if i == 0 {
+			top = r.Y
+			continue
+		}
+		if r.Y < top-0.5 || r.Y > top+0.5 {
+			t.Fatalf("the library filter %q starts on another line: %+v", label, r)
+		}
+	}
+	all, ok := tt.Find(locales.All())
+	if !ok {
+		t.Fatal("the library filter row is missing")
+	}
+	last, ok := tt.Find(locales.Podcasts())
+	if !ok {
+		t.Fatal("the last library filter is missing")
+	}
+	if last.X+last.W <= 390 {
+		t.Fatalf("the filter row fits on the phone; want a case that scrolls: %+v", last)
+	}
+
+	// A finger pans the strip, bringing the last filter into the window.
+	y := all.Y + all.H/2
+	tt.FingerDown(ui.Point{X: 330, Y: y})
+	for _, x := range []float32{280, 230, 180, 130, 80, 30} {
+		tt.Advance(16 * time.Millisecond)
+		tt.FingerMove(ui.Point{X: x, Y: y})
+	}
+	tt.Advance(16 * time.Millisecond)
+	tt.FingerUp(ui.Point{X: 30, Y: y})
+	tt.Advance(400 * time.Millisecond)
+	tt.Frame()
+
+	last, ok = tt.Find(locales.Podcasts())
+	if !ok {
+		t.Fatal("the last library filter disappeared after panning")
+	}
+	if last.X < 0 || last.X+last.W > 390 {
+		t.Fatalf("the last library filter did not scroll into view: %+v", last)
+	}
+	if err := tt.Click(locales.Podcasts()); err != nil {
+		t.Fatalf("choose the last library filter: %v", err)
+	}
+	tt.Frame()
+	if a.libraryFilter != "podcasts" {
+		t.Fatalf("library filter = %q, want podcasts", a.libraryFilter)
+	}
+	if a.sectionScroll("library-filters").X() <= 0 {
+		t.Fatal("choosing a filter put the strip back at its start")
+	}
+}
+
 func TestMobilePlayerBarPutsCoverLeftAndHeartRight(t *testing.T) {
+	const title = "布局测试歌"
 	a := newTestApp(t)
 	a.pl.SetQueue([]ytmusic.Track{{
-		ID: "track1", Title: "晴天", Artists: []ytmusic.ArtistRef{{Name: "周杰伦"}}, DurationMs: 269000,
+		ID: "layout-track", Title: title, Artists: []ytmusic.ArtistRef{{Name: "歌手"}}, DurationMs: 269000,
 	}}, 0)
 	tt := ui.NewTester(a.view, 390, 844)
 	tt.Frame()
@@ -206,11 +276,19 @@ func TestMobilePlayerBarPutsCoverLeftAndHeartRight(t *testing.T) {
 	if center := nav.X + nav.W/2; center > 80 {
 		t.Fatalf("the turntable centre is at %.1f, want it at the left of the bar", center)
 	}
+	titleBox, ok := tt.Find(title)
+	if !ok {
+		t.Fatal("the phone player bar has no title")
+	}
+	gap := titleBox.X - (nav.X + nav.W)
+	if gap < 12 {
+		t.Fatalf("the title starts %.1f DIPs after the cover, want a proportional gutter", gap)
+	}
 	next, ok := tt.Find(locales.Next())
 	if !ok {
 		t.Fatal("the phone player bar has no Next control")
 	}
-	likeLabel := locales.LikePrefix() + "晴天"
+	likeLabel := locales.LikePrefix() + title
 	like, ok := tt.Find(likeLabel)
 	if !ok {
 		t.Fatal("the phone player bar has no heart for the current song")
@@ -218,14 +296,30 @@ func TestMobilePlayerBarPutsCoverLeftAndHeartRight(t *testing.T) {
 	if !(nav.X < next.X && next.X < like.X) {
 		t.Fatalf("bar order: cover %.1f, Next %.1f, heart %.1f; want cover, Next, heart", nav.X, next.X, like.X)
 	}
+
+	// The gutter is a share of the bar, so a wider phone leaves more room.
+	tt.Resize(480, 844)
+	tt.Frame()
+	wideNav, ok := tt.Find(locales.Navigation())
+	if !ok {
+		t.Fatal("the turntable disappeared after widening the bar")
+	}
+	wideTitle, ok := tt.Find(title)
+	if !ok {
+		t.Fatal("the title disappeared after widening the bar")
+	}
+	if wideGap := wideTitle.X - (wideNav.X + wideNav.W); wideGap <= gap+0.5 {
+		t.Fatalf("the gutter stayed at %.1f then %.1f after a wider bar, want it to grow", gap, wideGap)
+	}
+
 	if err := tt.Click(likeLabel); err != nil {
 		t.Fatalf("like the current song from the player bar: %v", err)
 	}
 	tt.Frame()
-	if !a.isLiked("track1") {
+	if !a.isLiked("layout-track") {
 		t.Fatal("the player bar's heart did not like the current song")
 	}
-	if _, ok := tt.Find(locales.UnlikePrefix() + "晴天"); !ok {
+	if _, ok := tt.Find(locales.UnlikePrefix() + title); !ok {
 		t.Fatal("the player bar's heart did not switch to the liked state")
 	}
 }
