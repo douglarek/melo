@@ -455,8 +455,10 @@ func (p *Player) PlayTrack(track ytmusic.Track) {
 }
 
 // PlayNow plays a track at once, putting it after the current track in the
-// playback order and leaving the rest of the queue intact. With no queue it
-// plays the track as the queue, like PlayTrack.
+// playback order and leaving the rest of the queue intact. A track already in
+// the queue (played or upcoming) is moved there rather than added twice; the
+// track already playing merely continues. With no queue it plays the track as
+// the queue, like PlayTrack.
 func (p *Player) PlayNow(track ytmusic.Track) {
 	p.mu.Lock()
 	if len(p.queue) == 0 {
@@ -464,16 +466,52 @@ func (p *Player) PlayNow(track ytmusic.Track) {
 		p.SetQueue([]ytmusic.Track{track}, 0)
 		return
 	}
+
+	currentIdx := p.currentQueueIndexLocked()
+	currentIsTrack := currentIdx >= 0 && p.queue[currentIdx].ID == track.ID
+
+	// Drop every existing copy of the track, except the one that is already
+	// current. They are reused by inserting the single new entry below.
+	remap := make([]int, len(p.queue))
+	queue := make([]ytmusic.Track, 0, len(p.queue))
+	for i, queued := range p.queue {
+		if queued.ID == track.ID && !(currentIsTrack && i == currentIdx) {
+			remap[i] = -1
+			continue
+		}
+		remap[i] = len(queue)
+		queue = append(queue, queued)
+	}
+	order := make([]int, 0, len(p.order))
+	at := -1
+	for pos, qi := range p.order {
+		ni := remap[qi]
+		if ni < 0 {
+			continue
+		}
+		if pos == p.at {
+			at = len(order)
+		}
+		order = append(order, ni)
+	}
+	p.queue, p.order, p.at = queue, order, at
+
+	if currentIsTrack {
+		p.mu.Unlock()
+		p.Play()
+		return
+	}
+
 	p.queue = append(p.queue, track)
-	at := 0
+	insertAt := 0
 	if p.at >= 0 && p.at < len(p.order) {
-		at = p.at
+		insertAt = p.at
 		if p.track != nil {
-			at++
+			insertAt++
 		}
 	}
-	p.order = slices.Insert(p.order, at, len(p.queue)-1)
-	p.at = at
+	p.order = slices.Insert(p.order, insertAt, len(p.queue)-1)
+	p.at = insertAt
 	p.mu.Unlock()
 	p.playCurrent()
 }

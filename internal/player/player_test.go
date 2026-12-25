@@ -289,6 +289,73 @@ func TestPlayNowWithAnEmptyQueuePlaysTheTrack(t *testing.T) {
 	}
 }
 
+func TestPlayNowMovesAnUpcomingTrackInsteadOfDuplicating(t *testing.T) {
+	p := newTestPlayer(t)
+	p.SetQueue([]ytmusic.Track{{ID: "v1"}, {ID: "v2"}, {ID: "v3"}, {ID: "v4"}}, 1)
+	p.PlayNow(ytmusic.Track{ID: "v4"})
+
+	view, at := p.QueueView()
+	got := make([]string, len(view))
+	for i, track := range view {
+		got[i] = track.ID
+	}
+	want := []string{"v1", "v2", "v4", "v3"}
+	if !slices.Equal(got, want) || at != 2 || p.Current() == nil || p.Current().ID != "v4" {
+		t.Fatalf("queue = %v at %d current %+v, want %v at 2 playing v4", got, at, p.Current(), want)
+	}
+	p.Next()
+	if cur := p.Current(); cur == nil || cur.ID != "v3" {
+		t.Fatalf("next after the moved song = %+v, want v3", cur)
+	}
+	p.Prev()
+	if cur := p.Current(); cur == nil || cur.ID != "v4" {
+		t.Fatalf("previous after the moved song = %+v, want v4", cur)
+	}
+}
+
+func TestPlayNowMovesAPlayedTrackBackIntoTheQueue(t *testing.T) {
+	p := newTestPlayer(t)
+	p.SetQueue([]ytmusic.Track{{ID: "v1"}, {ID: "v2"}, {ID: "v3"}}, 1)
+	p.PlayNow(ytmusic.Track{ID: "v1"})
+
+	view, at := p.QueueView()
+	got := make([]string, len(view))
+	for i, track := range view {
+		got[i] = track.ID
+	}
+	want := []string{"v2", "v1", "v3"}
+	if !slices.Equal(got, want) || at != 1 || p.Current() == nil || p.Current().ID != "v1" {
+		t.Fatalf("queue = %v at %d current %+v, want %v at 1 playing v1", got, at, p.Current(), want)
+	}
+}
+
+func TestPlayNowDoesNotAddTheCurrentTrackAgain(t *testing.T) {
+	p := newTestPlayer(t)
+	p.SetQueue([]ytmusic.Track{{ID: "v1"}, {ID: "v2"}, {ID: "v3"}}, 1)
+	p.PlayNow(ytmusic.Track{ID: "v2"})
+
+	view, at := p.QueueView()
+	if len(view) != 3 || at != 1 || p.Current() == nil || p.Current().ID != "v2" {
+		t.Fatalf("queue = %+v at %d current %+v, want the unchanged three at 1", view, at, p.Current())
+	}
+}
+
+func TestPlayNowCollapsesExistingCopies(t *testing.T) {
+	p := newTestPlayer(t)
+	p.SetQueue([]ytmusic.Track{{ID: "v1"}, {ID: "v2"}, {ID: "v3"}, {ID: "v2"}}, 0)
+	p.PlayNow(ytmusic.Track{ID: "v2"})
+
+	view, at := p.QueueView()
+	got := make([]string, len(view))
+	for i, track := range view {
+		got[i] = track.ID
+	}
+	want := []string{"v1", "v2", "v3"}
+	if !slices.Equal(got, want) || at != 1 || p.Current() == nil || p.Current().ID != "v2" {
+		t.Fatalf("queue = %v at %d current %+v, want %v at 1 playing v2", got, at, p.Current(), want)
+	}
+}
+
 func TestSetQueueEmptyClearsPlayback(t *testing.T) {
 	p := newTestPlayer(t)
 	p.SetQueue([]ytmusic.Track{{ID: "v1"}}, 0)
