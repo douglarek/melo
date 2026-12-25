@@ -208,6 +208,31 @@ func TestMobilePlayerBarCentersTurntable(t *testing.T) {
 	}
 }
 
+// A foldable or tablet in the rail band has no destination fan, so its
+// disc opens Now Playing instead of being a dead button.
+func TestRailPlayerDiscOpensNowPlaying(t *testing.T) {
+	a := newTestApp(t)
+	a.pl.SetQueue([]ytmusic.Track{{
+		ID: "track1", Title: "晴天", Artists: []ytmusic.ArtistRef{{Name: "周杰伦"}}, DurationMs: 269000,
+	}}, 0)
+	tt := ui.NewTester(a.view, 700, 800)
+	tt.Frame()
+	if _, ok := tt.Find(locales.Navigation()); ok {
+		t.Fatal("the rail player bar still offers the phone's destination fan")
+	}
+	if _, ok := tt.Find(locales.NowPlaying()); !ok {
+		t.Fatal("the rail player bar has no disc that opens Now Playing")
+	}
+	if err := tt.Click(locales.NowPlaying()); err != nil {
+		t.Fatalf("click the rail player disc: %v", err)
+	}
+	tt.Advance(400 * time.Millisecond)
+	tt.Frame()
+	if !a.nowPlayingOpen {
+		t.Fatal("the rail player disc did not open Now Playing")
+	}
+}
+
 func TestMobileBackButton(t *testing.T) {
 	a := newTestApp(t)
 	a.route = route{page: pageExplore}

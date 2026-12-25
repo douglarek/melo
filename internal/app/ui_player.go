@@ -393,7 +393,7 @@ func (a *app) mobilePlayerBar() {
 				a.artistLinks(*cur, p.muted, p.text, true).Tooltip(cur.ArtistNames())
 			})
 
-			a.mobileTurntable(cur, p)
+			a.mobileTurntable(cur, p, a.isPhone(ui.Current()))
 
 			ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Justify(s.End), s.Align(s.Center)).Children(func() {
 				if cur == nil {
@@ -445,8 +445,32 @@ func (a *app) mobilePlayerBar() {
 
 // mobileTurntable is the round centre of the phone's player bar: album art
 // and playback progress, with a badge naming the page underneath. Tapping
-// it opens the destinations fan.
-func (a *app) mobileTurntable(cur *ytmusic.Track, p palette) {
+// it opens the destinations fan. On a foldable or tablet the destinations
+// already live in the left rail, so the same disc only opens Now Playing.
+func (a *app) mobileTurntable(cur *ytmusic.Track, p palette, phone bool) {
+	if !phone {
+		cover := ui.Box().Key("mnp-cover").Label(locales.NowPlaying()).Style(
+			s.Width(56), s.Height(56), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+			s.Cursor(s.CursorPointer),
+		)
+		cover.OnClick(func() {
+			a.setNowPlaying(true)
+		})
+		cover.Children(func() {
+			disc := ui.Box().Style(
+				s.Width(48), s.Height(48), s.Radius(24), s.Overflow(s.Clip), s.Background(p.card),
+				s.Align(s.Center), s.Justify(s.Center),
+			)
+			disc.Children(func() {
+				if cur != nil {
+					a.coverImage(cur.Thumbnail, 48, 24)
+					return
+				}
+				ui.Icon(iconMusic).Style(s.Width(22), s.Height(22), s.TextColor(p.muted))
+			})
+		})
+		return
+	}
 	nav := ui.Box().Key("mnp-nav").Label(locales.Navigation()).Style(
 		s.Width(56), s.Height(56), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
 		s.Cursor(s.CursorPointer),
