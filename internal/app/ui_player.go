@@ -327,9 +327,8 @@ func (a *app) playerBar() {
 }
 
 // mobilePlayerBar is the bar along the bottom of a phone: the disc that
-// opens the destinations fan, the song and the transport controls, with a
-// heart to like the song. Swiping up opens Now Playing and swiping
-// left/right changes track.
+// opens the destinations fan, the song and the transport controls. Swiping
+// up opens Now Playing and swiping left/right changes track.
 func (a *app) mobilePlayerBar() {
 	p := a.pal
 	cur := a.pl.Current()
@@ -384,42 +383,17 @@ func (a *app) mobilePlayerBar() {
 			a.mobileTurntable(cur, p, a.isPhone(ui.Current()))
 			ui.Box().Style(s.Width(s.Percent(mobilePlayerGutterPercent)), s.NoShrink(true))
 
-			titleBlock := ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Align(s.Center))
-			if cur != nil {
-				titleBlock.Style(s.Cursor(s.CursorPointer)).OnClick(func() {
-					a.setNowPlaying(true)
-				})
-			}
-			titleBlock.Children(func() {
-				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2), s.Justify(s.Center)).Children(func() {
-					if cur == nil {
-						ui.Text(locales.NowPlayingEmptyHint()).Style(s.FontSize(11), s.TextColor(p.muted), s.MaxLines(3), s.LineHeight(1.35))
-						return
-					}
-					if a.mnpTitle != cur.Title {
-						a.mnpTitle = cur.Title
-						a.mnpTitleStart = ui.Current().Now()
-					}
-					a.mobilePlayerTitle(cur.Title, p)
-					artist := cur.ArtistNames()
-					if artist == "" {
-						artist = locales.UnknownArtist()
-					}
-					ui.Text(artist).Style(s.FontSize(12), s.TextColor(p.muted), s.SingleLine(true)).Tooltip(artist)
-				})
+			ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2), s.Justify(s.Center)).Children(func() {
 				if cur == nil {
+					ui.Text(locales.NowPlayingEmptyHint()).Style(s.FontSize(11), s.TextColor(p.muted), s.MaxLines(3), s.LineHeight(1.35))
 					return
 				}
-				expand := ui.Box().Key("mnp-expand").Label(locales.NowPlaying()).Tooltip(locales.NowPlaying()).Style(
-					s.Width(24), s.Height(48), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
-					s.Cursor(s.CursorPointer),
-				)
-				expand.OnClick(func() {
-					a.setNowPlaying(true)
-				})
-				expand.Children(func() {
-					ui.Icon(iconChevron).Style(s.Width(16), s.Height(16), s.TextColor(p.muted), s.Rotate(180))
-				})
+				if a.mnpTitle != cur.Title {
+					a.mnpTitle = cur.Title
+					a.mnpTitleStart = ui.Current().Now()
+				}
+				a.mobilePlayerTitle(cur.Title, p)
+				a.artistLinks(*cur, p.muted, p.text, true).Tooltip(cur.ArtistNames())
 			})
 
 			if cur == nil {
@@ -466,24 +440,6 @@ func (a *app) mobilePlayerBar() {
 				})
 				nextBtn.Children(func() {
 					ui.Icon(iconNext).Style(s.Width(18), s.Height(18), s.TextColor(p.text))
-				})
-
-				liked := a.isLiked(cur.ID)
-				likeLabel := locales.LikePrefix() + cur.Title
-				if liked {
-					likeLabel = locales.UnlikePrefix() + cur.Title
-				}
-				likeBtn := ui.Box().Key("mnp-like").Label(likeLabel).Style(s.Width(36), s.Height(48), s.Radius(18), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
-				likeBtn.OnClick(func() {
-					a.toggleLike(*cur)
-					a.likeChanged()
-				})
-				likeBtn.Children(func() {
-					if liked {
-						ui.Icon(iconHeartFill).Style(s.Width(18), s.Height(18), s.TextColor(p.accent))
-						return
-					}
-					ui.Icon(iconHeart).Style(s.Width(18), s.Height(18), s.TextColor(p.muted))
 				})
 			})
 		})

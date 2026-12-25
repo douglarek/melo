@@ -195,45 +195,6 @@ func TestMobileNavFanWorksWithoutTrack(t *testing.T) {
 	}
 }
 
-// The title, the artist and the chevron beside them all open Now Playing.
-func TestMobilePlayerBarTextAndExpandOpenNowPlaying(t *testing.T) {
-	const (
-		title  = "详情入口测试"
-		artist = "详情测试歌手"
-	)
-	a := newTestApp(t)
-	a.pl.SetQueue([]ytmusic.Track{{
-		ID: "details-track", Title: title,
-		Artists: []ytmusic.ArtistRef{{ID: "UCdetails", Name: artist}}, DurationMs: 269000,
-	}}, 0)
-	tt := ui.NewTester(a.view, 390, 844)
-	tt.Frame()
-
-	for _, tc := range []struct {
-		name  string
-		label string
-	}{
-		{"title", title},
-		{"artist", artist},
-		{"expand chevron", locales.NowPlaying()},
-	} {
-		if _, ok := tt.Find(tc.label); !ok {
-			t.Fatalf("the player bar has no %s", tc.name)
-		}
-		if err := tt.Click(tc.label); err != nil {
-			t.Fatalf("open Now Playing from the %s: %v", tc.name, err)
-		}
-		tt.Advance(400 * time.Millisecond)
-		tt.Frame()
-		if !a.nowPlayingOpen {
-			t.Fatalf("the %s did not open Now Playing", tc.name)
-		}
-		a.setNowPlaying(false)
-		tt.Advance(400 * time.Millisecond)
-		tt.Frame()
-	}
-}
-
 // On a phone the library's filters keep to one line and the strip pans
 // sideways when the row is wider than the page.
 func TestLibraryFiltersStayOnOneLineAndScrollOnPhone(t *testing.T) {
@@ -303,7 +264,7 @@ func TestLibraryFiltersStayOnOneLineAndScrollOnPhone(t *testing.T) {
 	}
 }
 
-func TestMobilePlayerBarPutsCoverLeftAndHeartRight(t *testing.T) {
+func TestMobilePlayerBarPutsCoverLeftWithProportionalGutter(t *testing.T) {
 	const title = "布局测试歌"
 	a := newTestApp(t)
 	a.pl.SetQueue([]ytmusic.Track{{
@@ -326,17 +287,8 @@ func TestMobilePlayerBarPutsCoverLeftAndHeartRight(t *testing.T) {
 	if gap < 12 {
 		t.Fatalf("the title starts %.1f DIPs after the cover, want a proportional gutter", gap)
 	}
-	next, ok := tt.Find(locales.Next())
-	if !ok {
-		t.Fatal("the phone player bar has no Next control")
-	}
-	likeLabel := locales.LikePrefix() + title
-	like, ok := tt.Find(likeLabel)
-	if !ok {
-		t.Fatal("the phone player bar has no heart for the current song")
-	}
-	if !(nav.X < next.X && next.X < like.X) {
-		t.Fatalf("bar order: cover %.1f, Next %.1f, heart %.1f; want cover, Next, heart", nav.X, next.X, like.X)
+	if _, ok := tt.Find(locales.LikePrefix() + title); ok {
+		t.Fatal("the phone player bar still offers a like button")
 	}
 
 	// The gutter is a share of the bar, so a wider phone leaves more room.
@@ -352,17 +304,6 @@ func TestMobilePlayerBarPutsCoverLeftAndHeartRight(t *testing.T) {
 	}
 	if wideGap := wideTitle.X - (wideNav.X + wideNav.W); wideGap <= gap+0.5 {
 		t.Fatalf("the gutter stayed at %.1f then %.1f after a wider bar, want it to grow", gap, wideGap)
-	}
-
-	if err := tt.Click(likeLabel); err != nil {
-		t.Fatalf("like the current song from the player bar: %v", err)
-	}
-	tt.Frame()
-	if !a.isLiked("layout-track") {
-		t.Fatal("the player bar's heart did not like the current song")
-	}
-	if _, ok := tt.Find(locales.UnlikePrefix() + title); !ok {
-		t.Fatal("the player bar's heart did not switch to the liked state")
 	}
 }
 
