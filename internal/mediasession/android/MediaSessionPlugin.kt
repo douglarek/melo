@@ -271,6 +271,16 @@ internal object MediaPlayback {
         abandonFocus()
         releaseWakeLock()
         session?.let {
+            // Give SystemUI an empty description before releasing: otherwise
+            // its media resumption keeps the old title and a play card after
+            // the task is gone.
+            it.setMetadata(MediaMetadata.Builder().build())
+            it.setPlaybackState(
+                PlaybackState.Builder()
+                    .setState(PlaybackState.STATE_NONE, 0L, 0f)
+                    .setActions(0)
+                    .build(),
+            )
             it.setActive(false)
             it.release()
         }
@@ -331,7 +341,7 @@ internal object MediaPlayback {
 
     fun onServiceDestroyed() {
         if (hasTrack) {
-            command("pause")
+            PluginHost.emit(PLUGIN, "taskRemoved", null)
         }
         clear()
         serviceStarted = false
@@ -814,7 +824,7 @@ class MediaPlaybackService : Service() {
      * release the MediaSession and remove the foreground notification.
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        MediaPlayback.command("pause")
+        PluginHost.emit("mediasession", "taskRemoved", null)
         MediaPlayback.clear()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()

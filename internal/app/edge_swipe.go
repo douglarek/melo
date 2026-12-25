@@ -21,6 +21,9 @@ func (a *app) setupAndroidHooks() {
 			a.appInactive = false
 			a.syncPredictiveBack()
 			a.handleLaunchShortcut()
+			if a.resumeMediaSession() {
+				a.publishNowPlaying()
+			}
 		})
 	})
 	mygo.App.OnDidResignActive(func() {

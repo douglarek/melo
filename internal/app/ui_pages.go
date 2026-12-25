@@ -1705,6 +1705,7 @@ func (a *app) likeChanged() {
 		a.touch()
 	}
 	if a.pl != nil {
+		a.resumeMediaSession()
 		a.publishNowPlaying()
 	}
 }

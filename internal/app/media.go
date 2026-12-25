@@ -42,6 +42,14 @@ func (a *app) setupMediaKeys() {
 				}
 			})
 		})
+		mediasession.OnTaskRemoved(func() {
+			a.post(func() {
+				a.mediaSuppressed = true
+				if a.pl != nil {
+					a.pl.Pause()
+				}
+			})
+		})
 	} else {
 		mygo.NowPlaying.OnCommand(a.handleMediaCommand)
 	}
@@ -117,6 +125,7 @@ func (a *app) applyPendingWidgetAction() {
 	if err != nil || action == "" {
 		return
 	}
+	a.resumeMediaSession()
 	switch action {
 	case "play":
 		a.pl.Play()
@@ -134,7 +143,23 @@ func (a *app) applyPendingWidgetAction() {
 	}
 }
 
+// resumeMediaSession lets the system's media controls come back after a task
+// removal cleared them, and forces the next publish to carry full metadata
+// again: the native session no longer has any.
+func (a *app) resumeMediaSession() bool {
+	if !a.mediaSuppressed {
+		return false
+	}
+	a.mediaSuppressed = false
+	a.mediaTrackID, a.mediaArtwork, a.mediaDuration, a.mediaLiked = "", "", 0, false
+	return true
+}
+
 func (a *app) handleMediaCommand(cmd mygo.MediaCommand, pos time.Duration) {
+	switch cmd {
+	case mygo.MediaPlay, mygo.MediaNext, mygo.MediaPrevious:
+		a.resumeMediaSession()
+	}
 	switch cmd {
 	case mygo.MediaPlay:
 		a.pl.Play()
@@ -156,14 +181,17 @@ func (a *app) handleMediaCommand(cmd mygo.MediaCommand, pos time.Duration) {
 func (a *app) publishNowPlaying() {
 	cur := a.pl.Current()
 	if cur == nil {
+		a.mediaTrackID, a.mediaArtwork, a.mediaDuration = "", "", 0
+		a.mediaLiked = false
+		a.syncWidgets(nil, nil, "", false, false, 0, 0)
+		if a.mediaSuppressed {
+			return
+		}
 		if mediasession.Available() {
 			_ = mediasession.Clear()
 		} else {
 			mygo.NowPlaying.Clear()
 		}
-		a.mediaTrackID, a.mediaArtwork, a.mediaDuration = "", "", 0
-		a.mediaLiked = false
-		a.syncWidgets(nil, nil, "", false, false, 0, 0)
 		return
 	}
 
@@ -184,6 +212,9 @@ func (a *app) publishNowPlaying() {
 	}
 	liked := a.isLiked(cur.ID)
 	a.syncWidgets(cur, art, artURL, a.pl.Playing(), liked, dur, pos)
+	if a.mediaSuppressed {
+		return
+	}
 	if a.mediaTrackID == cur.ID && a.mediaArtwork == artURL && a.mediaDuration == dur && a.mediaLiked == liked {
 		if mediasession.Available() {
 			_ = mediasession.SetPlayback(a.pl.Playing(), pos)

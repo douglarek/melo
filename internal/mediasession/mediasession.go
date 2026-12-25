@@ -153,6 +153,18 @@ func OnWidgetAction(fn func()) (off func()) {
 	})
 }
 
+// OnTaskRemoved reports that Android ended the app's task and cleared the
+// media controls. Playback should pause and stay out of the system UI until
+// the next explicit play action.
+func OnTaskRemoved(fn func()) (off func()) {
+	if !Available() || fn == nil {
+		return func() {}
+	}
+	return mygo.Native(pluginID).On("taskRemoved", func([]byte) {
+		fn()
+	})
+}
+
 type commandEvent struct {
 	Command    string `json:"command"`
 	PositionMs int64  `json:"positionMs"`

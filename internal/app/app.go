@@ -262,6 +262,7 @@ type app struct {
 	mediaArtwork      string
 	mediaDuration     time.Duration
 	mediaLiked        bool
+	mediaSuppressed   bool
 	widgets           widget.Widgets
 	widgetInitDone    bool
 	widgetsReady      bool
