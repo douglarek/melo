@@ -66,11 +66,11 @@ func TestMobileHeaderKeepsAccountWithBack(t *testing.T) {
 	if !ok {
 		t.Fatal("the account avatar disappeared when the back arrow appeared")
 	}
-	if acct.X <= back.X+back.W {
-		t.Fatalf("the account avatar at x=%v overlaps or precedes the back arrow ending at %v", acct.X, back.X+back.W)
+	if acct.X >= back.X {
+		t.Fatalf("the account avatar at x=%v is not before the back arrow at x=%v", acct.X, back.X)
 	}
 	if acct.X+acct.W > 120 {
-		t.Fatalf("the account avatar is at x=%v, want it beside the back arrow on the left", acct.X)
+		t.Fatalf("the account avatar is at x=%v, want it at the left of the header", acct.X)
 	}
 	if _, ok := tt.Find("Melo"); ok {
 		t.Fatal("the in-app Melo logo is still showing in the phone header")

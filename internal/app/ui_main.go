@@ -895,17 +895,17 @@ func (a *app) header(c *ui.Context) {
 		headerBar.Style(style.Padding(0, 12, 0, 24))
 	}
 	headerBar.Children(func() {
-		ui.DynamicOn(a.regionKey(c), func(regionKey) {
-			a.navButtons()
-		})
 		if narrow {
 			// The account avatar takes the slot the brand mark used to
-			// occupy on a phone, and stays beside the back button on pages
-			// opened from a list or a search.
+			// occupy on a phone, with the back button following it on
+			// pages opened from a list or a search.
 			ui.DynamicOn(a.regionKey(c), func(regionKey) {
 				a.mobileAccountButton()
 			})
 		}
+		ui.DynamicOn(a.regionKey(c), func(regionKey) {
+			a.navButtons()
+		})
 		a.searchBar(c)
 		if !narrow {
 			ui.Spacer()
