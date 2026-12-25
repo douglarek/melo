@@ -18,6 +18,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
 import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -732,29 +735,69 @@ internal object MediaPlayback {
     /**
      * Android renders a notification's small icon as a monochrome mask, so
      * the launcher icon (a filled squircle) becomes a white square. Draw
-     * the white ring and play of Melo's logo on transparency instead.
+     * Melo's record-and-tonearm mark on transparency instead.
      */
     private fun notificationSmallIcon(ctx: Context): Icon {
         smallIcon?.let { return it }
         val size = maxOf(96, (ctx.resources.displayMetrics.density * 48).toInt())
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
+        val s = size.toFloat()
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
         }
-        val cx = size / 2f
-        val cy = size / 2f
+
+        // The eclipse arc sits behind the record, as in the app icon.
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = size * 0.075f
-        canvas.drawCircle(cx, cy, size * 0.325f, paint)
+        paint.strokeWidth = s * 0.0583f
+        paint.strokeCap = Paint.Cap.ROUND
+        canvas.drawArc(
+            RectF(s * 0.2389f, s * 0.2167f, s * 0.8055f, s * 0.7833f),
+            20f,
+            92f,
+            false,
+            paint,
+        )
+
+        // The black vinyl becomes a white disc in the notification mask.
         paint.style = Paint.Style.FILL
-        val play = Path().apply {
-            moveTo(cx - size * 0.115f, cy - size * 0.16f)
-            lineTo(cx - size * 0.115f, cy + size * 0.16f)
-            lineTo(cx + size * 0.175f, cy)
-            close()
+        val discX = s * 0.4278f
+        val discY = s * 0.4444f
+        canvas.drawCircle(discX, discY, s * 0.25f, paint)
+
+        // Cut two grooves and the spindle hole back out of the disc.
+        val cut = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.TRANSPARENT
+            style = Paint.Style.STROKE
+            strokeWidth = s * 0.025f
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
         }
-        canvas.drawPath(play, paint)
+        canvas.drawCircle(discX, discY, s * 0.1806f, cut)
+        canvas.drawCircle(discX, discY, s * 0.1028f, cut)
+        cut.style = Paint.Style.FILL
+        canvas.drawCircle(discX, discY, s * 0.0361f, cut)
+
+        // The tonearm crosses the record from its pivot at the top right.
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = s * 0.0583f
+        paint.strokeCap = Paint.Cap.ROUND
+        val arm = Path().apply {
+            moveTo(s * 0.775f, s * 0.1944f)
+            quadTo(s * 0.7306f, s * 0.3833f, s * 0.5833f, s * 0.5722f)
+        }
+        canvas.drawPath(arm, paint)
+        paint.style = Paint.Style.FILL
+        canvas.drawCircle(s * 0.775f, s * 0.1944f, s * 0.0694f, paint)
+        canvas.save()
+        canvas.translate(s * 0.5833f, s * 0.5722f)
+        canvas.rotate(30f)
+        canvas.drawRoundRect(
+            RectF(-s * 0.05f, -s * 0.0583f, s * 0.05f, s * 0.0917f),
+            s * 0.0333f,
+            s * 0.0333f,
+            paint,
+        )
+        canvas.restore()
         return Icon.createWithBitmap(bitmap).also { smallIcon = it }
     }
 

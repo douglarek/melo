@@ -1,17 +1,44 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FF3850"/>
-      <stop offset="0.45" stop-color="#E60026"/>
-      <stop offset="1" stop-color="#BA001A"/>
+    <radialGradient id="bg" cx="28%" cy="18%" r="96%">
+      <stop offset="0" stop-color="#35151B"/><stop offset=".5" stop-color="#140A0D"/><stop offset="1" stop-color="#050405"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF4D2"/><stop offset=".25" stop-color="#E3BE78"/><stop offset=".55" stop-color="#98662D"/><stop offset=".78" stop-color="#DEB36A"/><stop offset="1" stop-color="#FFF0C9"/>
     </linearGradient>
+    <radialGradient id="black" cx="30%" cy="25%" r="80%">
+      <stop offset="0" stop-color="#201A20"/><stop offset=".5" stop-color="#0B090D"/><stop offset="1" stop-color="#020203"/>
+    </radialGradient>
+    <mask id="grooves" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <rect width="64" height="64" fill="#fff"/>
+      <g fill="none" stroke="#000" stroke-width=".65">
+        <circle cx="27.4" cy="28.4" r="11.6"/>
+        <circle cx="27.4" cy="28.4" r="8.4"/>
+        <circle cx="27.4" cy="28.4" r="6.2"/>
+      </g>
+      <circle cx="27.4" cy="28.4" r="2.4" fill="#000"/>
+    </mask>
   </defs>
   <rect x="1" y="1" width="62" height="62" rx="14" fill="url(#bg)"/>
-  <path d="M22 18
-           C22 16.5 23.6 15.6 24.9 16.3
-           L46.5 29.4
-           C47.8 30.2 47.8 31.8 46.5 32.6
-           L24.9 45.7
-           C23.6 46.4 22 45.5 22 44
-           Z" fill="#FFFFFF"/>
+  <rect x="1" y="1" width="62" height="62" rx="14" fill="none" stroke="#D1A257" stroke-opacity=".38" stroke-width="1.2"/>
+  <g transform="scale(1.77778)">
+    <path d="M28.2 21.4 A10.2 10.2 0 0 1 15.0 27.7" fill="none" stroke="#201209" stroke-opacity=".8" stroke-width="3.1" stroke-linecap="round" transform="translate(.25 .35)"/>
+    <path d="M28.2 21.4 A10.2 10.2 0 0 1 15.0 27.7" fill="none" stroke="url(#gold)" stroke-width="2.1" stroke-linecap="round"/>
+    <circle cx="15.4" cy="16.0" r="9.0" fill="url(#black)" stroke="url(#gold)" stroke-opacity=".45" stroke-width=".55"/>
+    <g mask="url(#grooves)" fill="none" stroke="url(#gold)" stroke-opacity=".34" stroke-width=".52">
+      <circle cx="15.4" cy="16.0" r="6.5"/>
+      <circle cx="15.4" cy="16.0" r="4.7"/>
+      <circle cx="15.4" cy="16.0" r="3.2"/>
+    </g>
+    <circle cx="15.4" cy="16.0" r="1.4" fill="url(#gold)"/>
+    <path d="M27.9 7.0 Q26.3 13.8 21.0 20.6" fill="none" stroke="#1E1008" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M27.9 7.0 Q26.3 13.8 21.0 20.6" fill="none" stroke="url(#gold)" stroke-width="1.8" stroke-linecap="round"/>
+    <circle cx="27.9" cy="7.0" r="2.5" fill="#1B0E09" stroke="url(#gold)" stroke-width=".55"/>
+    <circle cx="27.9" cy="7.0" r="1.45" fill="url(#gold)"/>
+    <circle cx="27.3" cy="6.4" r=".35" fill="#FFF3D5" opacity=".8"/>
+    <g transform="translate(21.0 20.6) rotate(30)">
+      <rect x="-1.8" y="-2.1" width="3.6" height="5.4" rx="1.2" fill="url(#gold)" stroke="#24120A" stroke-width=".35"/>
+      <path d="M-.55 2.9 L0 4.2 L.55 2.9 Z" fill="#F6D995"/>
+    </g>
+  </g>
 </svg>

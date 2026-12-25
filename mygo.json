@@ -30,10 +30,10 @@
   "android": {
     "adaptiveIcon": {
       "foreground": "resources/android-icon-fg.png",
-      "background": "#E60026"
+      "background": "#100B0D"
     },
-    "splash": "#0f0f12",
-    "splashDark": "#0f0f12"
+    "splash": "#100B0D",
+    "splashDark": "#100B0D"
   },
   "i18n": {
     "dir": "locales",

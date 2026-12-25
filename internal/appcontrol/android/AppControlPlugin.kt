@@ -187,7 +187,7 @@ internal object AppControlHost {
         val s = size.toFloat()
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = if (id == "liked") Color.rgb(230, 0, 38) else Color.rgb(36, 36, 41)
+            color = if (id == "liked") Color.rgb(124, 27, 42) else Color.rgb(16, 11, 13)
         }
         canvas.drawCircle(s / 2f, s / 2f, s * 0.46f, bgPaint)
 
