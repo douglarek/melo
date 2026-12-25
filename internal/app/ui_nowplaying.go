@@ -110,6 +110,33 @@ func npPaneKey(pane paneKind) string {
 	}
 }
 
+// npUpcomingCount is the number of songs left in the queue after the
+// current one, and whether the queue has any songs to count.
+func (a *app) npUpcomingCount() (int, bool) {
+	if a.pl == nil {
+		return 0, false
+	}
+	tracks, at := a.pl.QueueView()
+	if len(tracks) == 0 {
+		return 0, false
+	}
+	return max(0, len(tracks)-max(at+1, 0)), true
+}
+
+// npTabContent labels a Now Playing tab. The queue tab also shows how many
+// songs are up next, whether the tab bar is beside the pane or below the
+// big cover on a phone.
+func (a *app) npTabContent(pane paneKind, label string, fg style.Color) {
+	ui.Text(label).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(fg))
+	if pane != paneQueue {
+		return
+	}
+	if count, ok := a.npUpcomingCount(); ok {
+		ui.Text(fmt.Sprint(count)).
+			Style(style.FontSize(11), style.FontWeight(600), style.TextColor(fg.Alpha(0.6)))
+	}
+}
+
 // choosePane shows pane in Now Playing, remembering where playback stands so
 // that the queue opens at the track playing.
 func (a *app) choosePane(pane paneKind) {
@@ -519,13 +546,7 @@ func (a *app) npTabButton(pane paneKind) {
 		btn.Style(style.Hover(style.Background(npWhite.Alpha(0.07))))
 	}
 	btn.Children(func() {
-		ui.Text(label).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(fg))
-		if pane == paneQueue {
-			if tracks, at := a.pl.QueueView(); len(tracks) > 0 {
-				ui.Text(fmt.Sprint(max(0, len(tracks)-max(at+1, 0)))).
-					Style(style.FontSize(11), style.FontWeight(600), style.TextColor(fg.Alpha(0.6)))
-			}
-		}
+		a.npTabContent(pane, label, fg)
 	})
 	btn.OnClick(func() {
 		if a.narrow(ui.Current()) && a.npMobileExpanded && a.showingPane() == pane {
@@ -799,7 +820,7 @@ func (a *app) npMobileTabBar() {
 			label := npPaneLabel(p)
 			btn := ui.ButtonBase().Key("np-tab-"+npPaneKey(p)).Style(
 				style.Grow(1), style.Height(44), style.Align(style.Center), style.Justify(style.Center),
-				style.Cursor(style.CursorPointer), style.Radius(10),
+				style.Cursor(style.CursorPointer), style.Radius(10), style.Gap(5),
 				style.Hover(style.Background(npWhite.Alpha(0.08))),
 			).FocusRing(false).Label(label)
 			btn.OnClick(func() {
@@ -807,7 +828,7 @@ func (a *app) npMobileTabBar() {
 				a.choosePane(p)
 			})
 			btn.Children(func() {
-				ui.Text(label).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(npWhite.Alpha(0.75)))
+				a.npTabContent(p, label, npWhite.Alpha(0.75))
 			})
 		}
 	})

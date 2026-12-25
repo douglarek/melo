@@ -159,6 +159,47 @@ func TestMobileNowPlayingLayout(t *testing.T) {
 	}
 }
 
+// The Up Next count shows on the bottom tab bar of the big-cover view too,
+// not only after the tab is tapped and the pane opens.
+func TestMobileNowPlayingTabShowsUpcomingCount(t *testing.T) {
+	tests := []struct {
+		name string
+		at   int
+		want string
+	}{
+		{"songs up next", 1, "2"},
+		{"nothing up next", 3, "0"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newTestApp(t)
+			a.pl.SetQueue(queueOf(4), tc.at)
+			a.setNowPlaying(true)
+
+			tt := ui.NewTester(a.view, 390, 844)
+			tt.SetInsets(24, 0, 24, 0)
+			frames(tt, 5)
+			if a.npMobileExpanded {
+				t.Fatal("Now Playing should open as the big-cover view")
+			}
+			if !tt.HasExactText(tc.want) {
+				t.Fatalf("the bottom Up Next tab did not show %q", tc.want)
+			}
+
+			if err := tt.Click(locales.UpNext()); err != nil {
+				t.Fatalf("expand the queue pane: %v", err)
+			}
+			tt.Frame()
+			if !a.npMobileExpanded {
+				t.Fatal("tapping Up Next did not expand the pane")
+			}
+			if !tt.HasExactText(tc.want) {
+				t.Fatalf("the open Up Next tab did not show %q", tc.want)
+			}
+		})
+	}
+}
+
 func TestTouchPullRefreshSyncsIndicator(t *testing.T) {
 	releaseHome := make(chan struct{})
 	var homeCalls atomic.Int32
