@@ -384,17 +384,42 @@ func (a *app) mobilePlayerBar() {
 			a.mobileTurntable(cur, p, a.isPhone(ui.Current()))
 			ui.Box().Style(s.Width(s.Percent(mobilePlayerGutterPercent)), s.NoShrink(true))
 
-			ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2), s.Justify(s.Center)).Children(func() {
+			titleBlock := ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Align(s.Center))
+			if cur != nil {
+				titleBlock.Style(s.Cursor(s.CursorPointer)).OnClick(func() {
+					a.setNowPlaying(true)
+				})
+			}
+			titleBlock.Children(func() {
+				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2), s.Justify(s.Center)).Children(func() {
+					if cur == nil {
+						ui.Text(locales.NowPlayingEmptyHint()).Style(s.FontSize(11), s.TextColor(p.muted), s.MaxLines(3), s.LineHeight(1.35))
+						return
+					}
+					if a.mnpTitle != cur.Title {
+						a.mnpTitle = cur.Title
+						a.mnpTitleStart = ui.Current().Now()
+					}
+					a.mobilePlayerTitle(cur.Title, p)
+					artist := cur.ArtistNames()
+					if artist == "" {
+						artist = locales.UnknownArtist()
+					}
+					ui.Text(artist).Style(s.FontSize(12), s.TextColor(p.muted), s.SingleLine(true)).Tooltip(artist)
+				})
 				if cur == nil {
-					ui.Text(locales.NowPlayingEmptyHint()).Style(s.FontSize(11), s.TextColor(p.muted), s.MaxLines(3), s.LineHeight(1.35))
 					return
 				}
-				if a.mnpTitle != cur.Title {
-					a.mnpTitle = cur.Title
-					a.mnpTitleStart = ui.Current().Now()
-				}
-				a.mobilePlayerTitle(cur.Title, p)
-				a.artistLinks(*cur, p.muted, p.text, true).Tooltip(cur.ArtistNames())
+				expand := ui.Box().Key("mnp-expand").Label(locales.NowPlaying()).Tooltip(locales.NowPlaying()).Style(
+					s.Width(24), s.Height(48), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+					s.Cursor(s.CursorPointer),
+				)
+				expand.OnClick(func() {
+					a.setNowPlaying(true)
+				})
+				expand.Children(func() {
+					ui.Icon(iconChevron).Style(s.Width(16), s.Height(16), s.TextColor(p.muted), s.Rotate(180))
+				})
 			})
 
 			if cur == nil {
@@ -474,17 +499,19 @@ func (a *app) mobileTurntable(cur *ytmusic.Track, p palette, phone bool) {
 	if phone {
 		key, label = "mnp-nav", locales.Navigation()
 	}
-	cover := ui.Box().Key(key).Label(label).Style(
+	cover := ui.Box().Key(key).Style(
 		s.Width(56), s.Height(56), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
-		s.Cursor(s.CursorPointer),
 	)
-	cover.OnClick(func() {
-		if phone {
-			a.setNavMenu(!a.navMenuOpen)
-			return
-		}
-		a.setNowPlaying(true)
-	})
+	if phone || cur != nil {
+		cover.Label(label).Style(s.Cursor(s.CursorPointer))
+		cover.OnClick(func() {
+			if phone {
+				a.setNavMenu(!a.navMenuOpen)
+				return
+			}
+			a.setNowPlaying(true)
+		})
+	}
 	cover.Children(func() {
 		disc := ui.Box().Style(
 			s.Width(48), s.Height(48), s.Radius(24), s.Overflow(s.Clip), s.Background(p.card),
@@ -503,14 +530,22 @@ func (a *app) mobileTurntable(cur *ytmusic.Track, p palette, phone bool) {
 				ui.Icon(icon).Style(s.Width(22), s.Height(22), s.TextColor(p.muted))
 			})
 		}
+		// The outline keeps the wheel visible even when there is no artwork
+		// and no playback progress to draw on it.
+		outline := ui.Box().Style(
+			s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(56), s.Height(56),
+		).PassThrough(true)
+		outline.Draw(func(pt *ui.Painter, r ui.Rect) {
+			cx, cy := r.X+r.W/2, r.Y+r.H/2
+			pt.StrokePath(new(ui.Path).Circle(cx, cy, 25.5), 2, p.muted.Alpha(0.28))
+		})
 		if cur != nil {
 			ui.DynamicOn(func() int { return int(a.posSig.Get() * 4) }, func(int) {
-				ring := ui.Box().Style(
+				arc := ui.Box().Style(
 					s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(56), s.Height(56),
 				).PassThrough(true)
-				ring.Draw(func(pt *ui.Painter, r ui.Rect) {
+				arc.Draw(func(pt *ui.Painter, r ui.Rect) {
 					cx, cy := r.X+r.W/2, r.Y+r.H/2
-					pt.StrokePath(new(ui.Path).Circle(cx, cy, 25.5), 2, p.muted.Alpha(0.28))
 					durSec := a.pl.Duration().Seconds()
 					if durSec <= 0 && cur.DurationMs > 0 {
 						durSec = float64(cur.DurationMs) / 1000

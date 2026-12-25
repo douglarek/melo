@@ -181,6 +181,9 @@ func TestMobileNavFanWorksWithoutTrack(t *testing.T) {
 	if !tt.HasText(locales.NowPlayingEmptyHint()) {
 		t.Fatal("the empty player bar does not say how to start playing")
 	}
+	if _, ok := tt.Find(locales.NowPlaying()); ok {
+		t.Fatal("the empty player bar offers a Now Playing control")
+	}
 
 	openMobileDestinations(t, tt)
 	if err := tt.Click(locales.Charts()); err != nil {
@@ -189,6 +192,45 @@ func TestMobileNavFanWorksWithoutTrack(t *testing.T) {
 	tt.Frame()
 	if a.route.page != pageCharts {
 		t.Fatalf("route = %v, want pageCharts", a.route.page)
+	}
+}
+
+// The title, the artist and the chevron beside them all open Now Playing.
+func TestMobilePlayerBarTextAndExpandOpenNowPlaying(t *testing.T) {
+	const (
+		title  = "详情入口测试"
+		artist = "详情测试歌手"
+	)
+	a := newTestApp(t)
+	a.pl.SetQueue([]ytmusic.Track{{
+		ID: "details-track", Title: title,
+		Artists: []ytmusic.ArtistRef{{ID: "UCdetails", Name: artist}}, DurationMs: 269000,
+	}}, 0)
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+
+	for _, tc := range []struct {
+		name  string
+		label string
+	}{
+		{"title", title},
+		{"artist", artist},
+		{"expand chevron", locales.NowPlaying()},
+	} {
+		if _, ok := tt.Find(tc.label); !ok {
+			t.Fatalf("the player bar has no %s", tc.name)
+		}
+		if err := tt.Click(tc.label); err != nil {
+			t.Fatalf("open Now Playing from the %s: %v", tc.name, err)
+		}
+		tt.Advance(400 * time.Millisecond)
+		tt.Frame()
+		if !a.nowPlayingOpen {
+			t.Fatalf("the %s did not open Now Playing", tc.name)
+		}
+		a.setNowPlaying(false)
+		tt.Advance(400 * time.Millisecond)
+		tt.Frame()
 	}
 }
 
@@ -346,6 +388,17 @@ func TestRailPlayerDiscOpensNowPlaying(t *testing.T) {
 	tt.Frame()
 	if !a.nowPlayingOpen {
 		t.Fatal("the rail player disc did not open Now Playing")
+	}
+}
+
+// With no song there is nothing for the rail band's disc to open, so it
+// stays a prop rather than a button that does nothing.
+func TestRailPlayerDiscWithoutTrackLeavesNoButton(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(a.view, 700, 800)
+	tt.Frame()
+	if _, ok := tt.Find(locales.NowPlaying()); ok {
+		t.Fatal("the empty rail player bar offers a Now Playing control")
 	}
 }
 
