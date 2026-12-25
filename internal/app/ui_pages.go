@@ -316,28 +316,43 @@ func (a *app) libraryFilters() {
 			ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
 				height := float32(30)
 				if narrow {
-					height = m3ChipHeight
+					if androidUI {
+						height = m3ChipHeight
+					} else {
+						height = 34
+					}
 				}
 				for _, f := range filters {
 					active := a.libraryFilter == f.key
 					bg, col := style.Transparent, p.text
 					borderW := float32(1)
 					weight := style.Regular
-					if active {
-						bg, col = p.secondaryContainer, p.onSecondaryContainer
-						borderW = 0
-						weight = style.Medium
+					radius, fontSize := m3RadiusChip, float32(13)
+					showCheck := false
+					if androidUI {
+						if active {
+							bg, col = p.secondaryContainer, p.onSecondaryContainer
+							borderW = 0
+							weight = style.Medium
+							showCheck = true
+						}
+					} else {
+						bg, borderW, radius, fontSize = p.card, 0, 15, 12.5
+						if active {
+							bg, col = p.text, p.sidebar
+							weight = style.Bold
+						}
 					}
-					pill := ui.Row().Key("lib-filter-"+f.key).Style(style.Height(height), style.Radius(m3RadiusChip), style.Background(bg), style.BorderWidth(borderW), style.BorderColor(p.outlineVariant), style.Padding(0, 14), style.Align(style.Center), style.Gap(4), style.Cursor(style.CursorPointer), style.NoShrink(true))
+					pill := ui.Row().Key("lib-filter-"+f.key).Style(style.Height(height), style.Radius(radius), style.Background(bg), style.BorderWidth(borderW), style.BorderColor(p.outlineVariant), style.Padding(0, 14), style.Align(style.Center), style.Gap(4), style.Cursor(style.CursorPointer), style.NoShrink(true))
 					pill.OnClick(func() {
 						a.libraryFilter = f.key
 						a.touch()
 					})
 					pill.Children(func() {
-						if active {
+						if showCheck {
 							ui.Icon(iconCheck).Style(style.Width(15), style.Height(15), style.TextColor(col), style.NoShrink(true))
 						}
-						ui.Text(f.label).Style(style.FontSize(13), style.FontWeight(weight), style.TextColor(col), style.SingleLine(true))
+						ui.Text(f.label).Style(style.FontSize(fontSize), style.FontWeight(weight), style.TextColor(col), style.SingleLine(true))
 					})
 				}
 			})
@@ -1034,7 +1049,11 @@ func (a *app) playlistHeaderView(pl *ytmusic.Playlist, tracks []ytmusic.Track, s
 				if pl.Description != "" {
 					ui.Text(pl.Description).Style(style.FontSize(12), style.TextColor(p.faint), style.MaxLines(2)).Tooltip(pl.Description)
 				}
-				playAllBtn := ui.Row().Key("pl-play-all").Style(style.AlignSelf(style.Start), style.Height(m3ButtonHeight), style.Radius(m3ButtonHeight/2), style.Background(p.accent), style.Padding(0, 20), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorPointer))
+				playAllH, playAllPad := float32(36), float32(18)
+				if androidUI {
+					playAllH, playAllPad = m3ButtonHeight, 20
+				}
+				playAllBtn := ui.Row().Key("pl-play-all").Style(style.AlignSelf(style.Start), style.Height(playAllH), style.Radius(playAllH/2), style.Background(p.accent), style.Padding(0, playAllPad), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorPointer))
 				playAllBtn.OnClick(func() {
 					if len(tracks) > 0 {
 						a.playAllPlaylist(playlistKey(pl.ID), tracks)
@@ -1155,7 +1174,11 @@ func (a *app) albumHeaderView(al *ytmusic.Album, size ui.Size) {
 				if al.Year != "" {
 					ui.Text(al.Year).Style(style.FontSize(12), style.TextColor(p.muted))
 				}
-				playAllBtn := ui.Row().Key("al-play-all").Style(style.AlignSelf(style.Start), style.Height(m3ButtonHeight), style.Radius(m3ButtonHeight/2), style.Background(p.accent), style.Padding(0, 20), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorPointer))
+				playAllH, playAllPad := float32(36), float32(18)
+				if androidUI {
+					playAllH, playAllPad = m3ButtonHeight, 20
+				}
+				playAllBtn := ui.Row().Key("al-play-all").Style(style.AlignSelf(style.Start), style.Height(playAllH), style.Radius(playAllH/2), style.Background(p.accent), style.Padding(0, playAllPad), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorPointer))
 				playAllBtn.OnClick(func() {
 					if len(al.Tracks) > 0 {
 						a.pl.SetQueue(al.Tracks, 0)
@@ -1257,7 +1280,13 @@ func (a *app) artistHeaderView(art *ytmusic.Artist, size ui.Size) {
 				// The shelf's more button is the only way to the artist's
 				// complete song list; without it there is nothing to show.
 				if art.SongsID != "" {
-					allSongsBtn := ui.Row().Key("art-all-songs").Style(style.AlignSelf(style.Start), style.Height(m3ButtonHeight), style.Radius(m3ButtonHeight/2), style.Background(p.secondaryContainer), style.Padding(0, 18), style.Align(style.Center), style.Gap(6), style.Cursor(style.CursorPointer))
+					allSongsH, allSongsPad := float32(32), float32(16)
+					allSongsBg := p.card
+					if androidUI {
+						allSongsH, allSongsPad = m3ButtonHeight, 18
+						allSongsBg = p.secondaryContainer
+					}
+					allSongsBtn := ui.Row().Key("art-all-songs").Style(style.AlignSelf(style.Start), style.Height(allSongsH), style.Radius(allSongsH/2), style.Background(allSongsBg), style.Padding(0, allSongsPad), style.Align(style.Center), style.Gap(6), style.Cursor(style.CursorPointer))
 					allSongsBtn.OnClick(func() {
 						a.open(route{page: pageArtistSongs, id: art.ID})
 						a.touch()
@@ -1391,7 +1420,11 @@ func (a *app) artistSongsHeaderView(artistID, key string, pl *ytmusic.Playlist, 
 				ui.Text(locales.Artists()).Style(style.FontSize(12), style.FontWeight(style.Bold), style.TextColor(p.accent))
 				ui.Text(name).Style(style.FontSize(titleSize), style.FontWeight(style.Bold), style.TextColor(p.text))
 				ui.Text(artistSongsCount(len(tracks), pl.Continuation != "")).Style(style.FontSize(13), style.TextColor(p.muted))
-				playAllBtn := ui.Row().Key("artist-songs-play-all").Style(style.AlignSelf(style.Start), style.Height(m3ButtonHeight), style.Radius(m3ButtonHeight/2), style.Background(p.accent), style.Padding(0, 20), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorPointer))
+				playAllH, playAllPad := float32(36), float32(18)
+				if androidUI {
+					playAllH, playAllPad = m3ButtonHeight, 20
+				}
+				playAllBtn := ui.Row().Key("artist-songs-play-all").Style(style.AlignSelf(style.Start), style.Height(playAllH), style.Radius(playAllH/2), style.Background(p.accent), style.Padding(0, playAllPad), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorPointer))
 				playAllBtn.OnClick(func() {
 					if len(tracks) > 0 {
 						a.playAllPlaylist(key, tracks)

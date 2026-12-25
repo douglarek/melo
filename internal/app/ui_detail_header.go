@@ -37,14 +37,22 @@ func (a *app) renderCompactDetailHeader(h compactDetailHeader) {
 						ui.Spacer()
 					}
 					if h.onAction != nil && h.actionLabel != "" {
-						btn := ui.Row().Key(h.actionKey).Style(style.Height(m3ButtonHeight), style.Radius(m3ButtonHeight/2), style.Background(p.accent), style.Padding(0, 16), style.Align(style.Center), style.Gap(6), style.Cursor(style.CursorPointer), style.NoShrink(true))
+						actionH, actionPad := float32(32), float32(12)
+						actionIconSize, actionFont := float32(14), float32(12)
+						actionWeight := style.Bold
+						if androidUI {
+							actionH, actionPad = m3ButtonHeight, 16
+							actionIconSize, actionFont = 16, 13
+							actionWeight = style.Medium
+						}
+						btn := ui.Row().Key(h.actionKey).Style(style.Height(actionH), style.Radius(actionH/2), style.Background(p.accent), style.Padding(0, actionPad), style.Align(style.Center), style.Gap(6), style.Cursor(style.CursorPointer), style.NoShrink(true))
 						btn.OnClick(func() {
 							h.onAction()
 							a.touch()
 						})
 						btn.Children(func() {
-							ui.Icon(h.actionIcon).Style(style.Width(16), style.Height(16), style.TextColor(p.onAccent))
-							ui.Text(h.actionLabel).Style(style.FontSize(13), style.FontWeight(style.Medium), style.TextColor(p.onAccent))
+							ui.Icon(h.actionIcon).Style(style.Width(actionIconSize), style.Height(actionIconSize), style.TextColor(p.onAccent))
+							ui.Text(h.actionLabel).Style(style.FontSize(actionFont), style.FontWeight(actionWeight), style.TextColor(p.onAccent))
 						})
 					}
 				})

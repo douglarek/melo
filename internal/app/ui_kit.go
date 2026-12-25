@@ -129,6 +129,32 @@ func m3SegmentedGroup(p palette, options []m3SegmentOption) {
 	})
 }
 
+// desktopChoiceButtons draws standalone choices the way the desktop drew
+// them before Material 3: equal-width buttons with the active one filled in
+// the accent color. It is the desktop counterpart of the tonal M3 controls.
+func desktopChoiceButtons(p palette, options []m3SegmentOption, height, gap, fontSize float32) {
+	ui.Row().Style(style.Width(style.Fill), style.Gap(gap)).Children(func() {
+		for _, opt := range options {
+			o := opt
+			bg, fg := p.card, p.muted
+			weight := style.Regular
+			if o.active {
+				bg, fg = p.accent, p.onAccent
+				weight = style.Bold
+			}
+			btn := ui.Box().Key(o.key).Style(
+				style.Grow(1), style.Height(height), style.Radius(8),
+				style.Background(bg), style.Align(style.Center), style.Justify(style.Center),
+				style.Cursor(style.CursorPointer),
+			)
+			btn.OnClick(o.onTap)
+			btn.Children(func() {
+				ui.Text(o.label).Style(style.FontSize(fontSize), style.FontWeight(weight), style.TextColor(fg))
+			})
+		}
+	})
+}
+
 // formatTime formats duration as mm:ss or hh:mm:ss.
 func formatTime(d time.Duration) string {
 	if d < 0 {

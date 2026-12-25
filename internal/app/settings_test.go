@@ -34,6 +34,30 @@ func TestCloseToTraySetting(t *testing.T) {
 	}
 }
 
+// The desktop settings keep the solid accent-filled choices they had before
+// Material 3; the tonal controls are Android's.
+func TestDesktopSettingsUseAccentChoices(t *testing.T) {
+	if androidUI {
+		t.Skip("Android settings use the material tonal choices")
+	}
+	a := newTestApp(t)
+	a.settingsModalOpen = true
+	tt := ui.NewTester(a.view, 1280, 800)
+	tt.Frame()
+
+	want := a.pal.accent
+	for _, label := range []string{locales.LanguageSystem(), "1G"} {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("settings are missing %q", label)
+		}
+		got := tt.Image().RGBAAt(int(r.X-20), int(r.Y+r.H/2))
+		if got.R != want.R || got.G != want.G || got.B != want.B || got.A != want.A {
+			t.Fatalf("the selected %q choice is %v, want the desktop accent %v", label, got, want)
+		}
+	}
+}
+
 func TestWriteFileAtomicReplacesFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
 	if err := os.WriteFile(path, []byte(`{"old":true}`), 0o600); err != nil {

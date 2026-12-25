@@ -40,7 +40,11 @@ func (a *app) settingsModalView() {
 			ui.Text(locales.Settings()).Style(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(p.text))
 			if !narrow {
 				ui.Spacer()
-				closeBtn := ui.Box().Key("set-close").Style(s.Width(36), s.Height(36), s.Radius(18), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
+				closeSize, closeRadius := float32(36), float32(18)
+				if !androidUI {
+					closeSize, closeRadius = 28, 14
+				}
+				closeBtn := ui.Box().Key("set-close").Style(s.Width(closeSize), s.Height(closeSize), s.Radius(closeRadius), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
 				closeBtn.OnClick(func() {
 					a.settingsModalOpen = false
 					a.touch()
@@ -82,7 +86,12 @@ func (a *app) settingsModalView() {
 	})
 
 	backdrop.Children(func() {
-		dialog := ui.Column().Key("settings-dialog").Style(s.Width(460), s.MaxHeight(s.Percent(94)), s.Radius(m3RadiusDialog), liveBackground(c, func(p palette) s.Color { return p.surfaceHigh }), s.Padding(24), s.Gap(18), s.Shadow(s.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: s.RGBA(0, 0, 0, 0.5)}))
+		dialog := ui.Column().Key("settings-dialog")
+		if androidUI {
+			dialog.Style(s.Width(460), s.MaxHeight(s.Percent(94)), s.Radius(m3RadiusDialog), liveBackground(c, func(p palette) s.Color { return p.surfaceHigh }), s.Padding(24), s.Gap(18), s.Shadow(s.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: s.RGBA(0, 0, 0, 0.5)}))
+		} else {
+			dialog.Style(s.Width(460), s.MaxHeight(s.Percent(94)), s.Radius(16), liveBackground(c, func(p palette) s.Color { return p.sidebar }), s.BorderWidth(1), liveBorderColor(c, func(p palette) s.Color { return p.hairline }), s.Padding(20), s.Gap(18), s.Shadow(s.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: -8, Color: s.RGBA(0, 0, 0, 0.5)}))
+		}
 		dialog.OnClick(func() {
 			// Prevent event propagation to backdrop
 		})
@@ -98,6 +107,10 @@ func (a *app) settingsModalView() {
 }
 
 func (a *app) settingsScrollBody(c *ui.Context, p palette) {
+	cardRadius := m3RadiusCard
+	if !androidUI {
+		cardRadius = 12
+	}
 
 	// The sections scroll when they do not fit the window, as at
 	// the smallest window size.
@@ -110,7 +123,7 @@ func (a *app) settingsScrollBody(c *ui.Context, p palette) {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(0, rightPad, 0, 0)).Children(func() {
 			// 0. Account Info Section
 			if a.profile != nil {
-				ui.Column().Style(s.Width(s.Fill), s.Background(p.card), s.Radius(m3RadiusCard), s.Padding(16), s.Gap(10)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Background(p.card), s.Radius(cardRadius), s.Padding(16), s.Gap(10)).Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(14)).Children(func() {
 						if a.profile.Avatar != "" {
 							a.coverImage(a.profile.Avatar, 44, 22)
@@ -125,29 +138,49 @@ func (a *app) settingsScrollBody(c *ui.Context, p palette) {
 								ui.Text(a.profile.Handle).Style(s.FontSize(12), s.TextColor(p.muted))
 							}
 						})
-						signOutBtn := ui.Row().Key("set-sign-out").Style(s.Height(m3ButtonHeight), s.Radius(m3ButtonHeight/2), s.Background(p.surfaceHigh), s.BorderWidth(1), s.BorderColor(p.outlineVariant), s.Padding(0, 18), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.press)))
+						signOutH, signOutPad := float32(40), float32(18)
+						signOutBg := p.surfaceHigh
+						signOutBorder := float32(1)
+						signOutFont := float32(14)
+						signOutWeight := s.Medium
+						if !androidUI {
+							signOutH, signOutPad = 30, 14
+							signOutBg = p.sidebar
+							signOutBorder = 0
+							signOutFont = 12
+							signOutWeight = s.Regular
+						}
+						signOutBtn := ui.Row().Key("set-sign-out").Style(s.Height(signOutH), s.Radius(signOutH/2), s.Background(signOutBg), s.BorderWidth(signOutBorder), s.BorderColor(p.outlineVariant), s.Padding(0, signOutPad), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.press)))
 						signOutBtn.OnClick(func() {
 							a.signOut()
 						})
 						signOutBtn.Children(func() {
-							ui.Text(locales.SignOut()).Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(p.accent))
+							ui.Text(locales.SignOut()).Style(s.FontSize(signOutFont), s.FontWeight(signOutWeight), s.TextColor(p.accent))
 						})
 					})
 				})
 			} else {
-				ui.Column().Style(s.Width(s.Fill), s.Background(p.card), s.Radius(m3RadiusCard), s.Padding(16), s.Gap(10)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Background(p.card), s.Radius(cardRadius), s.Padding(16), s.Gap(10)).Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 						ui.Column().Style(s.Grow(1), s.Gap(3)).Children(func() {
 							ui.Text(locales.GoogleAccount()).Style(s.FontSize(15), s.FontWeight(s.Bold), s.TextColor(p.text))
 							ui.Text(locales.SignInHint()).Style(s.FontSize(12), s.TextColor(p.muted))
 						})
-						loginBtn := ui.Row().Key("set-login-btn").Style(s.Height(m3ButtonHeight), s.Radius(m3ButtonHeight/2), s.Background(p.accent), s.Padding(0, 20), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Opacity(0.92)))
+						loginH, loginPad := float32(40), float32(20)
+						loginFont := float32(14)
+						loginWeight := s.Medium
+						if !androidUI {
+							loginH, loginPad = 32, 16
+							loginFont = 12.5
+							loginWeight = s.Bold
+						}
+						loginBtn := ui.Row().Key("set-login-btn").Style(s.Height(loginH), s.Radius(loginH/2), s.Background(p.accent), s.Padding(0, loginPad), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Opacity(0.92)))
 						loginBtn.OnClick(func() {
 							a.settingsModalOpen = false
 							a.openLogin()
 						})
 						loginBtn.Children(func() {
-							ui.Text(locales.SignInButton()).Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(p.onAccent))
+							ui.Text(locales.SignInButton()).Style(s.FontSize(loginFont), s.FontWeight(loginWeight), s.TextColor(p.onAccent))
 						})
 					})
 				})
@@ -181,7 +214,11 @@ func (a *app) settingsScrollBody(c *ui.Context, p palette) {
 						},
 					}
 				}
-				m3SegmentedGroup(p, opts)
+				if androidUI {
+					m3SegmentedGroup(p, opts)
+				} else {
+					desktopChoiceButtons(p, opts, 36, 8, 13)
+				}
 			})
 
 			// 2. Language
@@ -211,15 +248,23 @@ func (a *app) settingsScrollBody(c *ui.Context, p palette) {
 						},
 					}
 				}
-				m3SegmentedGroup(p, opts)
+				if androidUI {
+					m3SegmentedGroup(p, opts)
+				} else {
+					desktopChoiceButtons(p, opts, 36, 8, 13)
+				}
 			})
 
 			// 3. Cache
 			ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
+				cacheInUseFont, cacheLimitHintFont := float32(12), float32(12)
+				if !androidUI {
+					cacheInUseFont, cacheLimitHintFont = 11, 11
+				}
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 					ui.Text(locales.Cache()).Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(p.text))
 					ui.Spacer()
-					ui.Text(locales.CacheInUsePrefix()+formatBytes(a.pl.Cache.Size())).Style(s.FontSize(12), s.TextColor(p.muted))
+					ui.Text(locales.CacheInUsePrefix()+formatBytes(a.pl.Cache.Size())).Style(s.FontSize(cacheInUseFont), s.TextColor(p.muted))
 				})
 				ui.Text(locales.CacheHint()).Style(s.FontSize(12), s.TextColor(p.muted))
 
@@ -233,41 +278,64 @@ func (a *app) settingsScrollBody(c *ui.Context, p palette) {
 					{4096, "4G"},
 					{-1, locales.Unlimited()},
 				}
-				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
-					for _, opt := range cacheOptions {
-						o := opt
-						active := a.settings.CacheMB == o.mb
-						bg := p.card
-						fg := p.muted
-						if active {
-							bg = p.secondaryContainer
-							fg = p.onSecondaryContainer
-						}
-						chip := ui.Row().Key("cache-"+o.label).Label(o.label).Style(
-							s.Height(36), s.Radius(m3RadiusChip),
-							s.Background(bg),
-							s.Padding(0, 14), s.Align(s.Center), s.Gap(6),
-							s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)),
-						)
-						chip.OnClick(func() {
+				opts := make([]m3SegmentOption, len(cacheOptions))
+				for i, opt := range cacheOptions {
+					o := opt
+					opts[i] = m3SegmentOption{
+						key:    "cache-" + o.label,
+						label:  o.label,
+						active: a.settings.CacheMB == o.mb,
+						onTap: func() {
 							a.settings.CacheMB = o.mb
 							a.settings.save()
 							a.applyCacheLimit()
 							a.touch()
-						})
-						chip.Children(func() {
-							if active {
-								ui.Icon(iconCheck).Style(s.Width(16), s.Height(16), s.TextColor(fg), s.NoShrink(true))
-							}
-							ui.Text(o.label).Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(fg), s.SingleLine(true))
-						})
+						},
 					}
-				})
+				}
+				if androidUI {
+					ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
+						for _, opt := range opts {
+							o := opt
+							bg, fg := p.card, p.muted
+							if o.active {
+								bg, fg = p.secondaryContainer, p.onSecondaryContainer
+							}
+							chip := ui.Row().Key(o.key).Label(o.label).Style(
+								s.Height(36), s.Radius(m3RadiusChip),
+								s.Background(bg),
+								s.Padding(0, 14), s.Align(s.Center), s.Gap(6),
+								s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)),
+							)
+							chip.OnClick(o.onTap)
+							chip.Children(func() {
+								if o.active {
+									ui.Icon(iconCheck).Style(s.Width(16), s.Height(16), s.TextColor(fg), s.NoShrink(true))
+								}
+								ui.Text(o.label).Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(fg), s.SingleLine(true))
+							})
+						}
+					})
+				} else {
+					desktopChoiceButtons(p, opts, 32, 6, 12)
+				}
 
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
-					ui.Text(locales.CacheLimitHint()).Style(s.FontSize(12), s.TextColor(p.muted))
+					ui.Text(locales.CacheLimitHint()).Style(s.FontSize(cacheLimitHintFont), s.TextColor(p.muted))
 					ui.Spacer()
-					clearBtn := ui.Row().Key("clear-cache-btn").Style(s.Height(m3ButtonHeight), s.Radius(m3ButtonHeight/2), s.BorderWidth(1), s.BorderColor(p.outlineVariant), s.Padding(0, 16), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
+					clearH, clearPad := float32(40), float32(16)
+					clearBg := s.Transparent
+					clearBorder := float32(1)
+					clearFont := float32(14)
+					clearWeight := s.Medium
+					if !androidUI {
+						clearH, clearPad = 30, 12
+						clearBg = p.card
+						clearBorder = 0
+						clearFont = 12
+						clearWeight = s.Regular
+					}
+					clearBtn := ui.Row().Key("clear-cache-btn").Style(s.Height(clearH), s.Radius(clearH/2), s.Background(clearBg), s.BorderWidth(clearBorder), s.BorderColor(p.outlineVariant), s.Padding(0, clearPad), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
 					clearBtn.OnClick(func() {
 						a.cancelCacheQueue()
 						if a.pl != nil && a.pl.Cache != nil {
@@ -284,7 +352,7 @@ func (a *app) settingsScrollBody(c *ui.Context, p palette) {
 						a.touch()
 					})
 					clearBtn.Children(func() {
-						ui.Text(locales.ClearCache()).Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(p.text))
+						ui.Text(locales.ClearCache()).Style(s.FontSize(clearFont), s.FontWeight(clearWeight), s.TextColor(p.text))
 					})
 				})
 			})
@@ -292,9 +360,15 @@ func (a *app) settingsScrollBody(c *ui.Context, p palette) {
 			a.settingsPlatformSections(c, p)
 
 			// 7. About
-			ui.Column().Style(s.Width(s.Fill), s.Background(p.card), s.Radius(m3RadiusCard), s.Padding(16), s.Gap(4)).Children(func() {
-				ui.Text("Melo").Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(p.text))
-				ui.Text(a.versionLabel()+locales.ThirdPartyClientSuffix()).Style(s.FontSize(12), s.TextColor(p.muted))
+			aboutRadius, aboutPad := float32(16), float32(16)
+			aboutNameFont, aboutDetailFont := float32(14), float32(12)
+			if !androidUI {
+				aboutRadius, aboutPad = 10, 12
+				aboutNameFont, aboutDetailFont = 13, 11
+			}
+			ui.Column().Style(s.Width(s.Fill), s.Background(p.card), s.Radius(aboutRadius), s.Padding(aboutPad), s.Gap(4)).Children(func() {
+				ui.Text("Melo").Style(s.FontSize(aboutNameFont), s.FontWeight(s.Bold), s.TextColor(p.text))
+				ui.Text(a.versionLabel()+locales.ThirdPartyClientSuffix()).Style(s.FontSize(aboutDetailFont), s.TextColor(p.muted))
 			})
 		})
 	})
