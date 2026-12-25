@@ -326,9 +326,9 @@ func (a *app) playerBar() {
 	})
 }
 
-// mobilePlayerBar is the bar along the bottom of a phone: the song, its
-// cover, a slim progress hairline and Prev/Play/Next controls. Swiping up
-// opens Now Playing and swiping left/right changes track.
+// mobilePlayerBar is the bar along the bottom of a phone: the song, a
+// turntable that opens the destinations fan and the transport controls.
+// Swiping up opens Now Playing and swiping left/right changes track.
 func (a *app) mobilePlayerBar() {
 	p := a.pal
 	cur := a.pl.Current()
@@ -379,46 +379,26 @@ func (a *app) mobilePlayerBar() {
 		}
 	})
 	bar.Children(func() {
-		// 2dp progress hairline embedded along the bottom edge of the floating capsule.
-		if cur != nil {
-			ui.Box().Style(s.Position(s.Absolute), s.Bottom(0), s.Left(0), s.Right(0), s.Height(2), s.Background(p.text.Alpha(0.12))).PassThrough(true).Children(func() {
-				ui.Box().Style(s.Dynamic(func() s.Attr {
-					durSec := a.pl.Duration().Seconds()
-					if durSec <= 0 && cur.DurationMs > 0 {
-						durSec = float64(cur.DurationMs) / 1000
-					}
-					pct := float32(0)
-					if durSec > 0 {
-						pct = clamp32(float32(a.posSig.Get()/durSec), 0, 1) * 100
-					}
-					return s.Of(s.Height(2), s.Width(s.Percent(pct)), s.Background(p.accent))
-				}))
-			})
-		}
-		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 6, 0, 10), s.Align(s.Center), s.Gap(8)).Children(func() {
-			if cur == nil {
-				ui.Text(locales.NowPlayingEmptyHint()).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.TextColor(p.muted), s.MaxLines(2))
-				return
-			}
-
-			cover := ui.Box().Key("mnp-cover").Style(s.Width(40), s.Height(40), s.Radius(8), s.Cursor(s.CursorPointer), s.NoShrink(true))
-			cover.OnClick(func() {
-				a.setNowPlaying(true)
-			})
-			cover.Children(func() {
-				a.coverImage(cur.Thumbnail, 40, 8)
-			})
-
-			if a.mnpTitle != cur.Title {
-				a.mnpTitle = cur.Title
-				a.mnpTitleStart = ui.Current().Now()
-			}
-			ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 8, 0, 8), s.Align(s.Center)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2), s.Justify(s.Center)).Children(func() {
+				if cur == nil {
+					ui.Text(locales.NowPlayingEmptyHint()).Style(s.FontSize(11), s.TextColor(p.muted), s.MaxLines(3), s.LineHeight(1.35))
+					return
+				}
+				if a.mnpTitle != cur.Title {
+					a.mnpTitle = cur.Title
+					a.mnpTitleStart = ui.Current().Now()
+				}
 				a.mobilePlayerTitle(cur.Title, p)
 				a.artistLinks(*cur, p.muted, p.text, true).Tooltip(cur.ArtistNames())
 			})
 
-			ui.Row().Style(s.Align(s.Center), s.Gap(0), s.NoShrink(true)).Children(func() {
+			a.mobileTurntable(cur, p)
+
+			ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Justify(s.End), s.Align(s.Center)).Children(func() {
+				if cur == nil {
+					return
+				}
 				prevBtn := ui.Box().Key("mnp-prev").Label(locales.Previous()).Style(s.Width(36), s.Height(48), s.Radius(18), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
 				prevBtn.OnClick(func() {
 					appcontrol.Haptic("tick")
@@ -460,6 +440,68 @@ func (a *app) mobilePlayerBar() {
 				})
 			})
 		})
+	})
+}
+
+// mobileTurntable is the round centre of the phone's player bar: album art
+// and playback progress, with a badge naming the page underneath. Tapping
+// it opens the destinations fan.
+func (a *app) mobileTurntable(cur *ytmusic.Track, p palette) {
+	nav := ui.Box().Key("mnp-nav").Label(locales.Navigation()).Style(
+		s.Width(56), s.Height(56), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+		s.Cursor(s.CursorPointer),
+	)
+	nav.OnClick(func() {
+		a.setNavMenu(!a.navMenuOpen)
+	})
+	nav.Children(func() {
+		disc := ui.Box().Style(
+			s.Width(48), s.Height(48), s.Radius(24), s.Overflow(s.Clip), s.Background(p.card),
+			s.Align(s.Center), s.Justify(s.Center),
+		)
+		if cur != nil {
+			disc.Children(func() {
+				a.coverImage(cur.Thumbnail, 48, 24)
+			})
+		} else {
+			disc.Children(func() {
+				ui.Icon(mobileNavIcon(a.route.page)).Style(s.Width(22), s.Height(22), s.TextColor(p.muted))
+			})
+		}
+		if cur != nil {
+			ui.DynamicOn(func() int { return int(a.posSig.Get() * 4) }, func(int) {
+				ring := ui.Box().Style(
+					s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(56), s.Height(56),
+				).PassThrough(true)
+				ring.Draw(func(pt *ui.Painter, r ui.Rect) {
+					cx, cy := r.X+r.W/2, r.Y+r.H/2
+					pt.StrokePath(new(ui.Path).Circle(cx, cy, 25.5), 2, p.muted.Alpha(0.28))
+					durSec := a.pl.Duration().Seconds()
+					if durSec <= 0 && cur.DurationMs > 0 {
+						durSec = float64(cur.DurationMs) / 1000
+					}
+					if durSec <= 0 {
+						return
+					}
+					frac := clamp32(float32(a.posSig.Peek()/durSec), 0, 1)
+					if frac <= 0 {
+						return
+					}
+					seg := new(ui.Path).Circle(cx, cy, 25.5).Trim(0, frac)
+					pt.Transform(ui.Rotation(-90).Around(cx, cy), func() {
+						pt.StrokePath(seg, 2.4, p.accent)
+					})
+				})
+			})
+			badge := ui.Box().Key("mnp-nav-badge").Style(
+				s.Position(s.Absolute), s.Top(2), s.Right(2), s.Width(20), s.Height(20), s.Radius(10),
+				s.Background(p.bg), s.BorderWidth(1), s.BorderColor(p.outlineVariant),
+				s.Align(s.Center), s.Justify(s.Center),
+			).PassThrough(true)
+			badge.Children(func() {
+				ui.Icon(mobileNavIcon(a.route.page)).Style(s.Width(12), s.Height(12), s.TextColor(p.text))
+			})
+		}
 	})
 }
 

@@ -237,6 +237,7 @@ type app struct {
 
 	// Now Playing UI
 	nowPlayingOpen    bool
+	navMenuOpen       bool
 	lyrics            *ytmusic.Lyrics
 	lyricsLoading     bool
 	lyricsLastVideoID string
@@ -250,6 +251,7 @@ type app struct {
 	navDir            int
 	lastPageKey       string
 	npShown           *ui.Signal[bool]
+	navShown          *ui.Signal[bool]
 	pageSig           *ui.Signal[uint64]
 	lyricSig          *ui.Signal[uint64]
 	npQueueJump       bool
@@ -418,6 +420,7 @@ func (a *app) initView() {
 	a.gen = ui.NewSignal(uint64(0))
 	a.posSig = ui.NewSignal(float64(0))
 	a.npShown = ui.NewSignal(false)
+	a.navShown = ui.NewSignal(false)
 	a.pageSig = ui.NewSignal(uint64(0))
 	a.lyricSig = ui.NewSignal(uint64(0))
 	a.chromeSig = ui.NewSignal(uint64(0))

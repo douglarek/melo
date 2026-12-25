@@ -187,6 +187,9 @@ func (a *app) setNowPlaying(open bool) {
 	if a.nowPlayingOpen == open {
 		return
 	}
+	if open {
+		a.setNavMenu(false)
+	}
 	if open && a.npDrag != nil {
 		a.npDrag.Set(ui.Point{})
 	}

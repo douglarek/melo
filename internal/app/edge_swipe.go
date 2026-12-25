@@ -82,7 +82,7 @@ func (a *app) syncPredictiveBack() {
 	// Keep Android predictive Back registered whenever an in-app layer or
 	// history entry can consume Back.
 	canGoBack := a.playlistPickerOpen || a.nowPlayingOpen || a.settingsModalOpen ||
-		a.accountModalOpen || len(a.history) > 0
+		a.accountModalOpen || a.navMenuOpen || len(a.history) > 0
 	_ = appcontrol.SetPredictiveBack(canGoBack)
 }
 

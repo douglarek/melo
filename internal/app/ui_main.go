@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -13,10 +14,14 @@ import (
 
 const sidebarWidth = 220
 const playerHeight = 72
-const mobileNavHeight = 64
-const mobileMiniHeight = 56
-const mobileMiniGap = 8
-const mobileMiniInset = 10
+const mobilePlayerHeight = 64
+const mobilePlayerInset = 10
+const mobilePlayerBottom = 10
+const mobileNavItemWidth = 66
+const mobileNavItemHeight = 58
+const mobileNavFanWidth = 340
+const mobileNavFanHeight = 150
+const mobileNavFanRadius = 150
 const railWidth = 72
 const headerHeight = 56
 const navRowHeight = 38
@@ -34,8 +39,8 @@ func keyboardOpen(c *ui.Context) bool {
 // and the player bar its compact form.
 const mobileBreakpoint float32 = 900
 
-// phoneBreakpoint separates phones (bottom navigation bar) from foldables
-// and portrait tablets (compact left navigation rail).
+// phoneBreakpoint separates phones (floating player bar with the turntable
+// navigation) from foldables and portrait tablets (compact left rail).
 const phoneBreakpoint float32 = 600
 
 // narrow reports whether the window is too narrow for the desktop shell.
@@ -44,7 +49,7 @@ func (a *app) narrow(c *ui.Context) bool {
 	return c.Size().Get().Width < mobileBreakpoint
 }
 
-// isPhone reports whether the window should use the phone bottom navigation bar.
+// isPhone reports whether the window should use the phone player bar.
 func (a *app) isPhone(c *ui.Context) bool {
 	return c.Size().Get().Width < phoneBreakpoint
 }
@@ -215,14 +220,14 @@ func (a *app) view() {
 							a.pageArea(c)
 						})
 						if phone {
-							// Solid bottom backing under the nav bar so scrolled covers
-							// never ghost behind the icons, with a short fade above the
-							// floating mini player capsule.
+							// Solid bottom backing under the floating player bar so
+							// scrolled covers never ghost behind it, with a short fade
+							// above the bar.
 							ui.Box().Style(style.Dynamic(func() style.Attr {
 								bgCol := paletteFor(c.Theme()).bg
 								return style.Of(
 									style.Position(style.Absolute), style.Bottom(0), style.Left(0), style.Right(0),
-									style.Height(mobileNavHeight+mobileMiniGap+mobileMiniHeight+26),
+									style.Height(mobilePlayerHeight+mobilePlayerBottom+26),
 									ui.GradientFill(ui.LinearGradient{
 										Angle: 180,
 										Oklab: true,
@@ -234,6 +239,9 @@ func (a *app) view() {
 									}),
 								)
 							})).Hidden(func() bool { return keyboardOpen(c) }).PassThrough(true)
+						}
+						if phone {
+							a.mobileNavMenu(c)
 						}
 						// Docked bottom player bar (floating cover-tinted capsule on phones)
 						playerBarBox := ui.Box().Style(style.Dynamic(func() style.Attr {
@@ -258,10 +266,10 @@ func (a *app) view() {
 								}
 								return style.Of(
 									style.Position(style.Absolute),
-									style.Bottom(mobileNavHeight+mobileMiniGap),
-									style.Left(mobileMiniInset), style.Right(mobileMiniInset),
-									style.Height(mobileMiniHeight),
-									style.Radius(m3RadiusCard),
+									style.Bottom(mobilePlayerBottom),
+									style.Left(mobilePlayerInset), style.Right(mobilePlayerInset),
+									style.Height(mobilePlayerHeight),
+									style.Radius(mobilePlayerHeight/2),
 									style.Overflow(style.Clip),
 									style.Background(bgCol),
 									style.BorderWidth(1),
@@ -294,11 +302,6 @@ func (a *app) view() {
 								a.playerBar()
 							})
 						})
-						if phone {
-							ui.DynamicOn(ck, func(regionKey) {
-								a.mobileBottomNav(c)
-							})
-						}
 					})
 				})
 			})
@@ -381,7 +384,7 @@ func (a *app) sidebarPlaylist(key, label string, active bool, open, play, cache 
 
 // togglePlay starts or stops playback, unless an overlay holds the keys.
 func (a *app) togglePlay() {
-	if a.nowPlayingOpen || a.settingsModalOpen || a.accountModalOpen || a.playlistPickerOpen {
+	if a.nowPlayingOpen || a.navMenuOpen || a.settingsModalOpen || a.accountModalOpen || a.playlistPickerOpen {
 		return
 	}
 	if a.pl == nil {
@@ -393,6 +396,8 @@ func (a *app) togglePlay() {
 
 func (a *app) goBack(c *ui.Context) {
 	switch {
+	case a.navMenuOpen:
+		a.setNavMenu(false)
 	case a.playlistPickerOpen:
 		a.closePlaylistPicker()
 		a.touch()
@@ -498,7 +503,7 @@ func (a *app) pageArea(c *ui.Context) {
 						return style.Padding(12, 16, 16, 16)
 					}
 					if a.isPhone(c) {
-						return style.Padding(12, 16, mobileNavHeight+mobileMiniGap+mobileMiniHeight+20, 16)
+						return style.Padding(12, 16, mobilePlayerHeight+mobilePlayerBottom+20, 16)
 					}
 					return style.Padding(12, 16, playerHeight+16, 16)
 				}
@@ -964,59 +969,156 @@ func (a *app) mobileAccountButton() {
 	})
 }
 
-// mobileBottomNav provides single-handed bottom tab navigation on phones.
-func (a *app) mobileBottomNav(c *ui.Context) {
-	p := a.refreshPalette(c)
-	items := []struct {
-		key   string
-		page  pageKind
-		icon  *ui.SVG
-		label string
-	}{
-		{"bnav-home", pageHome, iconHome, locales.Home()},
-		{"bnav-explore", pageExplore, iconExplore, locales.Explore()},
-		{"bnav-library", pageLibrary, iconLibrary, locales.Library()},
-		{"bnav-charts", pageCharts, iconTrending, locales.Charts()},
+// mobileNavItem is one destination of the phone's turntable menu.
+type mobileNavItem struct {
+	key   string
+	page  pageKind
+	icon  *ui.SVG
+	label string
+}
+
+func mobileNavItems() []mobileNavItem {
+	return []mobileNavItem{
+		{"home", pageHome, iconHome, locales.Home()},
+		{"explore", pageExplore, iconExplore, locales.Explore()},
+		{"library", pageLibrary, iconLibrary, locales.Library()},
+		{"charts", pageCharts, iconTrending, locales.Charts()},
 	}
-	ui.Row().Key("mobile-bottom-nav").Hidden(func() bool { return keyboardOpen(c) }).Style(
-		style.Position(style.Absolute), style.Bottom(0), style.Left(0), style.Right(0),
-		style.Height(mobileNavHeight), style.Padding(0, 4, 0, 4),
-		style.Background(style.Transparent), style.Align(style.Center),
-	).Children(func() {
-		for _, item := range items {
-			active := a.route.page == item.page
-			iconCol := p.muted
-			labelCol := p.muted
-			weight := style.Regular
-			pillBg := style.Transparent
-			if active {
-				iconCol = p.onSecondaryContainer
-				labelCol = p.text
-				weight = style.Medium
-				pillBg = p.secondaryContainer
-			}
-			tab := ui.Column().Key(item.key).Label(item.label).Style(
-				style.Grow(1), style.Height(mobileNavHeight), style.Align(style.Center), style.Justify(style.Center),
-				style.Gap(4), style.Cursor(style.CursorPointer),
-			)
-			tab.OnClick(func() {
-				a.open(route{page: item.page})
-				a.touch()
-			})
-			if item.page == pageExplore {
-				// A small shortcut for the search-minded: hold Explore to
-				// put the cursor in the header's search field.
-				tab.OnLongPress(func() {
-					a.searchInput.Focus()
-				})
-			}
-			tab.Children(func() {
-				ui.Box().Style(style.Width(64), style.Height(32), style.Radius(16), style.Background(pillBg), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-					ui.Icon(item.icon).Style(style.Width(22), style.Height(22), style.TextColor(iconCol))
-				})
-				ui.Text(item.label).Style(style.FontSize(12), style.FontWeight(weight), style.TextColor(labelCol), style.SingleLine(true))
-			})
+}
+
+// mobileNavPage maps a page to the destination whose entry it belongs to.
+// Liked Music lives under Library; pages opened from content keep no entry
+// highlighted.
+func mobileNavPage(page pageKind) pageKind {
+	if page == pageLiked {
+		return pageLibrary
+	}
+	return page
+}
+
+// mobileNavIcon is the icon that names the page the listener is on.
+func mobileNavIcon(page pageKind) *ui.SVG {
+	switch mobileNavPage(page) {
+	case pageHome:
+		return iconHome
+	case pageExplore:
+		return iconExplore
+	case pageLibrary:
+		return iconLibrary
+	case pageCharts:
+		return iconTrending
+	default:
+		return iconMusic
+	}
+}
+
+// mobileNavItemOffset is the final centre of a menu item from the turntable
+// centre: dx to the right and up above it, following a fan from left to right.
+func mobileNavItemOffset(i int) (dx, up float32) {
+	rad := float64(-135+30*i) * math.Pi / 180
+	return mobileNavFanRadius * float32(math.Cos(rad)), -mobileNavFanRadius * float32(math.Sin(rad))
+}
+
+var mobileNavSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: 0.08}}
+
+// setNavMenu opens or closes the phone's turntable destinations.
+func (a *app) setNavMenu(open bool) {
+	if a.navMenuOpen == open {
+		return
+	}
+	if open {
+		if a.nowPlayingOpen || a.settingsModalOpen || a.accountModalOpen || a.playlistPickerOpen {
+			return
 		}
+		appcontrol.Haptic("tick")
+	}
+	a.navMenuOpen = open
+	if a.navShown != nil {
+		a.navShown.Set(open)
+	}
+	a.syncPredictiveBack()
+}
+
+// selectMobileNav leaves the fan and opens a destination.
+func (a *app) selectMobileNav(page pageKind) {
+	a.setNavMenu(false)
+	appcontrol.Haptic("tick")
+	a.open(route{page: page})
+	a.touch()
+}
+
+// mobileNavMenu is the fan of destinations that opens above the phone's
+// player bar when its turntable is tapped. The scrim stops above the bar so
+// playback controls stay live while the fan is open.
+func (a *app) mobileNavMenu(c *ui.Context) {
+	ui.Show(a.navShown, func() {
+		p := a.refreshPalette(c)
+		layer := ui.Box().Key("mnp-nav-layer").Style(
+			style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0),
+			style.Bottom(mobilePlayerBottom+mobilePlayerHeight),
+		).Hidden(func() bool { return keyboardOpen(c) })
+		layer.Children(func() {
+			scrim := ui.Box().Key("mnp-nav-scrim").Style(
+				style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+				style.Background(style.RGBA(0, 0, 0, 0.5)),
+				ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}, Opacity: true}),
+				style.Enter(style.Opacity(0)),
+				style.Exit(style.Opacity(0)),
+			)
+			scrim.OnClick(func() {
+				a.setNavMenu(false)
+			})
+			fan := ui.Box().Key("mnp-nav-fan").Style(
+				style.Position(style.Absolute), style.Bottom(0),
+				style.Left(style.Percent(50)), style.Translate(-mobileNavFanWidth/2, 0),
+				style.Width(mobileNavFanWidth), style.Height(mobileNavFanHeight),
+			).PassThrough(true)
+			fan.Children(func() {
+				for i, item := range mobileNavItems() {
+					dx, up := mobileNavItemOffset(i)
+					active := mobileNavPage(a.route.page) == item.page
+					bg := p.surfaceHigh
+					iconCol := p.muted
+					labelCol := p.muted
+					weight := style.Regular
+					if active {
+						bg = p.secondaryContainer
+						iconCol = p.onSecondaryContainer
+						labelCol = p.text
+						weight = style.Medium
+					}
+					btn := ui.Box().Key("mnp-nav-"+item.key).Label(item.label).Style(
+						style.Position(style.Absolute),
+						style.Left(mobileNavFanWidth/2+dx-mobileNavItemWidth/2),
+						style.Bottom(up-mobilePlayerHeight/2-mobileNavItemHeight/2),
+						style.Width(mobileNavItemWidth), style.Height(mobileNavItemHeight),
+						style.Radius(m3RadiusCard), style.Background(bg),
+						style.BorderWidth(1), style.BorderColor(p.outlineVariant),
+						style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: -6, Color: style.RGBA(0, 0, 0, 0.35)}),
+						style.Align(style.Center), style.Justify(style.Center), style.Gap(4),
+						style.Cursor(style.CursorPointer),
+						ui.Animate(&ui.Transition{Animation: mobileNavSpring, Pose: true, Opacity: true}),
+						style.Enter(style.Translate(-dx, up), style.Scale(0.72), style.Opacity(0)),
+						style.Exit(style.Translate(-dx, up), style.Scale(0.72), style.Opacity(0)),
+					)
+					btn.OnClick(func() {
+						a.selectMobileNav(item.page)
+					})
+					if item.page == pageExplore {
+						// Kept from the old bottom bar: holding Explore puts the
+						// cursor in the header's search field.
+						btn.OnLongPress(func() {
+							a.setNavMenu(false)
+							a.searchInput.Focus()
+						})
+					}
+					btn.Children(func() {
+						ui.Icon(item.icon).Style(style.Width(20), style.Height(20), style.TextColor(iconCol))
+						ui.Text(item.label).Style(style.FontSize(12), style.FontWeight(weight), style.TextColor(labelCol), style.SingleLine(true))
+					})
+				}
+			})
+		})
 	})
 }
 

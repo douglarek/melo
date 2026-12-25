@@ -32,8 +32,8 @@ func TestMobileHeaderAccountOpensSettings(t *testing.T) {
 	if _, ok := tt.Find(locales.SignInWithGoogle()); ok {
 		t.Fatal("the desktop sidebar is showing on a phone")
 	}
-	if _, ok := tt.Find(locales.Navigation()); ok {
-		t.Fatal("the removed mobile menu button is still showing on a phone")
+	if _, ok := tt.Find(locales.Navigation()); !ok {
+		t.Fatal("the turntable that opens the phone destinations is missing")
 	}
 	if err := tt.Click(locales.Settings()); err != nil {
 		t.Fatalf("open settings from the account avatar: %v", err)
@@ -77,14 +77,26 @@ func TestMobileHeaderKeepsAccountWithBack(t *testing.T) {
 	}
 }
 
-func TestMobileExploreTabLongPressFocusesSearch(t *testing.T) {
+// openMobileDestinations taps the phone bar's turntable and lets the fan
+// settle before the test looks for one of its destinations.
+func openMobileDestinations(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	if err := tt.Click(locales.Navigation()); err != nil {
+		t.Fatalf("open the turntable destinations: %v", err)
+	}
+	tt.Advance(400 * time.Millisecond)
+	tt.Frame()
+}
+
+func TestMobileNavFanExploreLongPressFocusesSearch(t *testing.T) {
 	a := newTestApp(t)
 	tt := ui.NewTester(a.view, 390, 844)
 	tt.Frame()
+	openMobileDestinations(t, tt)
 
 	tab, ok := tt.Find(locales.Explore())
 	if !ok {
-		t.Fatal("the Explore tab is missing from the phone bottom bar")
+		t.Fatal("the Explore destination is missing from the turntable fan")
 	}
 	fingerLongPress(tt, tab.Center())
 	if !a.searchInput.Focused() {
@@ -96,18 +108,103 @@ func TestMobileExploreTabLongPressFocusesSearch(t *testing.T) {
 	}
 }
 
-func TestMobileExploreTabTapStillNavigates(t *testing.T) {
+func TestMobileNavFanExploreTapNavigates(t *testing.T) {
 	a := newTestApp(t)
 	tt := ui.NewTester(a.view, 390, 844)
 	tt.Frame()
+	openMobileDestinations(t, tt)
 
 	tab, ok := tt.Find(locales.Explore())
 	if !ok {
-		t.Fatal("the Explore tab is missing from the phone bottom bar")
+		t.Fatal("the Explore destination is missing from the turntable fan")
 	}
 	fingerTap(tt, tab.Center())
 	if a.route.page != pageExplore {
 		t.Fatalf("tapping Explore went to %v, want pageExplore", a.route.page)
+	}
+	if a.navMenuOpen {
+		t.Fatal("choosing a destination left the turntable fan open")
+	}
+}
+
+func TestMobileNavFanShowsAllDestinations(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+
+	labels := []string{locales.Home(), locales.Explore(), locales.Library(), locales.Charts()}
+	for _, label := range labels {
+		if _, ok := tt.Find(label); ok {
+			t.Fatalf("%q is visible before the turntable is tapped", label)
+		}
+	}
+	openMobileDestinations(t, tt)
+	for _, label := range labels {
+		if _, ok := tt.Find(label); !ok {
+			t.Fatalf("%q is missing from the turntable fan", label)
+		}
+	}
+
+	// Tapping the dimmed page closes the fan without leaving it.
+	tt.ClickAt(ui.Point{X: 20, Y: 200})
+	tt.Advance(400 * time.Millisecond)
+	tt.Frame()
+	if a.navMenuOpen {
+		t.Fatal("tapping outside left the turntable fan open")
+	}
+	if _, ok := tt.Find(locales.Explore()); ok {
+		t.Fatal("the turntable fan is still showing after tapping outside")
+	}
+}
+
+func TestMobileNavFanClosesOnBack(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+	openMobileDestinations(t, tt)
+
+	tt.Key(0, ui.KeyBack)
+	tt.Advance(400 * time.Millisecond)
+	tt.Frame()
+	if a.navMenuOpen {
+		t.Fatal("Back left the turntable fan open")
+	}
+	if _, ok := tt.Find(locales.Explore()); ok {
+		t.Fatal("the turntable fan is still showing after Back")
+	}
+}
+
+func TestMobileNavFanWorksWithoutTrack(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+	if !tt.HasText(locales.NowPlayingEmptyHint()) {
+		t.Fatal("the empty player bar does not say how to start playing")
+	}
+
+	openMobileDestinations(t, tt)
+	if err := tt.Click(locales.Charts()); err != nil {
+		t.Fatalf("open Charts from the turntable fan: %v", err)
+	}
+	tt.Frame()
+	if a.route.page != pageCharts {
+		t.Fatalf("route = %v, want pageCharts", a.route.page)
+	}
+}
+
+func TestMobilePlayerBarCentersTurntable(t *testing.T) {
+	a := newTestApp(t)
+	a.pl.SetQueue([]ytmusic.Track{{
+		ID: "track1", Title: "晴天", Artists: []ytmusic.ArtistRef{{Name: "周杰伦"}}, DurationMs: 269000,
+	}}, 0)
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+	nav, ok := tt.Find(locales.Navigation())
+	if !ok {
+		t.Fatal("the phone player bar has no turntable")
+	}
+	if center := nav.X + nav.W/2; center < 193 || center > 197 {
+		t.Fatalf("the turntable centre is at %.1f, want the middle of the 390dp bar", center)
 	}
 }
 
@@ -706,30 +803,30 @@ func TestMobileBottomChromeHidesForKeyboard(t *testing.T) {
 	tt.SetInsets(24, 0, 24, 0)
 	tt.Frame()
 
-	if _, ok := tt.Find(locales.Home()); !ok {
-		t.Fatal("bottom nav is hidden with no keyboard")
+	if _, ok := tt.Find(locales.Navigation()); !ok {
+		t.Fatal("the player bar's turntable is hidden with no keyboard")
 	}
 	if _, ok := tt.Find(locales.Next()); !ok {
-		t.Fatal("floating mini player is hidden with no keyboard")
+		t.Fatal("the player bar's Next is hidden with no keyboard")
 	}
 
 	// Simulate soft keyboard pushing bottom inset above keyboardInsetThreshold.
 	tt.SetInsets(24, 0, 320, 0)
 	tt.Frame()
-	if _, ok := tt.Find(locales.Home()); ok {
-		t.Fatal("bottom nav stayed visible above the keyboard")
+	if _, ok := tt.Find(locales.Navigation()); ok {
+		t.Fatal("the player bar's turntable stayed visible above the keyboard")
 	}
 	if _, ok := tt.Find(locales.Next()); ok {
-		t.Fatal("floating mini player stayed visible above the keyboard")
+		t.Fatal("the player bar's Next stayed visible above the keyboard")
 	}
 
 	// Dismiss keyboard: bottom chrome returns cleanly.
 	tt.SetInsets(24, 0, 24, 0)
 	tt.Frame()
-	if _, ok := tt.Find(locales.Home()); !ok {
-		t.Fatal("bottom nav did not return after keyboard dismissed")
+	if _, ok := tt.Find(locales.Navigation()); !ok {
+		t.Fatal("the player bar's turntable did not return after keyboard dismissed")
 	}
 	if _, ok := tt.Find(locales.Next()); !ok {
-		t.Fatal("floating mini player did not return after keyboard dismissed")
+		t.Fatal("the player bar's Next did not return after keyboard dismissed")
 	}
 }
