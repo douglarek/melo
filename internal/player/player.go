@@ -329,6 +329,29 @@ func (p *Player) MoveQueueRows(rows []int, to int) bool {
 	return true
 }
 
+// RemoveQueueRow removes the upcoming row at the given index of the playback
+// order. Only rows after the current track go: the current track and history
+// keep their places. It reports whether the row was removed.
+func (p *Player) RemoveQueueRow(row int) bool {
+	p.mu.Lock()
+	first := max(p.at+1, 0)
+	if row < first || row >= len(p.order) {
+		p.mu.Unlock()
+		return false
+	}
+	entry := p.order[row]
+	p.order = slices.Delete(p.order, row, row+1)
+	p.queue = slices.Delete(p.queue, entry, entry+1)
+	for i, idx := range p.order {
+		if idx > entry {
+			p.order[i] = idx - 1
+		}
+	}
+	p.mu.Unlock()
+	p.changed()
+	return true
+}
+
 // PlayAt jumps to the track at index in the playback order.
 func (p *Player) PlayAt(index int) {
 	p.mu.Lock()

@@ -21,6 +21,7 @@
   "removeFromPlaylistFailed": "Couldn't remove the song: %s",
   "addToQueue": "Add to queue",
   "addedToQueue": "Added to queue: %s",
+  "removeFromQueue": "Remove from queue",
   "albums": "Albums",
   "all": "All",
   "allSongs": "All songs",

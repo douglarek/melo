@@ -886,6 +886,97 @@ func TestMoveQueueRowsRejectsInvalidMoves(t *testing.T) {
 	}
 }
 
+func TestRemoveQueueRowRemovesOnlyUpcomingTracks(t *testing.T) {
+	p := newTestPlayer(t)
+	p.SetQueue([]ytmusic.Track{{ID: "v0"}, {ID: "v1"}, {ID: "v2"}, {ID: "v3"}, {ID: "v4"}, {ID: "v5"}}, 2)
+
+	if !p.RemoveQueueRow(3) {
+		t.Fatal("removing an upcoming row was refused")
+	}
+	view, at := p.QueueView()
+	want := []string{"v0", "v1", "v2", "v4", "v5"}
+	if got := queueIDs(view); !slices.Equal(got, want) || at != 2 {
+		t.Fatalf("queue = %v at %d, want %v at 2", got, at, want)
+	}
+	if cur := p.Current(); cur == nil || cur.ID != "v2" {
+		t.Fatalf("current = %+v, want v2", cur)
+	}
+
+	p.Append(ytmusic.Track{ID: "v6"})
+	view, _ = p.QueueView()
+	want = []string{"v0", "v1", "v2", "v4", "v5", "v6"}
+	if got := queueIDs(view); !slices.Equal(got, want) {
+		t.Fatalf("queue after append = %v, want %v", got, want)
+	}
+	p.Next()
+	if cur := p.Current(); cur == nil || cur.ID != "v4" {
+		t.Fatalf("next after the removal = %+v, want v4", cur)
+	}
+}
+
+func TestRemoveQueueRowRejectsCurrentAndHistory(t *testing.T) {
+	p := newTestPlayer(t)
+	p.SetQueue([]ytmusic.Track{{ID: "v0"}, {ID: "v1"}, {ID: "v2"}, {ID: "v3"}, {ID: "v4"}}, 2)
+	before, beforeAt := p.QueueView()
+
+	for _, row := range []int{-1, 0, 1, 2, 5} {
+		if p.RemoveQueueRow(row) {
+			t.Fatalf("RemoveQueueRow(%d) reported a removal", row)
+		}
+	}
+	after, at := p.QueueView()
+	if !slices.Equal(queueIDs(after), queueIDs(before)) || at != beforeAt {
+		t.Fatalf("refused removals changed the queue: %v at %d", queueIDs(after), at)
+	}
+}
+
+func TestRemoveQueueRowKeepsShuffledOrderAndSession(t *testing.T) {
+	p := newTestPlayer(t)
+	p.SetQueue([]ytmusic.Track{{ID: "v0"}, {ID: "v1"}, {ID: "v2"}, {ID: "v3"}, {ID: "v4"}, {ID: "v5"}}, 2)
+	p.SetShuffle(true)
+	view, at := p.QueueView()
+	if len(view) != 6 {
+		t.Fatalf("queue = %v, want 6 tracks", queueIDs(view))
+	}
+	for len(view) > at+1 {
+		last := len(view) - 1
+		removed, current := view[last].ID, view[at].ID
+		if !p.RemoveQueueRow(last) {
+			t.Fatalf("removing upcoming row %d was refused", last)
+		}
+		next, nextAt := p.QueueView()
+		if len(next) != len(view)-1 || nextAt != at {
+			t.Fatalf("queue = %v at %d, want %d tracks at %d", queueIDs(next), nextAt, len(view)-1, at)
+		}
+		if next[at].ID != current {
+			t.Fatalf("current = %q, want %q", next[at].ID, current)
+		}
+		if cur := p.Current(); cur == nil || cur.ID != current {
+			t.Fatalf("playing = %+v, want %q", cur, current)
+		}
+		for _, tr := range next {
+			if tr.ID == removed {
+				t.Fatalf("removed %q is still queued: %v", removed, queueIDs(next))
+			}
+		}
+		view = next
+	}
+	if len(view) != at+1 {
+		t.Fatalf("queue = %v at %d, want only history and the current track", queueIDs(view), at)
+	}
+
+	session, ok := p.Session()
+	if !ok {
+		t.Fatal("expected a session")
+	}
+	p2 := newTestPlayer(t)
+	p2.Restore(session)
+	restored, restoredAt := p2.QueueView()
+	if !slices.Equal(queueIDs(restored), queueIDs(view)) || restoredAt != at {
+		t.Fatalf("restored queue = %v at %d, want %v at %d", queueIDs(restored), restoredAt, queueIDs(view), at)
+	}
+}
+
 func TestPlayerSessionKeepsMovedQueueOrder(t *testing.T) {
 	p := newTestPlayer(t)
 	p.SetQueue([]ytmusic.Track{{ID: "v0"}, {ID: "v1"}, {ID: "v2"}, {ID: "v3"}, {ID: "v4"}, {ID: "v5"}}, 2)

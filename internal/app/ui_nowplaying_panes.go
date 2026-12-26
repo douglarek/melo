@@ -156,7 +156,11 @@ func (a *app) npQueuePane() {
 	list := ui.List(indexTracks(tracks), func(it indexedTrack) int { return it.i }, func(it indexedTrack, row ui.ListRow) {
 		// The menu lives on the list's row, which is also its drag source:
 		// holding it still opens the menu, holding and moving reorders it.
-		row.Element().ContextMenu(a.trackMenuInQueue(it.t))
+		menuRow := -1
+		if it.i > at {
+			menuRow = it.i
+		}
+		row.Element().ContextMenu(a.trackMenuInQueue(it.t, menuRow))
 		a.npTrackRow(fmt.Sprintf("np-queue-%d", it.i), it.t, it.i == at, func() {
 			a.pl.PlayAt(it.i)
 		}, true)

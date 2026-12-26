@@ -929,7 +929,7 @@ func (a *app) npMoreButton(t ytmusic.Track) {
 		style.Hover(style.Background(style.RGBA(255, 255, 255, 0.1))),
 	).
 		Menu(func(m *ui.Menu) {
-			a.trackMenuInQueue(t)(m)
+			a.trackMenuInQueue(t, -1)(m)
 			npDarkMenuStyle(m)
 		})
 	btn.Children(func() {
