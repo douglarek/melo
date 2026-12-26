@@ -168,6 +168,8 @@ type app struct {
 
 	// Content data
 	homeSections     []ytmusic.Section
+	homeChips        []ytmusic.HomeChip
+	homeParams       string
 	homeContinuation string
 	homeLoading      bool
 	homeMoreLoading  bool
@@ -723,7 +725,7 @@ func (a *app) boot() {
 		})
 
 		// Load home sections
-		home, _ := ytmusic.DefaultClient.BrowseHomePage(ctx)
+		home, _ := ytmusic.DefaultClient.BrowseHomePage(ctx, "")
 
 		a.post(func() {
 			if !a.isAccountCurrent(gen) || homeGen != a.homeGen {
@@ -737,6 +739,7 @@ func (a *app) boot() {
 			if home != nil {
 				a.homeSections = home.Sections
 				a.homeContinuation = home.Continuation
+				a.homeChips = home.Chips
 			}
 			a.homeLoading = false
 		})
@@ -1042,8 +1045,9 @@ func (a *app) loadRoute(force bool) {
 			a.homeMoreLoading = false
 			a.homeMoreFailed = false
 			homeGen := a.homeGen
+			params := a.homeParams
 			go func() {
-				page, _ := ytmusic.DefaultClient.BrowseHomePage(ctx)
+				page, _ := ytmusic.DefaultClient.BrowseHomePage(ctx, params)
 				a.post(func() {
 					if !a.isAccountCurrent(accGen) || homeGen != a.homeGen {
 						return
@@ -1051,6 +1055,7 @@ func (a *app) loadRoute(force bool) {
 					if page != nil && (!force || len(page.Sections) > 0) {
 						a.homeSections = page.Sections
 						a.homeContinuation = page.Continuation
+						a.homeChips = page.Chips
 					}
 					a.homeLoading = false
 				})
@@ -1336,6 +1341,53 @@ func (a *app) loadMoreHome() {
 			}
 			a.homeContinuation = next
 			a.touch()
+		})
+	}()
+}
+
+// selectHomeChip switches the home feed to one of its category chips, or back
+// to the unfiltered feed when the chosen chip is tapped again.
+func (a *app) selectHomeChip(i int) {
+	if i < 0 || i >= len(a.homeChips) {
+		return
+	}
+	chip := a.homeChips[i]
+	params := chip.Params
+	if chip.Selected {
+		params = chip.DeselectParams
+	}
+	prevChips := slices.Clone(a.homeChips)
+	prevParams := a.homeParams
+	for j := range a.homeChips {
+		a.homeChips[j].Selected = false
+	}
+	if !chip.Selected {
+		a.homeChips[i].Selected = true
+	}
+	a.homeGen++
+	homeGen := a.homeGen
+	a.homeLoading = true
+	a.homeMoreLoading = false
+	a.homeMoreFailed = false
+	accGen, ctx := a.currentAccount()
+	a.contentScroll.ScrollTo(0, 0)
+	a.touch()
+	go func() {
+		page, _ := ytmusic.DefaultClient.BrowseHomePage(ctx, params)
+		a.post(func() {
+			if !a.isAccountCurrent(accGen) || homeGen != a.homeGen {
+				return
+			}
+			a.homeLoading = false
+			if page == nil {
+				a.homeChips = prevChips
+				a.homeParams = prevParams
+				return
+			}
+			a.homeSections = page.Sections
+			a.homeContinuation = page.Continuation
+			a.homeChips = page.Chips
+			a.homeParams = params
 		})
 	}()
 }

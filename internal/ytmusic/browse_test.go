@@ -919,3 +919,98 @@ func TestBrowsePlaylistDoesNotUseSubtitleAsAuthor(t *testing.T) {
 		t.Fatalf("subtitle = %q, author = %q (%q)", pl.Subtitle, pl.Author, pl.AuthorID)
 	}
 }
+
+// The home header's chip cloud names the categories the feed can be filtered
+// by, and marks which one is on.
+func TestParseHomeChips(t *testing.T) {
+	raw := []byte(`{
+		"contents": {
+			"singleColumnBrowseResultsRenderer": {
+				"tabs": [{
+					"tabRenderer": {
+						"content": {
+							"sectionListRenderer": {
+								"header": {
+									"chipCloudRenderer": {
+										"chips": [
+											{"chipCloudChipRenderer": {
+												"text": {"runs": [{"text": "播客"}]},
+												"navigationEndpoint": {"browseEndpoint": {"params": "chip-podcast"}},
+												"onDeselectedCommand": {"browseEndpoint": {"params": "home-base"}},
+												"isSelected": false
+											}},
+											{"chipCloudChipRenderer": {
+												"text": {"runs": [{"text": "健身"}]},
+												"navigationEndpoint": {"browseEndpoint": {"params": "chip-gym"}},
+												"onDeselectedCommand": {"browseEndpoint": {"params": "home-base"}},
+												"isSelected": true
+											}}
+										]
+									}
+								},
+								"contents": []
+							}
+						}
+					}
+				}]
+			}
+		}
+	}`)
+	var root map[string]any
+	if err := json.Unmarshal(raw, &root); err != nil {
+		t.Fatal(err)
+	}
+	chips := parseHomeChips(root)
+	if len(chips) != 2 {
+		t.Fatalf("chips = %+v, want 2", chips)
+	}
+	if chips[0].Title != "播客" || chips[0].Params != "chip-podcast" || chips[0].DeselectParams != "home-base" || chips[0].Selected {
+		t.Fatalf("first chip = %+v", chips[0])
+	}
+	if chips[1].Title != "健身" || chips[1].Params != "chip-gym" || !chips[1].Selected {
+		t.Fatalf("second chip = %+v", chips[1])
+	}
+}
+
+// A podcast chip's shelves hold podcast episodes as multi-row items, rather
+// than cards, and must still be parsed.
+func TestParseHomePodcastRows(t *testing.T) {
+	raw := []byte(`{
+		"contents": {
+			"singleColumnBrowseResultsRenderer": {
+				"tabs": [{
+					"tabRenderer": {
+						"content": {
+							"sectionListRenderer": {
+								"contents": [{
+									"musicCarouselShelfRenderer": {
+										"header": {"musicCarouselShelfBasicHeaderRenderer": {"title": {"runs": [{"text": "技术"}]}}},
+										"contents": [{
+											"musicMultiRowListItemRenderer": {
+												"title": {"runs": [{"text": "一档技术播客"}]},
+												"secondTitle": {"runs": [{"text": "播客 • 45分钟"}]},
+												"onTap": {"watchEndpoint": {"videoId": "ep-1"}}
+											}
+										}]
+									}
+								}]
+							}
+						}
+					}
+				}]
+			}
+		}
+	}`)
+	var root map[string]any
+	if err := json.Unmarshal(raw, &root); err != nil {
+		t.Fatal(err)
+	}
+	sections := parseSections(root)
+	if len(sections) != 1 || sections[0].Title != "技术" || len(sections[0].Items) != 1 {
+		t.Fatalf("sections = %+v, want 技术 with one episode", sections)
+	}
+	item := sections[0].Items[0]
+	if item.ID != "ep-1" || item.Title != "一档技术播客" || item.Type != "track" {
+		t.Fatalf("podcast item = %+v", item)
+	}
+}

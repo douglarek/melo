@@ -24,12 +24,69 @@ func (a *app) viewHome() {
 	}
 
 	ui.Column().Style(style.Width(style.Fill), style.Gap(32)).Children(func() {
+		if len(a.homeChips) > 0 {
+			a.homeChipStrip()
+		}
 		for i, sec := range a.homeSections {
 			a.renderSection(fmt.Sprintf("home-sec-%d", i), sec)
 		}
 		if a.homeMoreLoading {
 			a.homeMoreFooter()
 		}
+	})
+}
+
+// homeChipStrip is the feed's category filters, like the library's filters:
+// one row that pans sideways when it is wider than the page.
+func (a *app) homeChipStrip() {
+	p := a.pal
+	narrow := a.narrow(ui.Current())
+	ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10)).Children(func() {
+		a.scrollView().Key("home-chip-scroll").Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1), style.MinWidth(0)).TrackScroll(a.sectionScroll("home-chips")).Children(func() {
+			ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+				height := float32(30)
+				if narrow {
+					if androidUI {
+						height = m3ChipHeight
+					} else {
+						height = 34
+					}
+				}
+				for i, chip := range a.homeChips {
+					active := chip.Selected
+					bg, col := style.Transparent, p.text
+					borderW := float32(1)
+					weight := style.Regular
+					radius, fontSize := m3RadiusChip, float32(13)
+					showCheck := false
+					if androidUI {
+						if active {
+							bg, col = p.secondaryContainer, p.onSecondaryContainer
+							borderW = 0
+							weight = style.Medium
+							showCheck = true
+						}
+					} else {
+						bg, borderW, radius, fontSize = p.card, 0, 15, 12.5
+						if active {
+							bg, col = p.text, p.sidebar
+							weight = style.Bold
+						}
+					}
+					pill := ui.Row().Key(fmt.Sprintf("home-chip-%d", i)).Label(chip.Title).Style(style.Height(height), style.Radius(radius), style.Background(bg), style.BorderWidth(borderW), style.BorderColor(p.outlineVariant), style.Padding(0, 14), style.Align(style.Center), style.Gap(4), style.Cursor(style.CursorPointer), style.NoShrink(true))
+					i := i
+					pill.OnClick(func() {
+						a.selectHomeChip(i)
+					})
+					pill.Children(func() {
+						if showCheck {
+							ui.Icon(iconCheck).Style(style.Width(15), style.Height(15), style.TextColor(col), style.NoShrink(true))
+						}
+						ui.Text(chip.Title).Style(style.FontSize(fontSize), style.FontWeight(weight), style.TextColor(col), style.SingleLine(true))
+					})
+				}
+			})
+		})
 	})
 }
 

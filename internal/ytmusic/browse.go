@@ -14,12 +14,23 @@ import (
 type HomePage struct {
 	Sections     []Section
 	Continuation string
+	Chips        []HomeChip
+}
+
+// HomeChip is one of the home feed's category chips, which filter the feed.
+// Params selects it; DeselectParams returns the feed to the chips it had
+// before it was chosen.
+type HomeChip struct {
+	Title          string
+	Params         string
+	DeselectParams string
+	Selected       bool
 }
 
 // BrowseHome retrieves home recommendations and carousels, the first page of
 // the feed.
 func (c *Client) BrowseHome(ctx context.Context) ([]Section, error) {
-	page, err := c.BrowseHomePage(ctx)
+	page, err := c.BrowseHomePage(ctx, "")
 	if err != nil {
 		return nil, err
 	}
@@ -29,8 +40,12 @@ func (c *Client) BrowseHome(ctx context.Context) ([]Section, error) {
 // BrowseHomePage retrieves the first page of the home feed, with the token for
 // the sections after it. The home response holds only a few sections at first;
 // the rest come a page at a time.
-func (c *Client) BrowseHomePage(ctx context.Context) (*HomePage, error) {
-	data, err := c.post(ctx, "browse", map[string]any{"browseId": "FEmusic_home"}, nil)
+func (c *Client) BrowseHomePage(ctx context.Context, params string) (*HomePage, error) {
+	body := map[string]any{"browseId": "FEmusic_home"}
+	if params != "" {
+		body["params"] = params
+	}
+	data, err := c.post(ctx, "browse", body, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +54,43 @@ func (c *Client) BrowseHomePage(ctx context.Context) (*HomePage, error) {
 		return nil, err
 	}
 	sections, continuation := parseSectionsPage(root)
-	return &HomePage{Sections: sections, Continuation: continuation}, nil
+	return &HomePage{Sections: sections, Continuation: continuation, Chips: parseHomeChips(root)}, nil
+}
+
+// parseHomeChips reads the home feed's header chips, which name the
+// categories it can be filtered by.
+func parseHomeChips(root map[string]any) []HomeChip {
+	contents, _ := root["contents"].(map[string]any)
+	single, _ := contents["singleColumnBrowseResultsRenderer"].(map[string]any)
+	tabs, _ := single["tabs"].([]any)
+	if len(tabs) == 0 {
+		return nil
+	}
+	tab0, _ := tabs[0].(map[string]any)
+	sectionList := navMap(asMap(tab0["tabRenderer"]), "content", "sectionListRenderer")
+	cloud := navMap(sectionList, "header", "chipCloudRenderer")
+	rawChips, _ := cloud["chips"].([]any)
+	var chips []HomeChip
+	for _, raw := range rawChips {
+		chip := navMap(asMap(raw), "chipCloudChipRenderer")
+		if chip == nil {
+			continue
+		}
+		title := RunsToString(chip["text"])
+		if title == "" {
+			continue
+		}
+		params, _ := navMap(chip, "navigationEndpoint", "browseEndpoint")["params"].(string)
+		deselect, _ := navMap(chip, "onDeselectedCommand", "browseEndpoint")["params"].(string)
+		selected, _ := chip["isSelected"].(bool)
+		chips = append(chips, HomeChip{
+			Title:          title,
+			Params:         params,
+			DeselectParams: deselect,
+			Selected:       selected,
+		})
+	}
+	return chips
 }
 
 // HomeContinuation loads the next page of the home feed from a token, with
@@ -345,6 +396,11 @@ func parseCarouselContents(rawItems []any) []CardItem {
 		} else if n, ok := im["musicNavigationButtonRenderer"].(map[string]any); ok {
 			ci := parseNavigationButton(n)
 			if ci.ID != "" || ci.Title != "" {
+				items = append(items, ci)
+			}
+		} else if _, ok := im["musicMultiRowListItemRenderer"].(map[string]any); ok {
+			// A podcast feed lists episodes as rows inside its carousels.
+			if ci, ok := cardFromItem(im); ok && (ci.ID != "" || ci.Title != "") {
 				items = append(items, ci)
 			}
 		}
