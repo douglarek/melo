@@ -29,6 +29,7 @@ func (a *app) setupAndroidHooks() {
 	mygo.App.OnDidResignActive(func() {
 		a.postQuiet(func() {
 			a.appInactive = true
+			a.discSpinning = false
 		})
 	})
 	appcontrol.OnNetwork(func(online bool) {

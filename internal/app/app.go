@@ -286,7 +286,13 @@ type app struct {
 	chromeSig         *ui.Signal[uint64]
 	offline           *ui.Signal[bool]
 	appInactive       bool
-	resumeOnOnline    bool
+	// The mini player's album disc turns only while the app shows and the
+	// music plays.
+	discSpinAngle  float32
+	discSpinAt     time.Time
+	discSpinTrack  string
+	discSpinning   bool
+	resumeOnOnline bool
 	// npDrag is where a pull-down has moved Now Playing from its place.
 	npDrag        *ui.Signal[ui.Point]
 	uiActive      bool

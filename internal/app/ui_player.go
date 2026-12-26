@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"hash/fnv"
+	"math"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -474,10 +475,9 @@ func (a *app) mobileTurntable(cur *ytmusic.Track, p palette, phone bool) {
 			s.Align(s.Center), s.Justify(s.Center),
 		)
 		if cur != nil {
-			disc.Children(func() {
-				a.coverImage(cur.Thumbnail, 48, 24)
-			})
+			a.spinningDiscArt(disc, cur)
 		} else {
+			a.resetDiscSpin()
 			disc.Children(func() {
 				icon := iconMusic
 				if phone {
@@ -528,6 +528,87 @@ func (a *app) mobileTurntable(cur *ytmusic.Track, p palette, phone bool) {
 				ui.Icon(mobileNavIcon(a.route.page)).Style(s.Width(12), s.Height(12), s.TextColor(p.text))
 			})
 		}
+	})
+}
+
+// discSpinDegreesPerSecond is one turn every eight seconds: visible on the
+// small disc without making the artwork feel frantic.
+const discSpinDegreesPerSecond = 45
+
+// discSprite advances the mini turntable's angle while music plays in the
+// foreground. It returns the angle and whether another frame is needed; when
+// paused, hidden or reduced in motion it keeps the angle and asks for none.
+func (a *app) discSprite(cur *ytmusic.Track, now time.Time, playing, animate bool) (float32, bool) {
+	if cur == nil {
+		a.resetDiscSpin()
+		return 0, false
+	}
+	if a.discSpinTrack != cur.ID {
+		a.discSpinTrack = cur.ID
+		a.discSpinAngle = 0
+		a.discSpinAt = now
+		a.discSpinning = false
+	}
+	if !playing || !animate {
+		a.discSpinning = false
+		return a.discSpinAngle, false
+	}
+	if !a.discSpinning {
+		a.discSpinAt = now
+		a.discSpinning = true
+		return a.discSpinAngle, true
+	}
+	if dt := now.Sub(a.discSpinAt); dt > 0 {
+		// A hidden window paints no frames, so its next frame may be long
+		// after the last; don't jump the disc ahead by that gap.
+		if dt > time.Second {
+			dt = 0
+		}
+		a.discSpinAngle = float32(math.Mod(float64(a.discSpinAngle)+dt.Seconds()*discSpinDegreesPerSecond, 360))
+	}
+	a.discSpinAt = now
+	return a.discSpinAngle, true
+}
+
+func (a *app) resetDiscSpin() {
+	a.discSpinAngle = 0
+	a.discSpinAt = time.Time{}
+	a.discSpinTrack = ""
+	a.discSpinning = false
+}
+
+// spinningDiscArt draws the mini player's album art in the disc, turning
+// while the app is in front and the player is playing. The outline, progress
+// ring and page badge are drawn by the surrounding element and stay still.
+func (a *app) spinningDiscArt(disc ui.Element, cur *ytmusic.Track) {
+	var art *artwork
+	if a.art != nil && cur.Thumbnail != "" {
+		side := artworkSideFor(48)
+		if a.artPins == nil {
+			a.artPins = map[string]bool{}
+		}
+		a.artPins[artworkCacheKey(cur.Thumbnail, side)] = true
+		art = a.art.get(cur.Thumbnail, side)
+	}
+	if art == nil || art.bmp == nil {
+		disc.Children(func() {
+			ui.Icon(iconMusic).Style(s.Width(22), s.Height(22), s.TextColor(a.pal.muted))
+		})
+		return
+	}
+	disc.Draw(func(pt *ui.Painter, r ui.Rect) {
+		playing := a.pl != nil && a.pl.Playing() && !a.pl.Loading()
+		animate := !a.appInactive && !a.nowPlayingOpen && !pt.ReduceMotion()
+		angle, spinning := a.discSprite(cur, pt.Now(), playing, animate)
+		if spinning {
+			pt.AnimationFrameRate(30)
+		}
+		cx, cy := r.X+r.W/2, r.Y+r.H/2
+		pt.ClipPath(new(ui.Path).Circle(cx, cy, r.W/2), func() {
+			pt.Transform(ui.Rotation(angle).Around(cx, cy), func() {
+				pt.Image(art.bmp, r, ui.Cover)
+			})
+		})
 	})
 }
 
