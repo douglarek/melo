@@ -132,7 +132,7 @@ func TestMobileNavFanShowsAllDestinations(t *testing.T) {
 	tt := ui.NewTester(a.view, 390, 844)
 	tt.Frame()
 
-	labels := []string{locales.Home(), locales.Explore(), locales.Library(), locales.Charts()}
+	labels := []string{locales.Home(), locales.Explore(), locales.Library()}
 	for _, label := range labels {
 		if _, ok := tt.Find(label); ok {
 			t.Fatalf("%q is visible before the turntable is tapped", label)
@@ -143,6 +143,9 @@ func TestMobileNavFanShowsAllDestinations(t *testing.T) {
 		if _, ok := tt.Find(label); !ok {
 			t.Fatalf("%q is missing from the turntable fan", label)
 		}
+	}
+	if _, ok := tt.Find(locales.Charts()); ok {
+		t.Fatal("Charts is still in the turntable fan")
 	}
 
 	// Tapping the dimmed page closes the fan without leaving it.
@@ -186,12 +189,12 @@ func TestMobileNavFanWorksWithoutTrack(t *testing.T) {
 	}
 
 	openMobileDestinations(t, tt)
-	if err := tt.Click(locales.Charts()); err != nil {
-		t.Fatalf("open Charts from the turntable fan: %v", err)
+	if err := tt.Click(locales.Library()); err != nil {
+		t.Fatalf("open Library from the turntable fan: %v", err)
 	}
 	tt.Frame()
-	if a.route.page != pageCharts {
-		t.Fatalf("route = %v, want pageCharts", a.route.page)
+	if a.route.page != pageLibrary {
+		t.Fatalf("route = %v, want pageLibrary", a.route.page)
 	}
 }
 

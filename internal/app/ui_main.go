@@ -986,7 +986,6 @@ func mobileNavItems() []mobileNavItem {
 		{"home", pageHome, iconHome, locales.Home()},
 		{"explore", pageExplore, iconExplore, locales.Explore()},
 		{"library", pageLibrary, iconLibrary, locales.Library()},
-		{"charts", pageCharts, iconTrending, locales.Charts()},
 	}
 }
 
@@ -1017,9 +1016,12 @@ func mobileNavIcon(page pageKind) *ui.SVG {
 }
 
 // mobileNavItemOffset is the final centre of a menu item from the fan's
-// centre: dx to the right and up above it, following a fan from left to right.
+// centre: dx to the right and up above it, following a fan from left to
+// right. Explore sits at the top, with the others spread evenly around it
+// so a fan of any count stays centred.
 func mobileNavItemOffset(i int) (dx, up float32) {
-	rad := float64(-135+30*i) * math.Pi / 180
+	angle := -90 - 20*float64(len(mobileNavItems())-1) + 40*float64(i)
+	rad := angle * math.Pi / 180
 	return mobileNavFanRadius * float32(math.Cos(rad)), -mobileNavFanRadius * float32(math.Sin(rad))
 }
 
