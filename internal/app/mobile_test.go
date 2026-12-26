@@ -82,6 +82,50 @@ func TestMobileHeaderHasOnlySearchAndSystemBackReturns(t *testing.T) {
 	}
 }
 
+// The account turntable carries the same page badge the cover used to: a
+// small icon at its top-right naming the page or overlay the listener is on.
+func TestMobileAccountTurntableBadgeShowsCurrentPage(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(a.view, 390, 844)
+	defer tt.Close()
+	tt.Frame()
+
+	badge, ok := tt.Find(fmt.Sprintf(locales.CurrentPage(), locales.Home()))
+	if !ok {
+		t.Fatal("the account turntable has no Home page badge")
+	}
+	nav, ok := tt.Find(locales.Navigation())
+	if !ok {
+		t.Fatal("the account turntable is missing")
+	}
+	if badge.X < nav.X+nav.W/2 || badge.Y < nav.Y-0.5 || badge.X+badge.W > nav.X+nav.W+0.5 {
+		t.Fatalf("the page badge %+v is not at the top-right of the account turntable %+v", badge, nav)
+	}
+
+	a.route = route{page: pageExplore}
+	a.touch()
+	tt.Frame()
+	if _, ok := tt.Find(fmt.Sprintf(locales.CurrentPage(), locales.Explore())); !ok {
+		t.Fatal("the page badge did not change to Explore")
+	}
+	if _, ok := tt.Find(fmt.Sprintf(locales.CurrentPage(), locales.Home())); ok {
+		t.Fatal("the Home badge stayed after opening Explore")
+	}
+
+	a.route = route{page: pageLibrary}
+	a.touch()
+	tt.Frame()
+	if _, ok := tt.Find(fmt.Sprintf(locales.CurrentPage(), locales.Library())); !ok {
+		t.Fatal("the page badge did not change to Library")
+	}
+
+	a.openSettings()
+	tt.Frame()
+	if _, ok := tt.Find(fmt.Sprintf(locales.CurrentPage(), locales.Settings())); !ok {
+		t.Fatal("the page badge did not change to Settings")
+	}
+}
+
 // openMobileDestinations taps the phone bar's turntable and lets the fan
 // settle before the test looks for one of its destinations.
 func openMobileDestinations(t *testing.T, tt *ui.Tester) {

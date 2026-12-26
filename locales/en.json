@@ -55,6 +55,7 @@
   "copySubtitle": "Copy Subtitle",
   "copyTitle": "Copy Title",
   "createdByPrefix": "Created by: ",
+  "currentPage": "Current page: %s",
   "currentVersionSuffix": " (current %s)",
   "cut": "Cut",
   "cycleRepeatMode": "Cycle Repeat Mode",

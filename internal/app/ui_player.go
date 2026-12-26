@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"hash/fnv"
 	"math"
 	"time"
@@ -430,12 +431,47 @@ func (a *app) mobileAccountTurntable(p palette, phone bool) {
 	btn.Children(func() {
 		if a.profile != nil && a.profile.Avatar != "" {
 			a.coverImage(a.profile.Avatar, 30, 15)
-			return
+		} else {
+			ui.Box().Style(s.Width(30), s.Height(30), s.Radius(15), s.Background(p.card), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Icon(iconUser).Style(s.Width(17), s.Height(17), s.TextColor(p.text))
+			})
 		}
-		ui.Box().Style(s.Width(30), s.Height(30), s.Radius(15), s.Background(p.card), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			ui.Icon(iconUser).Style(s.Width(17), s.Height(17), s.TextColor(p.text))
+		icon, label := a.mobileNavBadge()
+		badge := ui.Box().Key("mnp-nav-badge").Style(
+			s.Position(s.Absolute), s.Top(0), s.Right(0), s.Width(16), s.Height(16), s.Radius(8),
+			s.Background(p.bg), s.BorderWidth(1), s.BorderColor(p.outlineVariant),
+			s.Align(s.Center), s.Justify(s.Center),
+		).PassThrough(true)
+		if label != "" {
+			badge.Label(fmt.Sprintf(locales.CurrentPage(), label))
+		}
+		badge.Children(func() {
+			ui.Icon(icon).Style(s.Width(10), s.Height(10), s.TextColor(p.text))
 		})
 	})
+}
+
+// mobileNavBadge is the small page badge on the account turntable: the icon
+// and name of the page (or overlay) the listener is on.
+func (a *app) mobileNavBadge() (*ui.SVG, string) {
+	if a.settingsModalOpen {
+		return iconSettings, locales.Settings()
+	}
+	if a.accountModalOpen {
+		return iconUser, ""
+	}
+	switch mobileNavPage(a.route.page) {
+	case pageHome:
+		return iconHome, locales.Home()
+	case pageExplore:
+		return iconExplore, locales.Explore()
+	case pageLibrary:
+		return iconLibrary, locales.Library()
+	case pageCharts:
+		return iconTrending, locales.Charts()
+	default:
+		return iconMusic, ""
+	}
 }
 
 // mobileCoverButton is the album art beside the song title. It keeps the

@@ -694,6 +694,18 @@ func (msgs Messages) CreatedByPrefix() string {
 	return Catalog.Format(msgs.locale, "createdByPrefix", nil)
 }
 
+// CurrentPage says "当前页面：%s"
+// in the language the app shows.
+func CurrentPage() string {
+	return Catalog.Say("currentPage", nil)
+}
+
+// CurrentPage says "当前页面：%s"
+// in the language of msgs.
+func (msgs Messages) CurrentPage() string {
+	return Catalog.Format(msgs.locale, "currentPage", nil)
+}
+
 // CurrentVersionSuffix says "（当前 %s）"
 // in the language the app shows.
 func CurrentVersionSuffix() string {
