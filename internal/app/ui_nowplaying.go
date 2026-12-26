@@ -1084,9 +1084,11 @@ func (a *app) npTransport() {
 		a.npIconButton("np-shuffle", iconShuffle, 18, locales.Shuffle(), a.pl.Shuffle(), func() {
 			a.pl.SetShuffle(!a.pl.Shuffle())
 		})
-		a.npIconButton("np-prev", iconPrev, 20, locales.Previous(), false, a.pl.Prev)
+		// Previous and next are not toggles, so they keep the player bar's
+		// full color. Only shuffle and repeat fade when they are off.
+		a.npIconButton("np-prev", iconPrev, 20, locales.Previous(), true, a.pl.Prev)
 		a.npPlayButton()
-		a.npIconButton("np-next", iconNext, 20, locales.Next(), false, a.pl.Next)
+		a.npIconButton("np-next", iconNext, 20, locales.Next(), true, a.pl.Next)
 		icon := iconRepeat
 		if a.pl.Repeat() == player.RepeatOne {
 			icon = iconRepeat1
