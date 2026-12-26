@@ -21,7 +21,7 @@
   "removeFromPlaylistFailed": "移出歌单失败：%s",
   "addToQueue": "加入待播清单",
   "addedToQueue": "已加入待播清单：%s",
-  "removeFromQueue": "从清单中移除此歌曲",
+  "removeFromQueue": "移除歌曲",
   "albums": "专辑",
   "all": "全部",
   "allSongs": "全部歌曲",

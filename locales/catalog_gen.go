@@ -286,13 +286,13 @@ func (msgs Messages) AddedToQueue() string {
 	return Catalog.Format(msgs.locale, "addedToQueue", nil)
 }
 
-// RemoveFromQueue says "从清单中移除此歌曲"
+// RemoveFromQueue says "移除歌曲"
 // in the language the app shows.
 func RemoveFromQueue() string {
 	return Catalog.Say("removeFromQueue", nil)
 }
 
-// RemoveFromQueue says "从清单中移除此歌曲"
+// RemoveFromQueue says "移除歌曲"
 // in the language of msgs.
 func (msgs Messages) RemoveFromQueue() string {
 	return Catalog.Format(msgs.locale, "removeFromQueue", nil)
