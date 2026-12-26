@@ -522,6 +522,13 @@ func (a *app) pageArea(c *ui.Context) {
 			}
 			scroll := a.scrollView().Style(style.Grow(1), style.Width(style.Fill)).TrackScroll(a.contentScroll)
 			a.touchPullToRefresh(scroll)
+			if a.route.page == pageHome {
+				scroll.OnScroll(func(ev ui.ScrollEvent) bool {
+					a.maybeLoadMoreHome(ev.DY)
+					return false
+				})
+				a.scheduleHomePaging(c)
+			}
 			scroll.Children(func() {
 				ui.Column().Style(style.Width(style.Fill), padding).Children(func() {
 					a.content()
@@ -529,6 +536,30 @@ func (a *app) pageArea(c *ui.Context) {
 			})
 		})
 	})
+}
+
+// scheduleHomePaging asks for the home feed's next page once the layout is
+// known, for a page short enough that it fits the window and never scrolls.
+func (a *app) scheduleHomePaging(c *ui.Context) {
+	if a.homeContinuation == "" || a.homeLoading || a.homeMoreLoading || a.homeMoreFailed {
+		return
+	}
+	c.After(300*time.Millisecond, func() {
+		a.maybeLoadMoreHome(0)
+	})
+}
+
+// maybeLoadMoreHome asks for the next page of the home feed as the page nears
+// its end. dy is how far a scroll event is about to move it, so a page flung
+// to the end loads without waiting for the next event.
+func (a *app) maybeLoadMoreHome(dy float32) {
+	if a.route.page != pageHome || a.homeContinuation == "" || a.homeLoading || a.homeMoreLoading || a.homeMoreFailed {
+		return
+	}
+	const ahead = float32(700)
+	if a.contentScroll.Y()+max(0, dy) >= a.contentScroll.MaxY()-ahead {
+		a.loadMoreHome()
+	}
 }
 
 // scheduleListPaging loads what follows a song list whose rows fit the window,

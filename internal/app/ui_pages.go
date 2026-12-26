@@ -27,6 +27,17 @@ func (a *app) viewHome() {
 		for i, sec := range a.homeSections {
 			a.renderSection(fmt.Sprintf("home-sec-%d", i), sec)
 		}
+		if a.homeMoreLoading {
+			a.homeMoreFooter()
+		}
+	})
+}
+
+func (a *app) homeMoreFooter() {
+	p := a.pal
+	ui.Row().Style(style.Width(style.Fill), style.Height(44), style.Align(style.Center), style.Justify(style.Center), style.Gap(8)).Children(func() {
+		ui.Spinner()
+		ui.Text(locales.LoadingMore()).Style(style.FontSize(12), style.TextColor(p.muted))
 	})
 }
 

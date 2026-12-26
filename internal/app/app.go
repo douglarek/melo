@@ -167,15 +167,19 @@ type app struct {
 	cacheNoteKey  string
 
 	// Content data
-	homeSections    []ytmusic.Section
-	homeLoading     bool
-	exploreSections []ytmusic.Section
-	exploreLoading  bool
-	chartsSections  []ytmusic.Section
-	chartsLoading   bool
-	chartCountries  []ytmusic.ChartCountry
-	chartCountry    *ui.Signal[string]
-	chartsGen       int
+	homeSections     []ytmusic.Section
+	homeContinuation string
+	homeLoading      bool
+	homeMoreLoading  bool
+	homeMoreFailed   bool
+	homeGen          uint64
+	exploreSections  []ytmusic.Section
+	exploreLoading   bool
+	chartsSections   []ytmusic.Section
+	chartsLoading    bool
+	chartCountries   []ytmusic.ChartCountry
+	chartCountry     *ui.Signal[string]
+	chartsGen        int
 
 	playlists       map[string]*ytmusic.Playlist
 	albums          map[string]*ytmusic.Album
@@ -693,6 +697,8 @@ func (a *app) raiseWindow() {
 func (a *app) boot() {
 	gen, acctCtx := a.currentAccount()
 	a.homeLoading = true
+	a.homeGen++
+	homeGen := a.homeGen
 	go func() {
 		// Restore user session
 		ctx, cancel := context.WithTimeout(acctCtx, 10*time.Second)
@@ -717,10 +723,10 @@ func (a *app) boot() {
 		})
 
 		// Load home sections
-		home, _ := ytmusic.DefaultClient.BrowseHome(ctx)
+		home, _ := ytmusic.DefaultClient.BrowseHomePage(ctx)
 
 		a.post(func() {
-			if !a.isAccountCurrent(gen) {
+			if !a.isAccountCurrent(gen) || homeGen != a.homeGen {
 				return
 			}
 			a.profile = prof
@@ -728,7 +734,10 @@ func (a *app) boot() {
 				a.restoreLibraryCache()
 				a.loadLibrary()
 			}
-			a.homeSections = home
+			if home != nil {
+				a.homeSections = home.Sections
+				a.homeContinuation = home.Continuation
+			}
 			a.homeLoading = false
 		})
 	}()
@@ -1029,14 +1038,19 @@ func (a *app) loadRoute(force bool) {
 	case pageHome:
 		if (force || len(a.homeSections) == 0) && !a.homeLoading {
 			a.homeLoading = true
+			a.homeGen++
+			a.homeMoreLoading = false
+			a.homeMoreFailed = false
+			homeGen := a.homeGen
 			go func() {
-				sec, _ := ytmusic.DefaultClient.BrowseHome(ctx)
+				page, _ := ytmusic.DefaultClient.BrowseHomePage(ctx)
 				a.post(func() {
-					if !a.isAccountCurrent(accGen) {
+					if !a.isAccountCurrent(accGen) || homeGen != a.homeGen {
 						return
 					}
-					if !force || len(sec) > 0 {
-						a.homeSections = sec
+					if page != nil && (!force || len(page.Sections) > 0) {
+						a.homeSections = page.Sections
+						a.homeContinuation = page.Continuation
 					}
 					a.homeLoading = false
 				})
@@ -1290,6 +1304,40 @@ func (a *app) loadRoute(force bool) {
 			}()
 		}
 	}
+}
+
+// loadMoreHome appends the next page of the home feed to the sections already
+// shown. The feed comes a page at a time, so this is what brings in the
+// personal shelves the first response leaves out.
+func (a *app) loadMoreHome() {
+	if a.homeContinuation == "" || a.homeLoading || a.homeMoreLoading || a.homeMoreFailed {
+		return
+	}
+	token := a.homeContinuation
+	homeGen := a.homeGen
+	accGen, ctx := a.currentAccount()
+	a.homeMoreLoading = true
+	a.touch()
+	go func() {
+		sections, next, err := ytmusic.DefaultClient.HomeContinuation(ctx, token)
+		a.post(func() {
+			if !a.isAccountCurrent(accGen) || homeGen != a.homeGen {
+				return
+			}
+			a.homeMoreLoading = false
+			if err != nil {
+				// Keep what is shown; the next refresh starts the feed again.
+				a.homeMoreFailed = true
+				a.touch()
+				return
+			}
+			if len(sections) > 0 {
+				a.homeSections = append(a.homeSections, sections...)
+			}
+			a.homeContinuation = next
+			a.touch()
+		})
+	}()
 }
 
 func categoryKey(id, params string) string {

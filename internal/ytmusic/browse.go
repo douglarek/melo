@@ -9,9 +9,52 @@ import (
 	"strings"
 )
 
-// BrowseHome retrieves home recommendations and carousels.
+// HomePage is the home feed: its sections and the token for the sections
+// that follow them, empty once the feed ends.
+type HomePage struct {
+	Sections     []Section
+	Continuation string
+}
+
+// BrowseHome retrieves home recommendations and carousels, the first page of
+// the feed.
 func (c *Client) BrowseHome(ctx context.Context) ([]Section, error) {
-	return c.browseSections(ctx, "FEmusic_home")
+	page, err := c.BrowseHomePage(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return page.Sections, nil
+}
+
+// BrowseHomePage retrieves the first page of the home feed, with the token for
+// the sections after it. The home response holds only a few sections at first;
+// the rest come a page at a time.
+func (c *Client) BrowseHomePage(ctx context.Context) (*HomePage, error) {
+	data, err := c.post(ctx, "browse", map[string]any{"browseId": "FEmusic_home"}, nil)
+	if err != nil {
+		return nil, err
+	}
+	var root map[string]any
+	if err := json.Unmarshal(data, &root); err != nil {
+		return nil, err
+	}
+	sections, continuation := parseSectionsPage(root)
+	return &HomePage{Sections: sections, Continuation: continuation}, nil
+}
+
+// HomeContinuation loads the next page of the home feed from a token, with
+// the token for the page after it.
+func (c *Client) HomeContinuation(ctx context.Context, token string) ([]Section, string, error) {
+	data, err := c.post(ctx, "browse", map[string]any{"continuation": token}, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	var root map[string]any
+	if err := json.Unmarshal(data, &root); err != nil {
+		return nil, "", err
+	}
+	sections, next := parseSectionsPage(root)
+	return sections, next, nil
 }
 
 // BrowseExplore retrieves new releases, moods and genres.
@@ -165,18 +208,45 @@ func chartCountryTokens(root map[string]any) (map[string]string, string) {
 }
 
 func parseSections(root map[string]any) []Section {
-	var sections []Section
+	sections, _ := parseSectionsPage(root)
+	return sections
+}
+
+// parseSectionsPage reads the sections of a browse response, and the token
+// for the sections after them, for the first page of a feed and the pages
+// that follow it.
+func parseSectionsPage(root map[string]any) ([]Section, string) {
+	// A continuation response holds its sections on their own.
+	if cc, ok := root["continuationContents"].(map[string]any); ok {
+		if cont, ok := cc["sectionListContinuation"].(map[string]any); ok {
+			rawSections, _ := cont["contents"].([]any)
+			return parseSectionRenderers(rawSections), sectionContinuation(cont, rawSections)
+		}
+	}
 	contents, _ := root["contents"].(map[string]any)
 	single, _ := contents["singleColumnBrowseResultsRenderer"].(map[string]any)
 	tabs, _ := single["tabs"].([]any)
 	if len(tabs) == 0 {
-		return sections
+		return nil, ""
 	}
 
 	tab0, _ := tabs[0].(map[string]any)
 	sectionList := navMap(asMap(tab0["tabRenderer"]), "content", "sectionListRenderer")
 	rawSections, _ := sectionList["contents"].([]any)
+	return parseSectionRenderers(rawSections), sectionContinuation(sectionList, rawSections)
+}
 
+// sectionContinuation reads the token for the feed's next page: a shelf list
+// keeps it in its continuations, or after the sections as an item.
+func sectionContinuation(sectionList map[string]any, rawSections []any) string {
+	if token := firstContinuation(sectionList["continuations"]); token != "" {
+		return token
+	}
+	return continuationItemToken(rawSections)
+}
+
+func parseSectionRenderers(rawSections []any) []Section {
+	var sections []Section
 	for _, rs := range rawSections {
 		sm, ok := rs.(map[string]any)
 		if !ok {

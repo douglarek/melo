@@ -371,7 +371,11 @@ func (a *app) saveCookieSession(cookie string, attempt uint64) {
 
 			// Invalidate cached unauthenticated sections so Home, Explore, Charts and all pages reload with user account
 			a.homeSections = nil
+			a.homeContinuation = ""
 			a.homeLoading = false
+			a.homeMoreLoading = false
+			a.homeMoreFailed = false
+			a.homeGen++
 			a.exploreSections = nil
 			a.exploreLoading = false
 			a.chartsSections = nil
@@ -424,7 +428,11 @@ func (a *app) signOut() {
 
 	// Reset cached sections and pages requested with user session
 	a.homeSections = nil
+	a.homeContinuation = ""
 	a.homeLoading = false
+	a.homeMoreLoading = false
+	a.homeMoreFailed = false
+	a.homeGen++
 	a.exploreSections = nil
 	a.exploreLoading = false
 	a.chartsSections = nil

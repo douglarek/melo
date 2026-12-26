@@ -148,6 +148,81 @@ func TestParseSectionsKeepsMoodsAndGenres(t *testing.T) {
 	}
 }
 
+// The home feed's first page names the sections after it through a
+// continuation token, and a continuation response carries its sections on
+// their own.
+func TestParseHomeFeedContinuation(t *testing.T) {
+	initial := []byte(`{
+		"contents": {
+			"singleColumnBrowseResultsRenderer": {
+				"tabs": [{
+					"tabRenderer": {
+						"content": {
+							"sectionListRenderer": {
+								"contents": [{
+									"musicCarouselShelfRenderer": {
+										"header": {"musicCarouselShelfBasicHeaderRenderer": {"title": {"runs": [{"text": "歌曲合辑"}]}}},
+										"contents": [{
+											"musicTwoRowItemRenderer": {
+												"title": {"runs": [{"text": "七里香"}]},
+												"subtitle": {"runs": [{"text": "周杰伦"}]},
+												"navigationEndpoint": {"watchEndpoint": {"videoId": "vid-1"}}
+											}
+										}]
+									}
+								}],
+								"continuations": [{"nextContinuationData": {"continuation": "home-page-2"}}]
+							}
+						}
+					}
+				}]
+			}
+		}
+	}`)
+	var initialRoot map[string]any
+	if err := json.Unmarshal(initial, &initialRoot); err != nil {
+		t.Fatal(err)
+	}
+	sections, token := parseSectionsPage(initialRoot)
+	if len(sections) != 1 || sections[0].Title != "歌曲合辑" || len(sections[0].Items) != 1 {
+		t.Fatalf("initial sections = %+v, want 歌曲合辑 with one song", sections)
+	}
+	if token != "home-page-2" {
+		t.Fatalf("initial continuation = %q, want home-page-2", token)
+	}
+
+	more := []byte(`{
+		"continuationContents": {
+			"sectionListContinuation": {
+				"contents": [{
+					"musicCarouselShelfRenderer": {
+						"header": {"musicCarouselShelfBasicHeaderRenderer": {"title": {"runs": [{"text": "每日发现"}]}}},
+						"contents": [{
+							"musicTwoRowItemRenderer": {
+								"title": {"runs": [{"text": "晴天"}]},
+								"subtitle": {"runs": [{"text": "周杰伦"}]},
+								"navigationEndpoint": {"watchEndpoint": {"videoId": "vid-2"}}
+							}
+						}]
+					}
+				}],
+				"continuations": [{"nextContinuationData": {"continuation": "home-page-3"}}]
+			}
+		}
+	}`)
+	var moreRoot map[string]any
+	if err := json.Unmarshal(more, &moreRoot); err != nil {
+		t.Fatal(err)
+	}
+	sections, token = parseSectionsPage(moreRoot)
+	if len(sections) != 1 || sections[0].Title != "每日发现" || len(sections[0].Items) != 1 {
+		t.Fatalf("continuation sections = %+v, want 每日发现 with one song", sections)
+	}
+	if token != "home-page-3" {
+		t.Fatalf("continuation token = %q, want home-page-3", token)
+	}
+}
+
 func TestParseSectionsKeepsGridShelves(t *testing.T) {
 	raw := []byte(`{
 		"contents": {
