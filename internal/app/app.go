@@ -195,7 +195,6 @@ type app struct {
 	more            map[string]ytmusic.Section
 	scrolled        map[string]*ui.ScrollState
 	listScrolls     map[string]*ui.ScrollState
-	moodPages       map[string]int
 	loadingMore     map[string]bool
 	contentScroll   *ui.ScrollState
 
@@ -515,7 +514,6 @@ func newApp(ctx context.Context, cancel context.CancelFunc) *app {
 		more:            map[string]ytmusic.Section{},
 		scrolled:        map[string]*ui.ScrollState{},
 		listScrolls:     map[string]*ui.ScrollState{},
-		moodPages:       map[string]int{},
 		loadingMore:     map[string]bool{},
 		route:           route{page: pageHome},
 	}
@@ -740,6 +738,7 @@ func (a *app) boot() {
 				a.homeSections = home.Sections
 				a.homeContinuation = home.Continuation
 				a.homeChips = home.Chips
+				a.homeParams = selectedHomeChipParams(home.Chips)
 			}
 			a.homeLoading = false
 		})
@@ -1056,6 +1055,7 @@ func (a *app) loadRoute(force bool) {
 						a.homeSections = page.Sections
 						a.homeContinuation = page.Continuation
 						a.homeChips = page.Chips
+						a.homeParams = selectedHomeChipParams(page.Chips)
 					}
 					a.homeLoading = false
 				})
@@ -1345,6 +1345,18 @@ func (a *app) loadMoreHome() {
 	}()
 }
 
+// selectedHomeChipParams is the filter the feed is showing: the chosen chip's
+// params, or none when no chip is chosen, so a refresh starts from the same
+// feed a fresh home page would.
+func selectedHomeChipParams(chips []ytmusic.HomeChip) string {
+	for _, chip := range chips {
+		if chip.Selected {
+			return chip.Params
+		}
+	}
+	return ""
+}
+
 // selectHomeChip switches the home feed to one of its category chips, or back
 // to the unfiltered feed when the chosen chip is tapped again.
 func (a *app) selectHomeChip(i int) {
@@ -1387,7 +1399,7 @@ func (a *app) selectHomeChip(i int) {
 			a.homeSections = page.Sections
 			a.homeContinuation = page.Continuation
 			a.homeChips = page.Chips
-			a.homeParams = params
+			a.homeParams = selectedHomeChipParams(page.Chips)
 		})
 	}()
 }

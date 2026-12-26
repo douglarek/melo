@@ -669,7 +669,7 @@ func TestSectionArrowsPageCarousel(t *testing.T) {
 	}
 }
 
-func TestMoodSectionArrowsPage(t *testing.T) {
+func TestMoodSectionStaysOnOneLineAndScrolls(t *testing.T) {
 	a := newTestApp(t)
 	a.route = route{page: pageExplore}
 	var items []ytmusic.CardItem
@@ -685,18 +685,30 @@ func TestMoodSectionArrowsPage(t *testing.T) {
 
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
+	first, ok := tt.Find("流派 0")
+	if !ok {
+		t.Fatal("first mood tag not found")
+	}
+	last, ok := tt.Find("流派 29")
+	if !ok {
+		t.Fatal("last mood tag not found")
+	}
+	if last.Y < first.Y-0.5 || last.Y > first.Y+0.5 {
+		t.Fatalf("mood tags wrapped onto another line: first %+v last %+v", first, last)
+	}
 	more, ok := tt.Find("更多")
 	if !ok {
 		t.Fatal("more button not found")
 	}
 	nextX := more.X + more.W + 75
 	tt.ClickAt(ui.Point{X: nextX, Y: more.Y + more.H/2})
+	tt.Advance(2 * time.Second)
 	tt.Frame()
-	if got := a.moodPages["exp-sec-0"]; got != 1 {
-		t.Fatalf("mood page = %d, want 1", got)
+	if got := a.sectionScroll("exp-sec-0").X(); got <= 0 {
+		t.Fatalf("next arrow did not scroll the mood strip: X=%.1f", got)
 	}
 	if !tt.HasText("流派 24") {
-		t.Fatal("second mood page not rendered")
+		t.Fatal("later mood tag not rendered")
 	}
 }
 

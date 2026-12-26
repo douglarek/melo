@@ -1307,15 +1307,24 @@ func (c *Client) BrowseArtist(ctx context.Context, artistID string) (*Artist, er
 				title := RunsToString(shelf["title"])
 				if strings.Contains(title, "歌曲") || strings.Contains(title, "Songs") || strings.Contains(title, "Top") {
 					items, _ := shelf["contents"].([]any)
+					var tracks []Track
 					for _, item := range items {
 						im, _ := item.(map[string]any)
 						r, _ := im["musicResponsiveListItemRenderer"].(map[string]any)
 						if r != nil {
 							track := parseTrackFromListItem(r)
 							if track.ID != "" {
-								art.TopTracks = append(art.TopTracks, track)
+								tracks = append(tracks, track)
 							}
 						}
+					}
+					art.TopTracks = append(art.TopTracks, tracks...)
+					if len(tracks) > 0 {
+						art.Sections = append(art.Sections, ArtistSection{
+							Title:  title,
+							Layout: "songs",
+							Tracks: tracks,
+						})
 					}
 					art.SongsID, art.SongsParams = moreEndpoint(shelf)
 				}
@@ -1328,8 +1337,14 @@ func (c *Client) BrowseArtist(ctx context.Context, artistID string) (*Artist, er
 				}
 				title := RunsToString(carHeader["title"])
 				items, _ := car["contents"].([]any)
-				albums := strings.Contains(title, "专辑") || strings.Contains(title, "Albums")
+				// Keep every carousel in the page's order under the title
+				// YouTube gave it. Albums and singles are also recorded apart
+				// below for callers that predate the ordered sections.
+				if cards := parseCarouselContents(items); len(cards) > 0 {
+					art.Sections = append(art.Sections, ArtistSection{Title: title, Items: cards})
+				}
 				singles := strings.Contains(title, "单曲") || strings.Contains(title, "Singles")
+				albums := !singles && (strings.Contains(title, "专辑") || strings.Contains(title, "Albums"))
 				if !albums && !singles {
 					// The page's other carousels say what they hold — a
 					// channel's shows and latest episodes, an artist's videos

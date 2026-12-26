@@ -251,7 +251,7 @@ func TestHomeChipsFilterTheFeedOnOneLine(t *testing.T) {
 	}
 	h.waitUntil(t, 2*time.Second, "unfiltered home feed loaded", func() bool {
 		tt.Frame()
-		return a.homeParams == "base" && !a.homeLoading && len(a.homeSections) == 1 && a.homeSections[0].Title == "全部推荐"
+		return a.homeParams == "" && len(a.homeChips) == 8 && !a.homeChips[7].Selected && !a.homeLoading && len(a.homeSections) == 1 && a.homeSections[0].Title == "全部推荐"
 	})
 	tt.Frame()
 	if !tt.HasText("全部推荐") {

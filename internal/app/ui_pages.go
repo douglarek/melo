@@ -270,9 +270,6 @@ func (a *app) renderSectionWithArt(key string, sec ytmusic.Section, loadArt bool
 		}
 
 		items := sec.Items
-		if len(items) > 40 {
-			items = items[:40]
-		}
 		var shelf ui.Element
 		a.scrollView().Ref(&shelf).Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill)).TrackScroll(state).Children(func() {
 			ui.Row().Style(style.Gap(16), style.Padding(0, 0, 10, 0), style.Align(style.Start)).Children(func() {
@@ -736,41 +733,37 @@ func (a *app) sectionHeader(key, title string, prevOn, nextOn func() bool, prev,
 }
 
 func (a *app) renderMoodSection(key string, sec ytmusic.Section) {
-	const perPage = 24
-	total := (len(sec.Items) + perPage - 1) / perPage
-	page := a.moodPages[key]
-	if total == 0 {
-		page = 0
-	} else if page >= total {
-		page = total - 1
-		a.moodPages[key] = page
-	}
-
-	prevOn := func() bool { return page > 0 }
-	nextOn := func() bool { return page+1 < total }
+	state := a.sectionScroll(key)
+	step := float32(600)
+	prevOn := func() bool { return state.X() > 0.5 }
+	nextOn := func() bool { return state.X() < state.MaxX()-0.5 || (state.MaxX() == 0 && len(sec.Items) > 5) }
 	a.sectionHeader(key, sec.Title, prevOn, nextOn,
 		func() {
-			if page > 0 {
-				a.moodPages[key] = page - 1
-				a.touch()
-			}
+			state.ScrollTo(max(0, state.X()-step), 0, ui.Smooth)
+			a.touch()
 		},
 		func() {
-			if page+1 < total {
-				a.moodPages[key] = page + 1
-				a.touch()
+			target := state.X() + step
+			if state.MaxX() > 0 && target > state.MaxX() {
+				target = state.MaxX()
 			}
+			state.ScrollTo(target, 0, ui.Smooth)
+			a.touch()
 		},
 		func() {
 			a.openMore(key, sec)
 		},
 	)
 
-	start := page * perPage
-	end := min(start+perPage, len(sec.Items))
-	if start < end {
-		a.renderMoodGrid(sec.Items[start:end], 0)
-	}
+	// The tags stay on one line, like the library's filters and the home
+	// feed's categories; a finger or the arrows pan the strip.
+	a.scrollView().Key("mood-scroll-"+key).Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill)).TrackScroll(state).Children(func() {
+		ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(0, 0, 10, 0)).Children(func() {
+			for i, item := range sec.Items {
+				a.moodButton(item, i, false)
+			}
+		})
+	})
 }
 
 func (a *app) viewSection() {
@@ -794,8 +787,6 @@ func (a *app) viewSection() {
 }
 
 func (a *app) renderMoodGrid(items []ytmusic.CardItem, limit int) {
-	c := ui.Current()
-	p := a.pal
 	cols := 6
 	if a.narrow(ui.Current()) {
 		cols = 2
@@ -808,37 +799,55 @@ func (a *app) renderMoodGrid(items []ytmusic.CardItem, limit int) {
 		end := min(start+cols, len(items))
 		ui.Row().Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
 			for i := start; i < end; i++ {
-				item := items[i]
-				// Every mood shares one browse id, so the unique params must
-				// be part of the key or all buttons share one state.
-				moodKey := "mood-" + item.Params
-				if item.Params == "" {
-					moodKey = fmt.Sprintf("mood-%s-%d", item.ID, i)
-				}
-				pill := ui.ButtonBase().Key(moodKey).Label(item.Title).Style(style.Grow(1), style.Height(44), style.Radius(12), style.Background(p.card), style.Align(style.Center), style.Justify(style.Start), style.Gap(12), style.Padding(0, 14, 0, 0), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)))
-				pill.OnClick(func() {
-					a.open(route{page: pageCategory, id: item.ID, params: item.Params})
-					a.touch()
-				})
-				pill.ContextMenu(func(m *ui.Menu) {
-					touchMenuStyle(m)
-					m.Item(locales.CopyName()).Icon(menuIconCopy).OnClick(func() {
-						c.Clipboard().SetText(item.Title)
-					})
-				})
-				pill.Children(func() {
-					col := p.accent
-					if item.Color != 0 {
-						col = style.RGB(uint8(item.Color>>16), uint8(item.Color>>8), uint8(item.Color))
-					}
-					ui.Box().Style(style.Width(4), style.Height(20), style.Radius(2), style.Background(col))
-					// Keep the pill free of tooltips: their popups can take the
-					// click that should open the category.
-					ui.Text(item.Title).Style(style.FontSize(13), style.TextColor(p.text), style.SingleLine(true))
-				})
+				a.moodButton(items[i], i, true)
 			}
 		})
 	}
+}
+
+// moodButton draws one mood or genre tag, either taking its share of a grid
+// row or sized to its text on a scrolling strip.
+func (a *app) moodButton(item ytmusic.CardItem, i int, grow bool) {
+	c := ui.Current()
+	p := a.pal
+	// Every mood shares one browse id, so the unique params must be part of
+	// the key or all buttons share one state.
+	moodKey := "mood-" + item.Params
+	if item.Params == "" {
+		moodKey = fmt.Sprintf("mood-%s-%d", item.ID, i)
+	}
+	attrs := []style.Attr{
+		style.Height(44), style.Radius(12), style.Background(p.card),
+		style.Align(style.Center), style.Justify(style.Start), style.Gap(12),
+		style.Padding(0, 14, 0, 0), style.Cursor(style.CursorPointer),
+		style.Hover(style.Background(p.hover)),
+	}
+	if grow {
+		attrs = append(attrs, style.Grow(1))
+	} else {
+		attrs = append(attrs, style.NoShrink(true))
+	}
+	pill := ui.ButtonBase().Key(moodKey).Label(item.Title).Style(attrs...)
+	pill.OnClick(func() {
+		a.open(route{page: pageCategory, id: item.ID, params: item.Params})
+		a.touch()
+	})
+	pill.ContextMenu(func(m *ui.Menu) {
+		touchMenuStyle(m)
+		m.Item(locales.CopyName()).Icon(menuIconCopy).OnClick(func() {
+			c.Clipboard().SetText(item.Title)
+		})
+	})
+	pill.Children(func() {
+		col := p.accent
+		if item.Color != 0 {
+			col = style.RGB(uint8(item.Color>>16), uint8(item.Color>>8), uint8(item.Color))
+		}
+		ui.Box().Style(style.Width(4), style.Height(20), style.Radius(2), style.Background(col))
+		// Keep the pill free of tooltips: their popups can take the click
+		// that should open the category.
+		ui.Text(item.Title).Style(style.FontSize(13), style.TextColor(p.text), style.SingleLine(true))
+	})
 }
 
 func (a *app) renderCardWithArt(item ytmusic.CardItem, loadArt bool) {
@@ -1286,20 +1295,64 @@ func (a *app) viewArtist() {
 		a.touchPullToRefresh(scroll)
 		scroll.Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.Gap(2)).Children(func() {
-				for i := range art.TopTracks {
-					a.renderTrackRow(art.TopTracks, i, cur)
-				}
-				if len(art.Albums) > 0 {
-					a.artistAlbumsSection(art)
-				}
-				if len(art.Singles) > 0 {
-					a.artistSinglesSection(art)
-				}
-				for i := range art.Collections {
-					a.artistCollectionSection(art, i)
+				for i, sec := range artistSections(art) {
+					if sec.Layout == "songs" {
+						a.artistSongsSection(sec, cur)
+						continue
+					}
+					a.renderSection(fmt.Sprintf("artist-%s-sec-%d", art.ID, i), ytmusic.Section{Title: sec.Title, Items: sec.Items})
 				}
 			})
 		})
+	})
+}
+
+// artistSections is the page's sections in the order YouTube lists them.
+// Older fixtures and cached pages built before ordered sections fall back to
+// the grouped fields in the order they used to show.
+func artistSections(art *ytmusic.Artist) []ytmusic.ArtistSection {
+	if len(art.Sections) > 0 {
+		return art.Sections
+	}
+	var sections []ytmusic.ArtistSection
+	if len(art.TopTracks) > 0 {
+		sections = append(sections, ytmusic.ArtistSection{Title: locales.PopularSongs(), Layout: "songs", Tracks: art.TopTracks})
+	}
+	if len(art.Albums) > 0 {
+		sections = append(sections, ytmusic.ArtistSection{Title: locales.Albums(), Items: albumCards(art.Albums)})
+	}
+	if len(art.Singles) > 0 {
+		sections = append(sections, ytmusic.ArtistSection{Title: locales.SinglesAndEPs(), Items: albumCards(art.Singles)})
+	}
+	for _, col := range art.Collections {
+		sections = append(sections, ytmusic.ArtistSection{Title: col.Title, Items: col.Items})
+	}
+	return sections
+}
+
+func albumCards(items []ytmusic.AlbumItem) []ytmusic.CardItem {
+	cards := make([]ytmusic.CardItem, len(items))
+	for i, al := range items {
+		cards[i] = ytmusic.CardItem{
+			ID:        al.ID,
+			Title:     al.Title,
+			Subtitle:  al.Year,
+			Thumbnail: al.Thumbnail,
+			Type:      albumCardType(al.Type),
+			Track:     al.Track,
+		}
+	}
+	return cards
+}
+
+func (a *app) artistSongsSection(sec ytmusic.ArtistSection, cur *ytmusic.Track) {
+	ui.Column().Style(style.Width(style.Fill), style.Gap(2)).Children(func() {
+		if sec.Title != "" {
+			ui.Text(sec.Title).Style(style.FontSize(18), style.FontWeight(style.Bold), style.TextColor(a.pal.text), style.Padding(0, 0, 10, 0))
+		}
+		for i := range sec.Tracks {
+			a.renderTrackRow(sec.Tracks, i, cur)
+		}
 	})
 }
 
@@ -1320,15 +1373,11 @@ func (a *app) artistHeaderView(art *ytmusic.Artist, size ui.Size) {
 		if art.SongsID != "" {
 			onAction = func() { a.open(route{page: pageArtistSongs, id: art.ID}) }
 		}
-		subheading := ""
-		if len(art.TopTracks) > 0 {
-			subheading = locales.PopularSongs()
-		}
 		a.renderCompactDetailHeader(compactDetailHeader{
 			cover:       func(size float32) { a.coverImage(art.Thumbnail, size, size/2) },
 			title:       art.Name,
 			meta:        meta,
-			subheading:  subheading,
+			subheading:  "",
 			actionKey:   "art-all-songs",
 			actionIcon:  iconMusic,
 			actionLabel: locales.SeeAllSongs(),
@@ -1370,47 +1419,7 @@ func (a *app) artistHeaderView(art *ytmusic.Artist, size ui.Size) {
 				}
 			})
 		})
-		if len(art.TopTracks) > 0 {
-			ui.Text(locales.PopularSongs()).Style(style.FontSize(18), style.FontWeight(style.Bold), style.TextColor(p.text))
-		}
 	})
-}
-
-func (a *app) artistAlbumsSection(art *ytmusic.Artist) {
-	items := make([]ytmusic.CardItem, len(art.Albums))
-	for i, al := range art.Albums {
-		items[i] = ytmusic.CardItem{
-			ID:        al.ID,
-			Title:     al.Title,
-			Subtitle:  al.Year,
-			Thumbnail: al.Thumbnail,
-			Type:      albumCardType(al.Type),
-			Track:     al.Track,
-		}
-	}
-	a.renderSection("artist-albums-"+art.ID, ytmusic.Section{Title: locales.Albums(), Items: items})
-}
-
-// artistCollectionSection shows one of the page's other carousels under the
-// title it came with: a podcast host's shows, an artist's videos.
-func (a *app) artistCollectionSection(art *ytmusic.Artist, i int) {
-	col := art.Collections[i]
-	a.renderSection(fmt.Sprintf("artist-col-%s-%d", art.ID, i), ytmusic.Section{Title: col.Title, Items: col.Items})
-}
-
-func (a *app) artistSinglesSection(art *ytmusic.Artist) {
-	items := make([]ytmusic.CardItem, len(art.Singles))
-	for i, sg := range art.Singles {
-		items[i] = ytmusic.CardItem{
-			ID:        sg.ID,
-			Title:     sg.Title,
-			Subtitle:  sg.Year,
-			Thumbnail: sg.Thumbnail,
-			Type:      albumCardType(sg.Type),
-			Track:     sg.Track,
-		}
-	}
-	a.renderSection("artist-singles-"+art.ID, ytmusic.Section{Title: locales.SinglesAndEPs(), Items: items})
 }
 
 // viewArtistSongs shows the song list behind an artist page. The shelf on the

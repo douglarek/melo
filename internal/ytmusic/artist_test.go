@@ -291,11 +291,96 @@ func TestBrowseArtistReadsAChannelPage(t *testing.T) {
 	if len(art.Collections) != 2 {
 		t.Fatalf("collections = %+v", art.Collections)
 	}
+	if len(art.Sections) != 2 || art.Sections[0].Title != "最新分集" || art.Sections[1].Title != "播客" {
+		t.Fatalf("ordered sections = %+v, want 最新分集 then 播客", art.Sections)
+	}
 	latest, shows := art.Collections[0], art.Collections[1]
 	if latest.Title != "最新分集" || len(latest.Items) != 1 || latest.Items[0].ID != "ep1" || !latest.Items[0].Track.Podcast {
 		t.Fatalf("latest episodes = %+v", latest)
 	}
 	if shows.Title != "播客" || len(shows.Items) != 1 || shows.Items[0].ID != "MPSPPLshow" || shows.Items[0].Type != "podcast" {
 		t.Fatalf("shows = %+v", shows)
+	}
+}
+
+// An artist page keeps the order and titles of its sections: the song shelf,
+// then albums, singles and mini albums as their own shelf, then the rest.
+func TestBrowseArtistKeepsSectionsInOrder(t *testing.T) {
+	textRuns := func(s string) map[string]any {
+		return map[string]any{"runs": []any{map[string]any{"text": s}}}
+	}
+	carousel := func(title string, items ...any) any {
+		return map[string]any{"musicCarouselShelfRenderer": map[string]any{
+			"header": map[string]any{"musicCarouselShelfBasicHeaderRenderer": map[string]any{
+				"title": textRuns(title),
+			}},
+			"contents": items,
+		}}
+	}
+	twoRow := func(title, browseID string) any {
+		return map[string]any{"musicTwoRowItemRenderer": map[string]any{
+			"title":              textRuns(title),
+			"navigationEndpoint": map[string]any{"browseEndpoint": map[string]any{"browseId": browseID}},
+		}}
+	}
+	video := func(title, videoID string) any {
+		return map[string]any{"musicTwoRowItemRenderer": map[string]any{
+			"title":              textRuns(title),
+			"navigationEndpoint": map[string]any{"watchEndpoint": map[string]any{"videoId": videoID}},
+		}}
+	}
+	song := map[string]any{"musicShelfRenderer": map[string]any{
+		"title": textRuns("热门歌曲"),
+		"contents": []any{map[string]any{"musicResponsiveListItemRenderer": map[string]any{
+			"flexColumns": []any{
+				map[string]any{"musicResponsiveListItemFlexColumnRenderer": map[string]any{"text": textRuns("歌曲一")}},
+			},
+			"playlistItemData": map[string]any{"videoId": "s1"},
+		}}},
+	}}
+	root := map[string]any{"contents": map[string]any{"singleColumnBrowseResultsRenderer": map[string]any{"tabs": []any{
+		map[string]any{"tabRenderer": map[string]any{"content": map[string]any{"sectionListRenderer": map[string]any{
+			"contents": []any{
+				song,
+				carousel("专辑", twoRow("专辑一", "MPREb_1")),
+				carousel("单曲和迷你专辑", twoRow("单曲一", "MPREb_2")),
+				carousel("视频", video("视频一", "v1")),
+			},
+		}}}},
+	}}}}
+	body, err := json.Marshal(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := NewClient()
+	c.httpClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader(string(body))),
+		}, nil
+	})}
+	art, err := c.BrowseArtist(context.Background(), "UCorder")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var titles []string
+	for _, sec := range art.Sections {
+		titles = append(titles, sec.Title)
+	}
+	want := []string{"热门歌曲", "专辑", "单曲和迷你专辑", "视频"}
+	if len(titles) != len(want) {
+		t.Fatalf("sections = %v, want %v", titles, want)
+	}
+	for i := range want {
+		if titles[i] != want[i] {
+			t.Fatalf("sections = %v, want %v", titles, want)
+		}
+	}
+	if art.Sections[2].Title != "单曲和迷你专辑" || len(art.Sections[2].Items) != 1 || art.Sections[2].Items[0].Title != "单曲一" {
+		t.Fatalf("singles section = %+v", art.Sections[2])
+	}
+	if len(art.Albums) != 1 || len(art.Singles) != 1 {
+		t.Fatalf("grouped albums=%d singles=%d, want 1 and 1", len(art.Albums), len(art.Singles))
 	}
 }

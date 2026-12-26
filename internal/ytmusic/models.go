@@ -255,6 +255,19 @@ type Artist struct {
 	// a podcast host's shows and latest episodes, an artist's videos and
 	// playlists.
 	Collections []ArtistCollection `json:"collections,omitempty"`
+	// Sections are the page's sections in the order YouTube returns them:
+	// the song shelf first, then every carousel under its own title.
+	Sections []ArtistSection `json:"sections,omitempty"`
+}
+
+// ArtistSection is one section of an artist or channel page, in the order
+// the page lists it. Layout "songs" holds the preview rows of a song shelf;
+// the other sections hold cards.
+type ArtistSection struct {
+	Title  string     `json:"title"`
+	Layout string     `json:"layout,omitempty"`
+	Tracks []Track    `json:"tracks,omitempty"`
+	Items  []CardItem `json:"items,omitempty"`
 }
 
 // ArtistCollection is a carousel of an artist or channel page whose title says
