@@ -30,7 +30,10 @@ func (a *app) viewHome() {
 		for i, sec := range a.homeSections {
 			a.renderSection(fmt.Sprintf("home-sec-%d", i), sec)
 		}
-		if a.homeMoreLoading {
+		switch {
+		case a.homeMoreFailed:
+			a.homeMoreFailedFooter()
+		case a.homeMoreLoading:
 			a.homeMoreFooter()
 		}
 	})
@@ -95,6 +98,17 @@ func (a *app) homeMoreFooter() {
 	ui.Row().Style(style.Width(style.Fill), style.Height(44), style.Align(style.Center), style.Justify(style.Center), style.Gap(8)).Children(func() {
 		ui.Spinner()
 		ui.Text(locales.LoadingMore()).Style(style.FontSize(12), style.TextColor(p.muted))
+	})
+}
+
+func (a *app) homeMoreFailedFooter() {
+	p := a.pal
+	row := ui.Row().Key("home-more-failed").Label(locales.LoadMoreFailed()).Style(style.Width(style.Fill), style.Height(44), style.Align(style.Center), style.Justify(style.Center), style.Radius(10), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)))
+	row.OnClick(func() {
+		a.retryHomePaging()
+	})
+	row.Children(func() {
+		ui.Text(locales.LoadMoreFailed()).Style(style.FontSize(12), style.TextColor(p.muted))
 	})
 }
 

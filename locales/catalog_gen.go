@@ -1078,6 +1078,18 @@ func (msgs Messages) LikedMusicCached() string {
 	return Catalog.Format(msgs.locale, "likedMusicCached", nil)
 }
 
+// LoadMoreFailed says "加载更多失败，点击重试"
+// in the language the app shows.
+func LoadMoreFailed() string {
+	return Catalog.Say("loadMoreFailed", nil)
+}
+
+// LoadMoreFailed says "加载更多失败，点击重试"
+// in the language of msgs.
+func (msgs Messages) LoadMoreFailed() string {
+	return Catalog.Format(msgs.locale, "loadMoreFailed", nil)
+}
+
 // LoadMoreHint says "继续向下滚动加载更多"
 // in the language the app shows.
 func LoadMoreHint() string {

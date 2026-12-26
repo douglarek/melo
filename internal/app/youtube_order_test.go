@@ -2,12 +2,16 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/douglarek/melo/locales"
 
 	"github.com/douglarek/melo/internal/ytmusic"
 )
@@ -151,6 +155,49 @@ func TestHomeShelfShowsEveryReturnedItem(t *testing.T) {
 	}
 	if last.X <= first.X {
 		t.Fatalf("shelf items are not in returned order: first X=%.1f last X=%.1f", first.X, last.X)
+	}
+}
+
+// A failed continuation page shows a retry at the end of the feed instead of
+// silently stopping at the last loaded shelf.
+func TestHomeContinuationFailureShowsRetry(t *testing.T) {
+	var calls atomic.Int32
+	h := newAuditHarness(t, appRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		body := readJSONBody(req)
+		if bid, _ := body["browseId"].(string); bid == "FEmusic_home" {
+			return jsonHTTPResponse(req, string(ytHomePage([]string{"第一页"}, "token-2"))), nil
+		}
+		if token, _ := body["continuation"].(string); token == "token-2" {
+			if calls.Add(1) == 1 {
+				return nil, errors.New("network down")
+			}
+			return jsonHTTPResponse(req, string(ytHomeContinuation([]string{"第二页"}, ""))), nil
+		}
+		return jsonHTTPResponse(req, `{}`), nil
+	}))
+	a := h.app
+	a.route = route{page: pageHome}
+	a.loadCurrentRoute()
+	tt := ui.NewTester(a.view, 1200, 800)
+	defer tt.Close()
+	h.waitUntil(t, 2*time.Second, "home continuation failed", func() bool {
+		tt.Frame()
+		return len(a.homeSections) == 1 && a.homeMoreFailed && !a.homeMoreLoading
+	})
+	tt.Frame()
+	if !tt.HasText(locales.LoadMoreFailed()) {
+		t.Fatal("the failed continuation shows no retry")
+	}
+	if err := tt.Click(locales.LoadMoreFailed()); err != nil {
+		t.Fatalf("retry the home continuation: %v", err)
+	}
+	h.waitUntil(t, 2*time.Second, "home continuation retried", func() bool {
+		tt.Frame()
+		return len(a.homeSections) == 2 && !a.homeMoreFailed && a.homeContinuation == ""
+	})
+	tt.Frame()
+	if !tt.HasText("第二页") {
+		t.Fatal("the retried home page is not shown")
 	}
 }
 

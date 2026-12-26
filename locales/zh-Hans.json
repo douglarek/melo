@@ -87,6 +87,7 @@
   "likedEmptyHint": "在播放歌曲时点击红心，或登录后同步 YouTube 媒体库",
   "likedMusic": "我喜欢的音乐",
   "likedMusicCached": "赞过的音乐",
+  "loadMoreFailed": "加载更多失败，点击重试",
   "loadMoreHint": "继续向下滚动加载更多",
   "loading": "加载中...",
   "loadingCategories": "正在加载分类...",

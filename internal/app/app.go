@@ -741,6 +741,9 @@ func (a *app) boot() {
 				a.homeParams = selectedHomeChipParams(home.Chips)
 			}
 			a.homeLoading = false
+			if a.homeContinuation != "" {
+				a.loadMoreHome()
+			}
 		})
 	}()
 }
@@ -1058,6 +1061,9 @@ func (a *app) loadRoute(force bool) {
 						a.homeParams = selectedHomeChipParams(page.Chips)
 					}
 					a.homeLoading = false
+					if page != nil && a.homeContinuation != "" {
+						a.loadMoreHome()
+					}
 				})
 			}()
 		}
@@ -1311,9 +1317,10 @@ func (a *app) loadRoute(force bool) {
 	}
 }
 
-// loadMoreHome appends the next page of the home feed to the sections already
-// shown. The feed comes a page at a time, so this is what brings in the
-// personal shelves the first response leaves out.
+// loadMoreHome appends the next page of the home feed and keeps going until
+// the feed ends. The home response carries a few shelves and a continuation
+// token; fetching the rest at once keeps a token from going stale while the
+// listener reads the page, and gives them every shelf without extra pulls.
 func (a *app) loadMoreHome() {
 	if a.homeContinuation == "" || a.homeLoading || a.homeMoreLoading || a.homeMoreFailed {
 		return
@@ -1331,7 +1338,7 @@ func (a *app) loadMoreHome() {
 			}
 			a.homeMoreLoading = false
 			if err != nil {
-				// Keep what is shown; the next refresh starts the feed again.
+				// Keep what is shown and offer a retry at the end of the feed.
 				a.homeMoreFailed = true
 				a.touch()
 				return
@@ -1339,10 +1346,22 @@ func (a *app) loadMoreHome() {
 			if len(sections) > 0 {
 				a.homeSections = append(a.homeSections, sections...)
 			}
+			if next == token {
+				next = ""
+			}
 			a.homeContinuation = next
 			a.touch()
+			if next != "" {
+				a.loadMoreHome()
+			}
 		})
 	}()
+}
+
+// retryHomePaging clears the failed state and asks for the next page again.
+func (a *app) retryHomePaging() {
+	a.homeMoreFailed = false
+	a.loadMoreHome()
 }
 
 // selectedHomeChipParams is the filter the feed is showing: the chosen chip's
@@ -1400,6 +1419,9 @@ func (a *app) selectHomeChip(i int) {
 			a.homeContinuation = page.Continuation
 			a.homeChips = page.Chips
 			a.homeParams = selectedHomeChipParams(page.Chips)
+			if page.Continuation != "" {
+				a.loadMoreHome()
+			}
 		})
 	}()
 }

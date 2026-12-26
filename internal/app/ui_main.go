@@ -524,7 +524,7 @@ func (a *app) pageArea(c *ui.Context) {
 			a.touchPullToRefresh(scroll)
 			if a.route.page == pageHome {
 				scroll.OnScroll(func(ev ui.ScrollEvent) bool {
-					a.maybeLoadMoreHome(ev.DY)
+					a.maybeLoadMoreHome(ev.DY, true)
 					return false
 				})
 				a.scheduleHomePaging(c)
@@ -545,19 +545,23 @@ func (a *app) scheduleHomePaging(c *ui.Context) {
 		return
 	}
 	c.After(300*time.Millisecond, func() {
-		a.maybeLoadMoreHome(0)
+		a.maybeLoadMoreHome(0, false)
 	})
 }
 
 // maybeLoadMoreHome asks for the next page of the home feed as the page nears
 // its end. dy is how far a scroll event is about to move it, so a page flung
 // to the end loads without waiting for the next event.
-func (a *app) maybeLoadMoreHome(dy float32) {
-	if a.route.page != pageHome || a.homeContinuation == "" || a.homeLoading || a.homeMoreLoading || a.homeMoreFailed {
+func (a *app) maybeLoadMoreHome(dy float32, retry bool) {
+	if a.route.page != pageHome || a.homeContinuation == "" || a.homeLoading || a.homeMoreLoading {
+		return
+	}
+	if a.homeMoreFailed && !retry {
 		return
 	}
 	const ahead = float32(700)
 	if a.contentScroll.Y()+max(0, dy) >= a.contentScroll.MaxY()-ahead {
+		a.homeMoreFailed = false
 		a.loadMoreHome()
 	}
 }

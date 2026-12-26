@@ -87,6 +87,7 @@
   "likedEmptyHint": "Tap the heart on a song you play, or sign in to sync your YouTube library",
   "likedMusic": "Liked Music",
   "likedMusicCached": "Liked Music",
+  "loadMoreFailed": "Couldn't load more. Tap to retry.",
   "loadMoreHint": "Scroll down to load more",
   "loading": "Loading...",
   "loadingCategories": "Loading categories...",
