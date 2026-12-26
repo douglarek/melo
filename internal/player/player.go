@@ -330,14 +330,30 @@ func (p *Player) MoveQueueRows(rows []int, to int) bool {
 }
 
 // RemoveQueueRow removes the upcoming row at the given index of the playback
-// order. Only rows after the current track go: the current track and history
-// keep their places. It reports whether the row was removed.
-func (p *Player) RemoveQueueRow(row int) bool {
+// order. When the row no longer holds the song with the given ID, as when a
+// menu was left open while rows went, it removes the first upcoming copy of
+// that song; an empty ID takes the row as it is. Only rows after the current
+// track go: the current track and history keep their places. It reports
+// whether a row was removed.
+func (p *Player) RemoveQueueRow(row int, id string) bool {
 	p.mu.Lock()
 	first := max(p.at+1, 0)
 	if row < first || row >= len(p.order) {
 		p.mu.Unlock()
 		return false
+	}
+	if id != "" && p.queue[p.order[row]].ID != id {
+		row = -1
+		for i := first; i < len(p.order); i++ {
+			if p.queue[p.order[i]].ID == id {
+				row = i
+				break
+			}
+		}
+		if row < 0 {
+			p.mu.Unlock()
+			return false
+		}
 	}
 	entry := p.order[row]
 	p.order = slices.Delete(p.order, row, row+1)

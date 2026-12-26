@@ -890,7 +890,7 @@ func TestRemoveQueueRowRemovesOnlyUpcomingTracks(t *testing.T) {
 	p := newTestPlayer(t)
 	p.SetQueue([]ytmusic.Track{{ID: "v0"}, {ID: "v1"}, {ID: "v2"}, {ID: "v3"}, {ID: "v4"}, {ID: "v5"}}, 2)
 
-	if !p.RemoveQueueRow(3) {
+	if !p.RemoveQueueRow(3, "v3") {
 		t.Fatal("removing an upcoming row was refused")
 	}
 	view, at := p.QueueView()
@@ -920,13 +920,34 @@ func TestRemoveQueueRowRejectsCurrentAndHistory(t *testing.T) {
 	before, beforeAt := p.QueueView()
 
 	for _, row := range []int{-1, 0, 1, 2, 5} {
-		if p.RemoveQueueRow(row) {
+		if p.RemoveQueueRow(row, "v3") {
 			t.Fatalf("RemoveQueueRow(%d) reported a removal", row)
 		}
 	}
 	after, at := p.QueueView()
 	if !slices.Equal(queueIDs(after), queueIDs(before)) || at != beforeAt {
 		t.Fatalf("refused removals changed the queue: %v at %d", queueIDs(after), at)
+	}
+}
+
+func TestRemoveQueueRowRemovesTheSongWhenRowsMoved(t *testing.T) {
+	p := newTestPlayer(t)
+	p.SetQueue([]ytmusic.Track{{ID: "v0"}, {ID: "v1"}, {ID: "v2"}, {ID: "v3"}, {ID: "v4"}, {ID: "v5"}}, 2)
+
+	if !p.RemoveQueueRow(3, "v3") {
+		t.Fatal("removing v3 was refused")
+	}
+	// v4 moved up to row 3, but the menu still holds the row it was opened at.
+	if !p.RemoveQueueRow(4, "v4") {
+		t.Fatal("removing v4 by its ID was refused")
+	}
+	view, at := p.QueueView()
+	want := []string{"v0", "v1", "v2", "v5"}
+	if got := queueIDs(view); !slices.Equal(got, want) || at != 2 {
+		t.Fatalf("queue = %v at %d, want %v at 2", got, at, want)
+	}
+	if p.RemoveQueueRow(3, "v4") {
+		t.Fatal("removing v4 again reported a removal")
 	}
 }
 
@@ -941,7 +962,7 @@ func TestRemoveQueueRowKeepsShuffledOrderAndSession(t *testing.T) {
 	for len(view) > at+1 {
 		last := len(view) - 1
 		removed, current := view[last].ID, view[at].ID
-		if !p.RemoveQueueRow(last) {
+		if !p.RemoveQueueRow(last, removed) {
 			t.Fatalf("removing upcoming row %d was refused", last)
 		}
 		next, nextAt := p.QueueView()

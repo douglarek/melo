@@ -35,30 +35,13 @@ func (a *app) trackMenuWithList(t ytmusic.Track, playList func(), playListLabel 
 func (a *app) trackMenuInQueue(t ytmusic.Track, row int) func(*ui.Menu) {
 	opts := trackMenuOptions{inQueue: true}
 	if row >= 0 {
-		opts.removeFromQueue = func() { a.removeQueueRow(row, t.ID) }
-	}
-	return a.trackMenuWithOptions(t, opts)
-}
-
-// removeQueueRow takes an upcoming song out of the queue. row is where the
-// menu was opened; if playback moved the rows since, it removes the next
-// upcoming copy of the same song rather than whatever sits there now.
-func (a *app) removeQueueRow(row int, id string) {
-	tracks, at := a.pl.QueueView()
-	if row > at && row < len(tracks) && tracks[row].ID == id {
-		if a.pl.RemoveQueueRow(row) {
-			a.touch()
-		}
-		return
-	}
-	for i := at + 1; i < len(tracks); i++ {
-		if tracks[i].ID == id {
-			if a.pl.RemoveQueueRow(i) {
+		opts.removeFromQueue = func() {
+			if a.pl.RemoveQueueRow(row, t.ID) {
 				a.touch()
 			}
-			return
 		}
 	}
+	return a.trackMenuWithOptions(t, opts)
 }
 
 type trackMenuOptions struct {
