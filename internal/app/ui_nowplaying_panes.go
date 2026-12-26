@@ -159,7 +159,7 @@ func (a *app) npQueuePane() {
 		row.Element().ContextMenu(a.trackMenuInQueue(it.t))
 		a.npTrackRow(fmt.Sprintf("np-queue-%d", it.i), it.t, it.i == at, func() {
 			a.pl.PlayAt(it.i)
-		})
+		}, true)
 	})
 	list.Reorder(func(rows []int, to int) {
 		if a.pl.MoveQueueRows(rows, to) {
@@ -173,8 +173,8 @@ func (a *app) npQueuePane() {
 }
 
 // npTrackRow is a row of a pane's list: its cover, what it is, and how long
-// it runs.
-func (a *app) npTrackRow(key string, t ytmusic.Track, playing bool, onClick func()) ui.Element {
+// it runs. A reorderable row ends with the drag handle.
+func (a *app) npTrackRow(key string, t ytmusic.Track, playing bool, onClick func(), grip bool) ui.Element {
 	row := ui.Row().Key(key).Style(s.Width(s.Fill), s.Height(56), s.Radius(10), s.Padding(0, 10), s.Align(s.Center), s.Gap(12), s.Cursor(s.CursorPointer)).Unselectable()
 	if playing {
 		row.Style(s.Background(npWhite.Alpha(0.12)))
@@ -214,8 +214,26 @@ func (a *app) npTrackRow(key string, t ytmusic.Track, playing bool, onClick func
 		if t.DurationMs > 0 {
 			ui.Text(t.DurationString()).Style(s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(npWhite.Alpha(0.4)))
 		}
+		if grip {
+			a.npQueueGrip(key + "-grip")
+		}
 	})
 	return row
+}
+
+// npQueueGrip is the two lines at the end of a queue row that say the row
+// can be dragged. The row is the drag source; the grip only names it, in a
+// touch target as large as a button's.
+func (a *app) npQueueGrip(key string) ui.Element {
+	label := locales.DragToReorder()
+	return ui.Row().Key(key).Label(label).Tooltip(label).Style(
+		s.Width(48), s.Height(48), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorGrab),
+	).Children(func() {
+		ui.Icon(iconDragHandle).Style(
+			s.Width(24), s.Height(24), s.TextColor(npWhite.Alpha(0.45)),
+			s.Hover(s.TextColor(npWhite.Alpha(0.8))),
+		)
+	})
 }
 
 // npRelatedPane shows what to play next, beside what plays: tracks you may
@@ -272,7 +290,7 @@ func (a *app) npRelatedPane(paneW float32) {
 						tr := tracks[i]
 						a.npTrackRow(fmt.Sprintf("np-related-track-%d", idx), tr, false, func() {
 							a.playTrackNow(tr)
-						}).ContextMenu(a.trackMenu(tr))
+						}, false).ContextMenu(a.trackMenu(tr))
 					}
 				})
 			}

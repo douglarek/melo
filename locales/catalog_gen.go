@@ -742,6 +742,18 @@ func (msgs Messages) DevelopmentBuild() string {
 	return Catalog.Format(msgs.locale, "developmentBuild", nil)
 }
 
+// DragToReorder says "拖动排序"
+// in the language the app shows.
+func DragToReorder() string {
+	return Catalog.Say("dragToReorder", nil)
+}
+
+// DragToReorder says "拖动排序"
+// in the language of msgs.
+func (msgs Messages) DragToReorder() string {
+	return Catalog.Format(msgs.locale, "dragToReorder", nil)
+}
+
 // Edit says "编辑"
 // in the language the app shows.
 func Edit() string {
