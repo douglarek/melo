@@ -18,9 +18,6 @@ const mobilePlayerHeight = 64
 const mobilePlayerInset = 10
 const mobilePlayerBottom = 10
 
-// mobilePlayerGutterPercent is the space on each side of the song's text as
-// a share of the bar's content width, so it grows with the window.
-const mobilePlayerGutterPercent float32 = 4
 const mobileNavItemWidth = 66
 const mobileNavItemHeight = 58
 const mobileNavFanWidth = 340
@@ -940,25 +937,22 @@ func (a *app) header(c *ui.Context) {
 	}
 	headerBar.Children(func() {
 		if narrow {
-			// The account avatar takes the slot the brand mark used to
-			// occupy on a phone, with the back button following it on
-			// pages opened from a list or a search.
-			ui.DynamicOn(a.regionKey(c), func(regionKey) {
-				a.mobileAccountButton()
-			})
+			// The phone header is just its search box: the account moved to
+			// the player bar, and the system's Back gesture replaces the
+			// header arrow.
+			a.searchBar(c)
+			return
 		}
 		ui.DynamicOn(a.regionKey(c), func(regionKey) {
 			a.navButtons()
 		})
 		a.searchBar(c)
-		if !narrow {
-			ui.Spacer()
-			if ownWindowButtons() {
-				// The buttons follow the window's state as the region rebuilds.
-				ui.DynamicOn(a.regionKey(c), func(regionKey) {
-					a.windowButtons()
-				})
-			}
+		ui.Spacer()
+		if ownWindowButtons() {
+			// The buttons follow the window's state as the region rebuilds.
+			ui.DynamicOn(a.regionKey(c), func(regionKey) {
+				a.windowButtons()
+			})
 		}
 	})
 }
@@ -988,39 +982,21 @@ func (a *app) statusBarBackdrop(c *ui.Context) {
 	})
 }
 
-// mobileAccountButton opens Settings (where account login and app options
-// live) from the top-right corner on mobile and compact tablet layouts.
-func (a *app) mobileAccountButton() {
-	p := a.pal
-	btn := ui.Box().Key("mobile-account").Label(locales.Settings()).Style(style.Width(40), style.Height(40), style.Radius(20), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)), style.NoShrink(true))
-	btn.OnClick(func() {
-		a.openSettings()
-		a.touch()
-	})
-	btn.Children(func() {
-		if a.profile != nil && a.profile.Avatar != "" {
-			a.coverImage(a.profile.Avatar, 30, 15)
-			return
-		}
-		ui.Box().Style(style.Width(30), style.Height(30), style.Radius(15), style.Background(p.card), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-			ui.Icon(iconUser).Style(style.Width(17), style.Height(17), style.TextColor(p.text))
-		})
-	})
-}
-
 // mobileNavItem is one destination of the phone's turntable menu.
 type mobileNavItem struct {
-	key   string
-	page  pageKind
-	icon  *ui.SVG
-	label string
+	key      string
+	page     pageKind
+	icon     *ui.SVG
+	label    string
+	settings bool
 }
 
 func mobileNavItems() []mobileNavItem {
 	return []mobileNavItem{
-		{"home", pageHome, iconHome, locales.Home()},
-		{"explore", pageExplore, iconExplore, locales.Explore()},
-		{"library", pageLibrary, iconLibrary, locales.Library()},
+		{"home", pageHome, iconHome, locales.Home(), false},
+		{"explore", pageExplore, iconExplore, locales.Explore(), false},
+		{"library", pageLibrary, iconLibrary, locales.Library(), false},
+		{"settings", pageHome, iconSettings, locales.Settings(), true},
 	}
 }
 
@@ -1034,28 +1010,17 @@ func mobileNavPage(page pageKind) pageKind {
 	return page
 }
 
-// mobileNavIcon is the icon that names the page the listener is on.
-func mobileNavIcon(page pageKind) *ui.SVG {
-	switch mobileNavPage(page) {
-	case pageHome:
-		return iconHome
-	case pageExplore:
-		return iconExplore
-	case pageLibrary:
-		return iconLibrary
-	case pageCharts:
-		return iconTrending
-	default:
-		return iconMusic
-	}
-}
-
 // mobileNavItemOffset is the final centre of a menu item from the fan's
 // centre: dx to the right and up above it, following a fan from left to
-// right. Explore sits at the top, with the others spread evenly around it
-// so a fan of any count stays centred.
+// right. The entries spread evenly around the top; four fit a little closer
+// together than three so the outer cards stay inside the bar.
 func mobileNavItemOffset(i int) (dx, up float32) {
-	angle := -90 - 20*float64(len(mobileNavItems())-1) + 40*float64(i)
+	n := len(mobileNavItems())
+	step := 40.0
+	if n >= 4 {
+		step = 30.0
+	}
+	angle := -90 - step*float64(n-1)/2 + step*float64(i)
 	rad := angle * math.Pi / 180
 	return mobileNavFanRadius * float32(math.Cos(rad)), -mobileNavFanRadius * float32(math.Sin(rad))
 }
@@ -1089,8 +1054,9 @@ func (a *app) selectMobileNav(page pageKind) {
 }
 
 // mobileNavMenu is the fan of destinations that opens above the phone's
-// player bar when the disc at the left of the bar is tapped. The scrim stops
-// above the bar so playback controls stay live while the fan is open.
+// player bar when the account avatar at the left of the bar is tapped. The
+// scrim stops above the bar so playback controls stay live while the fan is
+// open.
 func (a *app) mobileNavMenu(c *ui.Context) {
 	ui.Show(a.navShown, func() {
 		p := a.refreshPalette(c)
@@ -1117,7 +1083,7 @@ func (a *app) mobileNavMenu(c *ui.Context) {
 			fan.Children(func() {
 				for i, item := range mobileNavItems() {
 					dx, up := mobileNavItemOffset(i)
-					active := mobileNavPage(a.route.page) == item.page
+					active := !item.settings && mobileNavPage(a.route.page) == item.page
 					bg := p.surfaceHigh
 					iconCol := p.muted
 					labelCol := p.muted
@@ -1143,6 +1109,13 @@ func (a *app) mobileNavMenu(c *ui.Context) {
 						style.Exit(style.Translate(-dx, up), style.Scale(0.72), style.Opacity(0)),
 					)
 					btn.OnClick(func() {
+						if item.settings {
+							a.setNavMenu(false)
+							appcontrol.Haptic("tick")
+							a.openSettings()
+							a.touch()
+							return
+						}
 						a.selectMobileNav(item.page)
 					})
 					if item.page == pageExplore {

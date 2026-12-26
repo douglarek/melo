@@ -380,155 +380,178 @@ func (a *app) mobilePlayerBar() {
 		}
 	})
 	bar.Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 8, 0, 8), s.Align(s.Center)).Children(func() {
-			a.mobileTurntable(cur, p, a.isPhone(ui.Current()))
-			ui.Box().Style(s.Width(s.Percent(mobilePlayerGutterPercent)), s.NoShrink(true))
-
-			ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2), s.Justify(s.Center)).Children(func() {
-				if cur == nil {
-					ui.Text(locales.NowPlayingEmptyHint()).Style(s.FontSize(11), s.TextColor(p.muted), s.MaxLines(3), s.LineHeight(1.35))
-					return
-				}
-				if a.mnpTitle != cur.Title {
-					a.mnpTitle = cur.Title
-					a.mnpTitleStart = ui.Current().Now()
-				}
-				a.mobilePlayerTitle(cur.Title, p)
-				a.artistLinks(*cur, p.muted, p.text, true).Tooltip(cur.ArtistNames())
-			})
-
+		phone := a.isPhone(ui.Current())
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 8, 0, 8), s.Align(s.Center), s.Gap(6)).Children(func() {
+			a.mobileAccountTurntable(p, phone)
 			if cur == nil {
+				a.resetDiscSpin()
+				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2), s.Justify(s.Center)).Children(func() {
+					ui.Text(locales.NowPlayingEmptyHint()).Style(s.FontSize(11), s.TextColor(p.muted), s.MaxLines(3), s.LineHeight(1.35))
+				})
 				return
 			}
+			if a.mnpTitle != cur.Title {
+				a.mnpTitle = cur.Title
+				a.mnpTitleStart = ui.Current().Now()
+			}
+			ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2), s.Justify(s.Center)).Children(func() {
+				a.mobilePlayerTitle(cur, p)
+				a.artistLinks(*cur, p.muted, p.text, true).Tooltip(cur.ArtistNames())
+			})
+			a.mobileCoverButton(cur, p)
+			a.mobileTransport(active, p)
+		})
+	})
+}
 
-			ui.Box().Style(s.Width(s.Percent(mobilePlayerGutterPercent)), s.NoShrink(true))
-			ui.Row().Style(s.NoShrink(true), s.Align(s.Center)).Children(func() {
-				prevBtn := ui.Box().Key("mnp-prev").Label(locales.Previous()).Style(s.Width(36), s.Height(48), s.Radius(18), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
-				prevBtn.OnClick(func() {
-					appcontrol.Haptic("tick")
-					a.pl.Prev()
-					a.touch()
-				})
-				prevBtn.Children(func() {
-					ui.Icon(iconPrev).Style(s.Width(18), s.Height(18), s.TextColor(p.text))
-				})
+const (
+	mobileCoverBox  = 44
+	mobileCoverSize = 40
+	mobileCoverRing = 21.0
+)
 
-				playLabel := locales.Play()
-				if active {
-					playLabel = locales.Pause()
+// mobileAccountTurntable is the account avatar at the left of the compact
+// player bar. On a phone it opens the destinations fan; on a foldable or
+// tablet the rail names the destinations, so it opens Settings instead.
+func (a *app) mobileAccountTurntable(p palette, phone bool) {
+	key, label := "mnp-account", locales.Settings()
+	if phone {
+		key, label = "mnp-nav", locales.Navigation()
+	}
+	btn := ui.Box().Key(key).Label(label).Style(s.Width(40), s.Height(40), s.Radius(20), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
+	btn.OnClick(func() {
+		if phone {
+			a.setNavMenu(!a.navMenuOpen)
+			return
+		}
+		a.openSettings()
+		a.touch()
+	})
+	btn.Children(func() {
+		if a.profile != nil && a.profile.Avatar != "" {
+			a.coverImage(a.profile.Avatar, 30, 15)
+			return
+		}
+		ui.Box().Style(s.Width(30), s.Height(30), s.Radius(15), s.Background(p.card), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Icon(iconUser).Style(s.Width(17), s.Height(17), s.TextColor(p.text))
+		})
+	})
+}
+
+// mobileCoverButton is the album art beside the song title. It keeps the
+// playback ring and spinning artwork out of the navigation slot; tapping it
+// opens Now Playing.
+func (a *app) mobileCoverButton(cur *ytmusic.Track, p palette) {
+	cover := ui.Box().Key("mnp-cover").Label(locales.NowPlaying()).Style(
+		s.Width(mobileCoverBox), s.Height(mobileCoverBox), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+		s.Cursor(s.CursorPointer),
+	)
+	cover.OnClick(func() {
+		a.setNowPlaying(true)
+	})
+	cover.Children(func() {
+		disc := ui.Box().Style(
+			s.Width(mobileCoverSize), s.Height(mobileCoverSize), s.Radius(mobileCoverSize/2), s.Overflow(s.Clip), s.Background(p.card),
+			s.Align(s.Center), s.Justify(s.Center),
+		)
+		a.spinningDiscArt(disc, cur, mobileCoverSize)
+		outline := ui.Box().Style(
+			s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(mobileCoverBox), s.Height(mobileCoverBox),
+		).PassThrough(true)
+		outline.Draw(func(pt *ui.Painter, r ui.Rect) {
+			cx, cy := r.X+r.W/2, r.Y+r.H/2
+			pt.StrokePath(new(ui.Path).Circle(cx, cy, mobileCoverRing), 1.8, p.muted.Alpha(0.28))
+		})
+		ui.DynamicOn(func() int { return int(a.posSig.Get() * 4) }, func(int) {
+			arc := ui.Box().Style(
+				s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(mobileCoverBox), s.Height(mobileCoverBox),
+			).PassThrough(true)
+			arc.Draw(func(pt *ui.Painter, r ui.Rect) {
+				cx, cy := r.X+r.W/2, r.Y+r.H/2
+				durSec := a.pl.Duration().Seconds()
+				if durSec <= 0 && cur.DurationMs > 0 {
+					durSec = float64(cur.DurationMs) / 1000
 				}
-				playBtn := ui.Box().Key("mnp-play").Label(playLabel).Style(s.Width(42), s.Height(48), s.Radius(21), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
-				playBtn.OnClick(func() {
-					appcontrol.Haptic("tick")
-					a.pl.TogglePlay()
-					a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
-				})
-				playBtn.Children(func() {
-					icon := iconPlay
-					if active {
-						icon = iconPause
-					}
-					ui.Box().Style(s.Width(36), s.Height(36), s.Radius(18), s.Background(p.text), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-						ui.Icon(icon).Style(s.Width(16), s.Height(16), s.TextColor(p.sidebar))
-					})
-				})
-
-				nextBtn := ui.Box().Key("mnp-next").Label(locales.Next()).Style(s.Width(36), s.Height(48), s.Radius(18), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
-				nextBtn.OnClick(func() {
-					appcontrol.Haptic("tick")
-					a.pl.Next()
-					a.touch()
-				})
-				nextBtn.Children(func() {
-					ui.Icon(iconNext).Style(s.Width(18), s.Height(18), s.TextColor(p.text))
+				if durSec <= 0 {
+					return
+				}
+				frac := clamp32(float32(a.posSig.Peek()/durSec), 0, 1)
+				if frac <= 0 {
+					return
+				}
+				seg := new(ui.Path).Circle(cx, cy, mobileCoverRing).Trim(0, frac)
+				pt.Transform(ui.Rotation(-90).Around(cx, cy), func() {
+					pt.StrokePath(seg, 2.2, p.accent)
 				})
 			})
 		})
 	})
 }
 
-// mobileTurntable is the disc at the left of the compact player bar: album
-// art and playback progress, with a badge naming the page underneath. On a
-// phone tapping it opens the destinations fan. On a foldable or tablet the
-// destinations already live in the left rail, so the disc opens Now Playing.
-func (a *app) mobileTurntable(cur *ytmusic.Track, p palette, phone bool) {
-	key, label := "mnp-cover", locales.NowPlaying()
-	if phone {
-		key, label = "mnp-nav", locales.Navigation()
-	}
-	cover := ui.Box().Key(key).Style(
-		s.Width(56), s.Height(56), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
-	)
-	if phone || cur != nil {
-		cover.Label(label).Style(s.Cursor(s.CursorPointer))
-		cover.OnClick(func() {
-			if phone {
-				a.setNavMenu(!a.navMenuOpen)
-				return
+func (a *app) mobileTransport(active bool, p palette) {
+	ui.Row().Style(s.NoShrink(true), s.Align(s.Center)).Children(func() {
+		prevBtn := ui.Box().Key("mnp-prev").Label(locales.Previous()).Style(s.Width(36), s.Height(48), s.Radius(18), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
+		prevBtn.OnClick(func() {
+			appcontrol.Haptic("tick")
+			a.pl.Prev()
+			a.touch()
+		})
+		prevBtn.Children(func() {
+			ui.Icon(iconPrev).Style(s.Width(18), s.Height(18), s.TextColor(p.text))
+		})
+
+		playLabel := locales.Play()
+		if active {
+			playLabel = locales.Pause()
+		}
+		playBtn := ui.Box().Key("mnp-play").Label(playLabel).Style(s.Width(42), s.Height(48), s.Radius(21), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
+		playBtn.OnClick(func() {
+			appcontrol.Haptic("tick")
+			a.pl.TogglePlay()
+			a.chromeSig.Update(func(n uint64) uint64 { return n + 1 })
+		})
+		playBtn.Children(func() {
+			icon := iconPlay
+			if active {
+				icon = iconPause
 			}
-			a.setNowPlaying(true)
+			ui.Box().Style(s.Width(36), s.Height(36), s.Radius(18), s.Background(p.text), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Icon(icon).Style(s.Width(16), s.Height(16), s.TextColor(p.sidebar))
+			})
 		})
-	}
-	cover.Children(func() {
-		disc := ui.Box().Style(
-			s.Width(48), s.Height(48), s.Radius(24), s.Overflow(s.Clip), s.Background(p.card),
-			s.Align(s.Center), s.Justify(s.Center),
-		)
-		if cur != nil {
-			a.spinningDiscArt(disc, cur)
-		} else {
-			a.resetDiscSpin()
-			disc.Children(func() {
-				icon := iconMusic
-				if phone {
-					icon = mobileNavIcon(a.route.page)
-				}
-				ui.Icon(icon).Style(s.Width(22), s.Height(22), s.TextColor(p.muted))
-			})
-		}
-		// The outline keeps the wheel visible even when there is no artwork
-		// and no playback progress to draw on it.
-		outline := ui.Box().Style(
-			s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(56), s.Height(56),
-		).PassThrough(true)
-		outline.Draw(func(pt *ui.Painter, r ui.Rect) {
-			cx, cy := r.X+r.W/2, r.Y+r.H/2
-			pt.StrokePath(new(ui.Path).Circle(cx, cy, 25.5), 2, p.muted.Alpha(0.28))
+
+		nextBtn := ui.Box().Key("mnp-next").Label(locales.Next()).Style(s.Width(36), s.Height(48), s.Radius(18), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.NoShrink(true))
+		nextBtn.OnClick(func() {
+			appcontrol.Haptic("tick")
+			a.pl.Next()
+			a.touch()
 		})
-		if cur != nil {
-			ui.DynamicOn(func() int { return int(a.posSig.Get() * 4) }, func(int) {
-				arc := ui.Box().Style(
-					s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(56), s.Height(56),
-				).PassThrough(true)
-				arc.Draw(func(pt *ui.Painter, r ui.Rect) {
-					cx, cy := r.X+r.W/2, r.Y+r.H/2
-					durSec := a.pl.Duration().Seconds()
-					if durSec <= 0 && cur.DurationMs > 0 {
-						durSec = float64(cur.DurationMs) / 1000
-					}
-					if durSec <= 0 {
-						return
-					}
-					frac := clamp32(float32(a.posSig.Peek()/durSec), 0, 1)
-					if frac <= 0 {
-						return
-					}
-					seg := new(ui.Path).Circle(cx, cy, 25.5).Trim(0, frac)
-					pt.Transform(ui.Rotation(-90).Around(cx, cy), func() {
-						pt.StrokePath(seg, 2.4, p.accent)
-					})
-				})
-			})
-			badge := ui.Box().Key("mnp-nav-badge").Style(
-				s.Position(s.Absolute), s.Top(2), s.Right(2), s.Width(20), s.Height(20), s.Radius(10),
-				s.Background(p.bg), s.BorderWidth(1), s.BorderColor(p.outlineVariant),
-				s.Align(s.Center), s.Justify(s.Center),
-			).PassThrough(true)
-			badge.Children(func() {
-				ui.Icon(mobileNavIcon(a.route.page)).Style(s.Width(12), s.Height(12), s.TextColor(p.text))
-			})
-		}
+		nextBtn.Children(func() {
+			ui.Icon(iconNext).Style(s.Width(18), s.Height(18), s.TextColor(p.text))
+		})
 	})
+}
+
+// openTrackArtist opens the primary artist's page from the player bar's song
+// information; a podcast opens its show, and a track whose artist carries no
+// page falls back to the song's details.
+func (a *app) openTrackArtist(t ytmusic.Track) {
+	fallback := ytmusic.SearchArtists
+	if t.Podcast {
+		fallback = ytmusic.SearchPodcasts
+	}
+	for _, ar := range t.Artists {
+		artist := ar
+		artist.Name = ytmusic.CleanArtistName(artist.Name)
+		if artist.Name == "" {
+			continue
+		}
+		a.setNowPlaying(false)
+		a.open(artistRoute(artist, fallback))
+		a.touch()
+		return
+	}
+	a.setNowPlaying(true)
 }
 
 // discSpinDegreesPerSecond is one turn every eight seconds: visible on the
@@ -578,12 +601,12 @@ func (a *app) resetDiscSpin() {
 }
 
 // spinningDiscArt draws the mini player's album art in the disc, turning
-// while the app is in front and the player is playing. The outline, progress
-// ring and page badge are drawn by the surrounding element and stay still.
-func (a *app) spinningDiscArt(disc ui.Element, cur *ytmusic.Track) {
+// while the app is in front and the player is playing. The outline and
+// progress ring are drawn by the surrounding element and stay still.
+func (a *app) spinningDiscArt(disc ui.Element, cur *ytmusic.Track, size float32) {
 	var art *artwork
 	if a.art != nil && cur.Thumbnail != "" {
-		side := artworkSideFor(48)
+		side := artworkSideFor(size)
 		if a.artPins == nil {
 			a.artPins = map[string]bool{}
 		}
@@ -592,7 +615,7 @@ func (a *app) spinningDiscArt(disc ui.Element, cur *ytmusic.Track) {
 	}
 	if art == nil || art.bmp == nil {
 		disc.Children(func() {
-			ui.Icon(iconMusic).Style(s.Width(22), s.Height(22), s.TextColor(a.pal.muted))
+			ui.Icon(iconMusic).Style(s.Width(18), s.Height(18), s.TextColor(a.pal.muted))
 		})
 		return
 	}
@@ -615,13 +638,15 @@ func (a *app) spinningDiscArt(disc ui.Element, cur *ytmusic.Track) {
 // mobilePlayerTitle draws the song of the phone's player bar. A title that
 // fits stays still; a longer one scrolls across the bar like a marquee,
 // after a short pause, and wraps around with the same gap after it leaves.
-func (a *app) mobilePlayerTitle(title string, p palette) {
+// Tapping it opens the artist's page.
+func (a *app) mobilePlayerTitle(cur *ytmusic.Track, p palette) {
+	title := cur.Title
 	titleStyle := s.Of(s.FontSize(13), s.FontWeight(s.Bold))
 	titleBox := ui.Box().Key("mnp-title").Label(title).Tooltip(title).Style(
 		s.Width(s.Fill), s.Height(18), s.Cursor(s.CursorPointer), s.Overflow(s.ClipX),
 	)
 	titleBox.OnClick(func() {
-		a.setNowPlaying(true)
+		a.openTrackArtist(*cur)
 	})
 	titleBox.Draw(func(pt *ui.Painter, r ui.Rect) {
 		if pt.ReduceMotion() {

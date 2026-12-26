@@ -13,67 +13,72 @@ import (
 	"github.com/douglarek/melo/locales"
 )
 
-func TestMobileHeaderAccountOpensSettings(t *testing.T) {
+// The phone header is just a search box. The account avatar lives at the left
+// of the player bar and opens the destination fan, Settings included.
+func TestMobileHeaderIsSearchAndAccountLivesInPlayerBar(t *testing.T) {
 	a := newTestApp(t)
+	a.route = route{page: pageExplore}
+	a.history = []route{{page: pageHome}}
 	tt := ui.NewTester(a.view, 390, 844)
 	tt.Frame()
 
-	acct, ok := tt.Find(locales.Settings())
+	if _, ok := tt.Find(locales.Back()); ok {
+		t.Fatal("the phone header still shows a back arrow")
+	}
+	if _, ok := tt.Find(locales.Settings()); ok {
+		t.Fatal("the account button is still in the phone header")
+	}
+	placeholder, ok := tt.Find(locales.SearchPlaceholder())
 	if !ok {
-		t.Fatal("the account avatar is missing from the phone header")
+		t.Fatal("the phone header has no search box")
 	}
-	if acct.X+acct.W > 120 {
-		t.Fatalf("the account avatar is still at the right at x=%v, want it in the old logo slot on the left", acct.X)
-	}
-	if _, ok := tt.Find("Melo"); ok {
-		t.Fatal("the in-app Melo logo is still showing in the phone header")
+	if placeholder.X > 60 {
+		t.Fatalf("the search box starts at x=%.1f, want it to fill the header from the left", placeholder.X)
 	}
 
-	if _, ok := tt.Find(locales.SignInWithGoogle()); ok {
-		t.Fatal("the desktop sidebar is showing on a phone")
+	nav, ok := tt.Find(locales.Navigation())
+	if !ok {
+		t.Fatal("the account turntable is missing from the player bar")
 	}
-	if _, ok := tt.Find(locales.Navigation()); !ok {
-		t.Fatal("the turntable that opens the phone destinations is missing")
+	if nav.X > 60 {
+		t.Fatalf("the account turntable is at x=%.1f, want it at the far left of the player bar", nav.X)
+	}
+	if nav.Y < 300 {
+		t.Fatalf("the account turntable is at y=%.1f, want it in the bottom player bar", nav.Y)
+	}
+	openMobileDestinations(t, tt)
+	for _, label := range []string{locales.Home(), locales.Explore(), locales.Library(), locales.Settings()} {
+		if _, ok := tt.Find(label); !ok {
+			t.Fatalf("%q is missing from the account turntable fan", label)
+		}
 	}
 	if err := tt.Click(locales.Settings()); err != nil {
-		t.Fatalf("open settings from the account avatar: %v", err)
+		t.Fatalf("open settings from the account turntable fan: %v", err)
 	}
 	tt.Frame()
 	if !a.settingsModalOpen {
-		t.Fatal("the account avatar did not open Settings")
-	}
-	a.settingsModalOpen = false
-	a.touch()
-
-	tt.Resize(1200, 800)
-	if _, ok := tt.Find(locales.SignInWithGoogle()); !ok {
-		t.Fatal("the desktop sidebar did not come back after resizing")
+		t.Fatal("the Settings fan entry did not open Settings")
 	}
 }
 
-func TestMobileHeaderKeepsAccountWithBack(t *testing.T) {
+// The header's back arrow is gone; the system Back gesture still returns.
+func TestMobileHeaderHasOnlySearchAndSystemBackReturns(t *testing.T) {
 	a := newTestApp(t)
 	a.route = route{page: pageExplore}
 	a.history = []route{{page: pageHome}}
 
 	tt := ui.NewTester(a.view, 390, 844)
 	tt.Frame()
-	back, ok := tt.Find(locales.Back())
-	if !ok {
-		t.Fatal("the phone header has no back arrow after opening a page from Home")
+	if _, ok := tt.Find(locales.Back()); ok {
+		t.Fatal("the phone header still shows a back arrow")
 	}
-	acct, ok := tt.Find(locales.Settings())
-	if !ok {
-		t.Fatal("the account avatar disappeared when the back arrow appeared")
+	if _, ok := tt.Find(locales.Settings()); ok {
+		t.Fatal("the phone header still shows the account button")
 	}
-	if acct.X >= back.X {
-		t.Fatalf("the account avatar at x=%v is not before the back arrow at x=%v", acct.X, back.X)
-	}
-	if acct.X+acct.W > 120 {
-		t.Fatalf("the account avatar is at x=%v, want it at the left of the header", acct.X)
-	}
-	if _, ok := tt.Find("Melo"); ok {
-		t.Fatal("the in-app Melo logo is still showing in the phone header")
+	tt.Key(0, ui.KeyBack)
+	tt.Frame()
+	if a.route.page != pageHome {
+		t.Fatalf("route = %v, want Home after system Back", a.route.page)
 	}
 }
 
@@ -132,7 +137,7 @@ func TestMobileNavFanShowsAllDestinations(t *testing.T) {
 	tt := ui.NewTester(a.view, 390, 844)
 	tt.Frame()
 
-	labels := []string{locales.Home(), locales.Explore(), locales.Library()}
+	labels := []string{locales.Home(), locales.Explore(), locales.Library(), locales.Settings()}
 	for _, label := range labels {
 		if _, ok := tt.Find(label); ok {
 			t.Fatalf("%q is visible before the turntable is tapped", label)
@@ -267,7 +272,7 @@ func TestLibraryFiltersStayOnOneLineAndScrollOnPhone(t *testing.T) {
 	}
 }
 
-func TestMobilePlayerBarPutsCoverLeftWithProportionalGutter(t *testing.T) {
+func TestMobilePlayerBarPlacesAccountTitleCoverAndControls(t *testing.T) {
 	const title = "布局测试歌"
 	a := newTestApp(t)
 	a.pl.SetQueue([]ytmusic.Track{{
@@ -277,36 +282,81 @@ func TestMobilePlayerBarPutsCoverLeftWithProportionalGutter(t *testing.T) {
 	tt.Frame()
 	nav, ok := tt.Find(locales.Navigation())
 	if !ok {
-		t.Fatal("the phone player bar has no turntable")
+		t.Fatal("the phone player bar has no account turntable")
 	}
-	if center := nav.X + nav.W/2; center > 80 {
-		t.Fatalf("the turntable centre is at %.1f, want it at the left of the bar", center)
+	if nav.X > 20 {
+		t.Fatalf("the account turntable starts at x=%.1f, want it at the far left of the bar", nav.X)
 	}
 	titleBox, ok := tt.Find(title)
 	if !ok {
 		t.Fatal("the phone player bar has no title")
 	}
-	gap := titleBox.X - (nav.X + nav.W)
-	if gap < 12 {
-		t.Fatalf("the title starts %.1f DIPs after the cover, want a proportional gutter", gap)
+	if titleBox.X < nav.X+nav.W-0.5 {
+		t.Fatalf("the title at x=%.1f overlaps the account turntable ending at %.1f", titleBox.X, nav.X+nav.W)
+	}
+	cover, ok := tt.Find(locales.NowPlaying())
+	if !ok {
+		t.Fatal("the phone player bar has no cover turntable")
+	}
+	if cover.X < titleBox.X+titleBox.W-0.5 {
+		t.Fatalf("the cover at x=%.1f is not to the right of the title ending at %.1f", cover.X, titleBox.X+titleBox.W)
+	}
+	prev, ok := tt.Find(locales.Previous())
+	if !ok {
+		t.Fatal("the phone player bar has no previous button")
+	}
+	if prev.X < cover.X+cover.W-0.5 {
+		t.Fatalf("the transport at x=%.1f is not to the right of the cover ending at %.1f", prev.X, cover.X+cover.W)
+	}
+	next, ok := tt.Find(locales.Next())
+	if !ok {
+		t.Fatal("the phone player bar has no next button")
+	}
+	if next.X+next.W > 390 {
+		t.Fatalf("the transport ends at x=%.1f, outside the phone", next.X+next.W)
 	}
 	if _, ok := tt.Find(locales.LikePrefix() + title); ok {
 		t.Fatal("the phone player bar still offers a like button")
 	}
+}
 
-	// The gutter is a share of the bar, so a wider phone leaves more room.
-	tt.Resize(480, 844)
+// Tapping the song information opens the artist's page; the cover opens Now
+// Playing.
+func TestMobilePlayerInfoOpensArtistAndCoverOpensNowPlaying(t *testing.T) {
+	const title = "只此一首"
+	a := newTestApp(t)
+	a.pl.SetQueue([]ytmusic.Track{{
+		ID: "info-track", Title: title,
+		Artists: []ytmusic.ArtistRef{{ID: "UCartist", Name: "只此歌手"}}, DurationMs: 269000,
+	}}, 0)
+	tt := ui.NewTester(a.view, 390, 844)
 	tt.Frame()
-	wideNav, ok := tt.Find(locales.Navigation())
-	if !ok {
-		t.Fatal("the turntable disappeared after widening the bar")
+	if err := tt.Click(title); err != nil {
+		t.Fatalf("click the song title: %v", err)
 	}
-	wideTitle, ok := tt.Find(title)
-	if !ok {
-		t.Fatal("the title disappeared after widening the bar")
+	tt.Frame()
+	if a.route.page != pageArtist || a.route.id != "UCartist" {
+		t.Fatalf("the song information opened %+v, want the artist page", a.route)
 	}
-	if wideGap := wideTitle.X - (wideNav.X + wideNav.W); wideGap <= gap+0.5 {
-		t.Fatalf("the gutter stayed at %.1f then %.1f after a wider bar, want it to grow", gap, wideGap)
+	if a.nowPlayingOpen {
+		t.Fatal("the song information opened Now Playing instead of the artist")
+	}
+	tt.Close()
+
+	b := newTestApp(t)
+	b.pl.SetQueue([]ytmusic.Track{{
+		ID: "cover-track", Title: title,
+		Artists: []ytmusic.ArtistRef{{ID: "UCartist", Name: "只此歌手"}}, DurationMs: 269000,
+	}}, 0)
+	tt2 := ui.NewTester(b.view, 390, 844)
+	defer tt2.Close()
+	tt2.Frame()
+	if err := tt2.Click(locales.NowPlaying()); err != nil {
+		t.Fatalf("click the cover turntable: %v", err)
+	}
+	tt2.Frame()
+	if !b.nowPlayingOpen {
+		t.Fatal("the cover turntable did not open Now Playing")
 	}
 }
 
@@ -335,6 +385,25 @@ func TestRailPlayerDiscOpensNowPlaying(t *testing.T) {
 	}
 }
 
+// On a foldable or tablet the account button in the player bar is the way to
+// Settings, since the header no longer carries it.
+func TestRailAccountButtonOpensSettings(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(a.view, 700, 800)
+	defer tt.Close()
+	tt.Frame()
+	if _, ok := tt.Find(locales.Navigation()); ok {
+		t.Fatal("the rail player bar offers the phone's destination fan")
+	}
+	if err := tt.Click(locales.Settings()); err != nil {
+		t.Fatalf("open Settings from the rail player bar: %v", err)
+	}
+	tt.Frame()
+	if !a.settingsModalOpen {
+		t.Fatal("the rail account button did not open Settings")
+	}
+}
+
 // With no song there is nothing for the rail band's disc to open, so it
 // stays a prop rather than a button that does nothing.
 func TestRailPlayerDiscWithoutTrackLeavesNoButton(t *testing.T) {
@@ -343,21 +412,6 @@ func TestRailPlayerDiscWithoutTrackLeavesNoButton(t *testing.T) {
 	tt.Frame()
 	if _, ok := tt.Find(locales.NowPlaying()); ok {
 		t.Fatal("the empty rail player bar offers a Now Playing control")
-	}
-}
-
-func TestMobileBackButton(t *testing.T) {
-	a := newTestApp(t)
-	a.route = route{page: pageExplore}
-	a.history = []route{{page: pageHome}}
-
-	tt := ui.NewTester(a.view, 390, 844)
-	tt.Frame()
-	if err := tt.Click(locales.Back()); err != nil {
-		t.Fatalf("click back: %v", err)
-	}
-	if a.route.page != pageHome {
-		t.Fatalf("route = %v, want Home", a.route.page)
 	}
 }
 
