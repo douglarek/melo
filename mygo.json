@@ -2,7 +2,7 @@
   "name": "Melo",
   "identifier": "vibe.melo",
   "slug": "melo",
-  "version": "0.9.4",
+  "version": "0.9.5",
   "out": "build",
   "icon": "resources/icon.png",
   "resources": [
