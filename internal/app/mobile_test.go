@@ -475,6 +475,12 @@ func TestMoodGridKeepsFourRowsAndPagesOnPhone(t *testing.T) {
 	if next.X < first.X+300 {
 		t.Fatalf("the second mood page starts on screen (%+v); the first page is too wide", next)
 	}
+	if next.X >= first.X+358 {
+		t.Fatalf("the second mood page has no visible sliver (%+v); nothing hints that it swipes", next)
+	}
+	if next.Y < first.Y-0.5 || next.Y > first.Y+0.5 {
+		t.Fatalf("the shorter second mood page is not aligned with the first: first %+v next %+v", first, next)
+	}
 	if _, ok := tt.Find(locales.NextPage()); ok {
 		t.Fatal("the phone mood grid shows a next-page arrow instead of letting it swipe")
 	}
@@ -500,6 +506,9 @@ func TestMoodGridKeepsFourRowsAndPagesOnPhone(t *testing.T) {
 	next, ok = tt.Find("流派 8")
 	if !ok || next.X < 0 || next.X > 390 {
 		t.Fatalf("the second mood page is not in view after swiping: %+v", next)
+	}
+	if next.Y < first.Y-0.5 || next.Y > first.Y+0.5 {
+		t.Fatalf("the second mood page moved vertically after the swipe: %+v", next)
 	}
 }
 

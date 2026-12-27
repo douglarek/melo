@@ -759,7 +759,13 @@ func (a *app) renderMoodSection(key string, sec ytmusic.Section) {
 	if pages == 0 {
 		return
 	}
-	width := func() float32 { return a.pageContentWidth(c) }
+	pageGap, peek := float32(0), float32(0)
+	if narrow {
+		// A sliver of the next column shows beside the two full ones, so a
+		// finger can tell the strip goes on.
+		pageGap, peek = 10, 22
+	}
+	width := func() float32 { return max(a.pageContentWidth(c)-pageGap-peek, 1) }
 	state := a.sectionScroll(key)
 	step := width
 	prevOn := func() bool { return state.X() > 0.5 }
@@ -781,13 +787,13 @@ func (a *app) renderMoodSection(key string, sec ytmusic.Section) {
 	)
 
 	a.scrollView().Key("mood-pages-"+key).Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill)).ScrollSnap(style.SnapPaged).TrackScroll(state).Children(func() {
-		ui.Row().Children(func() {
+		ui.Row().Style(style.Align(style.Start), style.Gap(pageGap)).Children(func() {
 			for p := 0; p < pages; p++ {
 				start := p * perPage
 				end := min(start+perPage, len(sec.Items))
 				pane := ui.Column().Key(fmt.Sprintf("%s-page-%d", key, p)).Style(style.Width(width), style.NoShrink(true), style.SnapAlign(style.Start), style.Gap(10))
 				pane.Children(func() {
-					a.renderMoodGrid(sec.Items[start:end], 0)
+					a.renderMoodGrid(sec.Items[start:end], 0, width)
 				})
 			}
 		})
@@ -811,6 +817,7 @@ func (a *app) pageContentWidth(c *ui.Context) float32 {
 
 func (a *app) viewSection() {
 	p := a.pal
+	c := ui.Current()
 	sec, ok := a.more[a.route.id]
 	if !ok {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
@@ -822,14 +829,14 @@ func (a *app) viewSection() {
 	ui.Column().Style(style.Width(style.Fill), style.Gap(20)).Children(func() {
 		ui.Text(sec.Title).Style(style.FontSize(28), style.FontWeight(style.Bold), style.TextColor(p.text))
 		if sec.Layout == "moods" {
-			a.renderMoodGrid(sec.Items, 0)
+			a.renderMoodGrid(sec.Items, 0, func() float32 { return a.pageContentWidth(c) })
 			return
 		}
 		a.cardGrid(sec.Items, cardGridGap)
 	})
 }
 
-func (a *app) renderMoodGrid(items []ytmusic.CardItem, limit int) {
+func (a *app) renderMoodGrid(items []ytmusic.CardItem, limit int, width func() float32) {
 	c := ui.Current()
 	p := a.pal
 	cols := 6
@@ -840,7 +847,7 @@ func (a *app) renderMoodGrid(items []ytmusic.CardItem, limit int) {
 		items = items[:limit]
 	}
 	cellWidth := func() float32 {
-		return max((a.pageContentWidth(c)-float32(cols-1)*10)/float32(cols), 1)
+		return max((width()-float32(cols-1)*10)/float32(cols), 1)
 	}
 
 	for start := 0; start < len(items); start += cols {
@@ -854,7 +861,7 @@ func (a *app) renderMoodGrid(items []ytmusic.CardItem, limit int) {
 				if item.Params == "" {
 					moodKey = fmt.Sprintf("mood-%s-%d", item.ID, i)
 				}
-				pill := ui.ButtonBase().Key(moodKey).Label(item.Title).Style(style.Width(cellWidth), style.Height(44), style.Radius(12), style.Background(p.card), style.Align(style.Center), style.Justify(style.Start), style.Gap(12), style.Padding(0, 14, 0, 0), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)))
+				pill := ui.ButtonBase().Key(moodKey).Label(item.Title).Style(style.Width(cellWidth), style.Height(44), style.Radius(12), style.Background(p.card), style.Align(style.Center), style.Justify(style.Start), style.Gap(10), style.Padding(0, 12, 0, 0), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)))
 				pill.OnClick(func() {
 					a.open(route{page: pageCategory, id: item.ID, params: item.Params})
 					a.touch()
