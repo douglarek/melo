@@ -785,7 +785,7 @@ func (a *app) renderMoodSection(key string, sec ytmusic.Section) {
 			for p := 0; p < pages; p++ {
 				start := p * perPage
 				end := min(start+perPage, len(sec.Items))
-				pane := ui.Column().Key(fmt.Sprintf("%s-page-%d", key, p)).Style(style.Width(width), style.NoShrink(true), style.SnapAlign(style.Start))
+				pane := ui.Column().Key(fmt.Sprintf("%s-page-%d", key, p)).Style(style.Width(width), style.NoShrink(true), style.SnapAlign(style.Start), style.Gap(10))
 				pane.Children(func() {
 					a.renderMoodGrid(sec.Items[start:end], 0)
 				})

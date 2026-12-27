@@ -717,6 +717,9 @@ func TestMoodSectionArrowsPage(t *testing.T) {
 	if seventh.Y <= first.Y {
 		t.Fatalf("the seventh mood did not wrap to the second row: first %+v seventh %+v", first, seventh)
 	}
+	if gap := seventh.Y - (first.Y + first.H); gap < 8 {
+		t.Fatalf("the mood rows touch one another: gap %.1f", gap)
+	}
 	more, ok := tt.Find("更多")
 	if !ok {
 		t.Fatal("more button not found")
