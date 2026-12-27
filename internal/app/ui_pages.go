@@ -839,6 +839,9 @@ func (a *app) renderMoodGrid(items []ytmusic.CardItem, limit int) {
 	if limit > 0 && len(items) > limit {
 		items = items[:limit]
 	}
+	cellWidth := func() float32 {
+		return max((a.pageContentWidth(c)-float32(cols-1)*10)/float32(cols), 1)
+	}
 
 	for start := 0; start < len(items); start += cols {
 		end := min(start+cols, len(items))
@@ -851,7 +854,7 @@ func (a *app) renderMoodGrid(items []ytmusic.CardItem, limit int) {
 				if item.Params == "" {
 					moodKey = fmt.Sprintf("mood-%s-%d", item.ID, i)
 				}
-				pill := ui.ButtonBase().Key(moodKey).Label(item.Title).Style(style.Grow(1), style.Height(44), style.Radius(12), style.Background(p.card), style.Align(style.Center), style.Justify(style.Start), style.Gap(12), style.Padding(0, 14, 0, 0), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)))
+				pill := ui.ButtonBase().Key(moodKey).Label(item.Title).Style(style.Width(cellWidth), style.Height(44), style.Radius(12), style.Background(p.card), style.Align(style.Center), style.Justify(style.Start), style.Gap(12), style.Padding(0, 14, 0, 0), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)))
 				pill.OnClick(func() {
 					a.open(route{page: pageCategory, id: item.ID, params: item.Params})
 					a.touch()

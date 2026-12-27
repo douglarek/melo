@@ -503,6 +503,37 @@ func TestMoodGridKeepsFourRowsAndPagesOnPhone(t *testing.T) {
 	}
 }
 
+// An incomplete last row keeps the column width instead of stretching its
+// last tag across the whole row.
+func TestMoodLastRowKeepsColumnWidthOnPhone(t *testing.T) {
+	a := newTestApp(t)
+	a.route = route{page: pageExplore}
+	var items []ytmusic.CardItem
+	for i := 0; i < 5; i++ {
+		items = append(items, ytmusic.CardItem{
+			ID:     "FEmusic_moods_and_genres_category",
+			Title:  fmt.Sprintf("流派 %d", i),
+			Type:   "mood",
+			Params: fmt.Sprintf("mood-%d", i),
+		})
+	}
+	a.exploreSections = []ytmusic.Section{{Title: "心情与流派", Layout: "moods", Items: items}}
+
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+	first, ok := tt.Find("流派 0")
+	if !ok {
+		t.Fatal("the first mood is missing")
+	}
+	last, ok := tt.Find("流派 4")
+	if !ok {
+		t.Fatal("the last mood is missing")
+	}
+	if last.W > first.W+0.5 || last.W < first.W-0.5 {
+		t.Fatalf("the last mood in an incomplete row stretched: width %.1f, first column %.1f", last.W, first.W)
+	}
+}
+
 func TestMobilePlayerBarPlacesAccountTitleCoverAndControls(t *testing.T) {
 	const title = "布局测试歌"
 	a := newTestApp(t)
