@@ -538,6 +538,18 @@ func (msgs Messages) ClearCache() string {
 	return Catalog.Format(msgs.locale, "clearCache", nil)
 }
 
+// ClearSearch says "清除搜索"
+// in the language the app shows.
+func ClearSearch() string {
+	return Catalog.Say("clearSearch", nil)
+}
+
+// ClearSearch says "清除搜索"
+// in the language of msgs.
+func (msgs Messages) ClearSearch() string {
+	return Catalog.Format(msgs.locale, "clearSearch", nil)
+}
+
 // Close says "关闭"
 // in the language the app shows.
 func Close() string {

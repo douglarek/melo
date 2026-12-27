@@ -1289,6 +1289,33 @@ func (a *app) searchBar(c *ui.Context) {
 			a.touch()
 		})
 		input.Style(style.Grow(1), style.FontSize(14), liveTextColor(c, func(p palette) style.Color { return p.text }), style.BorderWidth(0), style.Background(style.Transparent))
+		clearSize := float32(28)
+		if narrow {
+			clearSize = 36
+		}
+		ui.Show(func() bool { return a.searchQuery.Get() != "" }, func() {
+			clear := ui.Box().Key("search-clear").Label(locales.ClearSearch()).Style(
+				style.Width(clearSize), style.Height(clearSize), style.Radius(clearSize/2),
+				style.Align(style.Center), style.Justify(style.Center),
+				style.Cursor(style.CursorPointer),
+				style.Hover(style.Background(style.RGBA(128, 128, 128, 0.18))),
+			)
+			clear.OnClick(func() {
+				a.searchQuery.Set("")
+				if a.route.page == pageSearch {
+					if len(a.history) > 0 {
+						a.back()
+					} else {
+						a.open(route{page: pageHome})
+					}
+				}
+				a.searchInput.Focus()
+				a.touch()
+			})
+			clear.Children(func() {
+				ui.Icon(iconClose).Style(style.Width(16), style.Height(16), liveTextColor(c, func(p palette) style.Color { return p.muted }))
+			})
+		})
 	})
 }
 

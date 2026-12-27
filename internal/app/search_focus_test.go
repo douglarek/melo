@@ -68,3 +68,55 @@ func TestSearchBackDismissesTheKeyboardFirst(t *testing.T) {
 		t.Fatalf("route after the second Back = %+v, want home", a.route)
 	}
 }
+
+// Typing shows a clear button at the right of the search box; tapping it
+// empties the field without leaving the keyboard, and leaves the results
+// when the box was showing one.
+func TestSearchClearButtonClearsTheQuery(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(a.view, 390, 844)
+	defer tt.Close()
+	tt.Frame()
+
+	if _, ok := tt.Find(locales.ClearSearch()); ok {
+		t.Fatal("the clear button is shown before anything is typed")
+	}
+	if err := tt.Click(locales.SearchPlaceholder()); err != nil {
+		t.Fatalf("focus the search box: %v", err)
+	}
+	tt.Type("晴天")
+	tt.Frame()
+	if _, ok := tt.Find(locales.ClearSearch()); !ok {
+		t.Fatal("typing did not show the clear button")
+	}
+	if err := tt.Click(locales.ClearSearch()); err != nil {
+		t.Fatalf("click the clear button: %v", err)
+	}
+	tt.Frame()
+	if got := a.searchQuery.Peek(); got != "" {
+		t.Fatalf("search query after clearing = %q, want empty", got)
+	}
+	if _, ok := tt.Find(locales.ClearSearch()); ok {
+		t.Fatal("the clear button stayed after the field was emptied")
+	}
+	if !tt.TextInputState().Active {
+		t.Fatal("clearing the search box dropped the keyboard")
+	}
+
+	tt.Type("abc")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if a.route.page != pageSearch || a.route.query != "abc" {
+		t.Fatalf("route = %+v, want a search for abc", a.route)
+	}
+	if err := tt.Click(locales.ClearSearch()); err != nil {
+		t.Fatalf("click the clear button on the results page: %v", err)
+	}
+	tt.Frame()
+	if a.route.page != pageHome {
+		t.Fatalf("clearing a search stayed on %+v, want home", a.route)
+	}
+	if got := a.searchQuery.Peek(); got != "" {
+		t.Fatalf("search query after clearing the results = %q, want empty", got)
+	}
+}
