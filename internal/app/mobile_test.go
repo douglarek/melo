@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"image"
 	"net/http"
 	"sync/atomic"
 	"testing"
@@ -80,6 +81,64 @@ func TestMobileHeaderHasOnlySearchAndSystemBackReturns(t *testing.T) {
 	if a.route.page != pageHome {
 		t.Fatalf("route = %v, want Home after system Back", a.route.page)
 	}
+}
+
+// The account turntable's fan spreads out of the player bar and gathers
+// back into it, both when opened and when closed.
+func TestMobileNavFanAnimatesInAndOut(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(a.view, 390, 844)
+	defer tt.Close()
+	tt.Frame()
+	before := tt.Image()
+	fan := image.Rect(0, 560, 390, 790)
+
+	if err := tt.Click(locales.Navigation()); err != nil {
+		t.Fatalf("open the turntable destinations: %v", err)
+	}
+	tt.Frame()
+	start := tt.Image()
+	tt.Advance(32 * time.Millisecond)
+	moving := tt.Image()
+	if changedPixels(start, moving, fan) == 0 {
+		t.Fatal("the turntable fan appeared all at once")
+	}
+	tt.Advance(600 * time.Millisecond)
+	settled := tt.Image()
+	tt.Advance(100 * time.Millisecond)
+	if changedPixels(settled, tt.Image(), fan) != 0 {
+		t.Fatal("the turntable fan kept moving after its spring settled")
+	}
+
+	tt.ClickAt(ui.Point{X: 20, Y: 200})
+	tt.Frame()
+	if a.navMenuOpen {
+		t.Fatal("tapping outside left the turntable fan open")
+	}
+	leaving := tt.Image()
+	tt.Advance(32 * time.Millisecond)
+	out := tt.Image()
+	if changedPixels(leaving, out, fan) == 0 {
+		t.Fatal("the turntable fan vanished without animating out")
+	}
+	tt.Advance(600 * time.Millisecond)
+	gone := tt.Image()
+	if changed := changedPixels(before, gone, fan); changed != 0 {
+		t.Fatalf("the page under the closed fan did not return to how it was: %d pixels differ", changed)
+	}
+}
+
+// changedPixels counts the pixels in r that differ between two frames.
+func changedPixels(a, b *image.RGBA, r image.Rectangle) int {
+	changed := 0
+	for y := max(r.Min.Y, 0); y < min(r.Max.Y, a.Bounds().Dy()); y++ {
+		for x := max(r.Min.X, 0); x < min(r.Max.X, a.Bounds().Dx()); x++ {
+			if a.RGBAAt(x, y) != b.RGBAAt(x, y) {
+				changed++
+			}
+		}
+	}
+	return changed
 }
 
 // The account turntable carries the same page badge the cover used to: a

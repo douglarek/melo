@@ -20,8 +20,6 @@ const mobilePlayerBottom = 10
 
 const mobileNavItemWidth = 66
 const mobileNavItemHeight = 58
-const mobileNavFanWidth = 340
-const mobileNavFanHeight = 150
 const mobileNavFanRadius = 150
 const railWidth = 72
 const headerHeight = 56
@@ -1060,79 +1058,75 @@ func (a *app) selectMobileNav(page pageKind) {
 func (a *app) mobileNavMenu(c *ui.Context) {
 	ui.Show(a.navShown, func() {
 		p := a.refreshPalette(c)
-		layer := ui.Box().Key("mnp-nav-layer").Style(
+		// The scrim and the destinations are direct children of the Show, not
+		// of a wrapper box: an Enter or Exit only runs in a parent that was
+		// there the frame before, so nesting them under a fresh wrapper made
+		// the fan appear and vanish in one frame.
+		scrim := ui.Box().Key("mnp-nav-scrim").Style(
 			style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0),
 			style.Bottom(mobilePlayerBottom+mobilePlayerHeight),
+			style.Background(style.RGBA(0, 0, 0, 0.5)),
+			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}, Opacity: true}),
+			style.Enter(style.Opacity(0)),
+			style.Exit(style.Opacity(0)),
 		).Hidden(func() bool { return keyboardOpen(c) })
-		layer.Children(func() {
-			scrim := ui.Box().Key("mnp-nav-scrim").Style(
-				style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
-				style.Background(style.RGBA(0, 0, 0, 0.5)),
-				ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}, Opacity: true}),
-				style.Enter(style.Opacity(0)),
-				style.Exit(style.Opacity(0)),
-			)
-			scrim.OnClick(func() {
-				a.setNavMenu(false)
-			})
-			fan := ui.Box().Key("mnp-nav-fan").Style(
-				style.Position(style.Absolute), style.Bottom(0),
-				style.Left(style.Percent(50)), style.Translate(-mobileNavFanWidth/2, 0),
-				style.Width(mobileNavFanWidth), style.Height(mobileNavFanHeight),
-			).PassThrough(true)
-			fan.Children(func() {
-				for i, item := range mobileNavItems() {
-					dx, up := mobileNavItemOffset(i)
-					active := !item.settings && mobileNavPage(a.route.page) == item.page
-					bg := p.surfaceHigh
-					iconCol := p.muted
-					labelCol := p.muted
-					weight := style.Regular
-					if active {
-						bg = p.secondaryContainer
-						iconCol = p.onSecondaryContainer
-						labelCol = p.text
-						weight = style.Medium
-					}
-					btn := ui.Box().Key("mnp-nav-"+item.key).Label(item.label).Style(
-						style.Position(style.Absolute),
-						style.Left(mobileNavFanWidth/2+dx-mobileNavItemWidth/2),
-						style.Bottom(up-mobilePlayerHeight/2-mobileNavItemHeight/2),
-						style.Width(mobileNavItemWidth), style.Height(mobileNavItemHeight),
-						style.Radius(m3RadiusCard), style.Background(bg),
-						style.BorderWidth(1), style.BorderColor(p.outlineVariant),
-						style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: -6, Color: style.RGBA(0, 0, 0, 0.35)}),
-						style.Align(style.Center), style.Justify(style.Center), style.Gap(4),
-						style.Cursor(style.CursorPointer),
-						ui.Animate(&ui.Transition{Animation: mobileNavSpring, Pose: true, Opacity: true}),
-						style.Enter(style.Translate(-dx, up), style.Scale(0.72), style.Opacity(0)),
-						style.Exit(style.Translate(-dx, up), style.Scale(0.72), style.Opacity(0)),
-					)
-					btn.OnClick(func() {
-						if item.settings {
-							a.setNavMenu(false)
-							appcontrol.Haptic("tick")
-							a.openSettings()
-							a.touch()
-							return
-						}
-						a.selectMobileNav(item.page)
-					})
-					if item.page == pageExplore {
-						// Kept from the old bottom bar: holding Explore puts the
-						// cursor in the header's search field.
-						btn.OnLongPress(func() {
-							a.setNavMenu(false)
-							a.searchInput.Focus()
-						})
-					}
-					btn.Children(func() {
-						ui.Icon(item.icon).Style(style.Width(20), style.Height(20), style.TextColor(iconCol))
-						ui.Text(item.label).Style(style.FontSize(12), style.FontWeight(weight), style.TextColor(labelCol), style.SingleLine(true))
-					})
-				}
-			})
+		scrim.OnClick(func() {
+			a.setNavMenu(false)
 		})
+		for i, item := range mobileNavItems() {
+			dx, up := mobileNavItemOffset(i)
+			active := !item.settings && mobileNavPage(a.route.page) == item.page
+			bg := p.surfaceHigh
+			iconCol := p.muted
+			labelCol := p.muted
+			weight := style.Regular
+			if active {
+				bg = p.secondaryContainer
+				iconCol = p.onSecondaryContainer
+				labelCol = p.text
+				weight = style.Medium
+			}
+			btn := ui.Box().Key("mnp-nav-"+item.key).Label(item.label).Style(
+				style.Position(style.Absolute),
+				style.Left(style.Percent(50)),
+				// Their centre is dx right and up above the middle of the bar,
+				// where the fan's arc begins; the pose pulls them back there
+				// as the menu opens or closes.
+				style.Bottom(up+mobilePlayerBottom+mobilePlayerHeight/2-mobileNavItemHeight/2),
+				style.Translate(dx-mobileNavItemWidth/2, 0),
+				style.Width(mobileNavItemWidth), style.Height(mobileNavItemHeight),
+				style.Radius(m3RadiusCard), style.Background(bg),
+				style.BorderWidth(1), style.BorderColor(p.outlineVariant),
+				style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: -6, Color: style.RGBA(0, 0, 0, 0.35)}),
+				style.Align(style.Center), style.Justify(style.Center), style.Gap(4),
+				style.Cursor(style.CursorPointer),
+				ui.Animate(&ui.Transition{Animation: mobileNavSpring, Pose: true, Opacity: true}),
+				style.Enter(style.Translate(-mobileNavItemWidth/2, up), style.Scale(0.72), style.Opacity(0)),
+				style.Exit(style.Translate(-mobileNavItemWidth/2, up), style.Scale(0.72), style.Opacity(0)),
+			).Hidden(func() bool { return keyboardOpen(c) })
+			btn.OnClick(func() {
+				if item.settings {
+					a.setNavMenu(false)
+					appcontrol.Haptic("tick")
+					a.openSettings()
+					a.touch()
+					return
+				}
+				a.selectMobileNav(item.page)
+			})
+			if item.page == pageExplore {
+				// Kept from the old bottom bar: holding Explore puts the
+				// cursor in the header's search field.
+				btn.OnLongPress(func() {
+					a.setNavMenu(false)
+					a.searchInput.Focus()
+				})
+			}
+			btn.Children(func() {
+				ui.Icon(item.icon).Style(style.Width(20), style.Height(20), style.TextColor(iconCol))
+				ui.Text(item.label).Style(style.FontSize(12), style.FontWeight(weight), style.TextColor(labelCol), style.SingleLine(true))
+			})
+		}
 	})
 }
 
