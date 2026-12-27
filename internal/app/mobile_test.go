@@ -447,7 +447,7 @@ func TestSearchFiltersStayOnOneLineAndScrollOnPhone(t *testing.T) {
 }
 
 // On a phone the mood grid keeps four rows, about the height of the cover
-// shelf above it, and its arrows page through the rest.
+// shelf above it, and pages by swiping sideways instead of arrow buttons.
 func TestMoodGridKeepsFourRowsAndPagesOnPhone(t *testing.T) {
 	a := newTestApp(t)
 	a.route = route{page: pageExplore}
@@ -464,26 +464,42 @@ func TestMoodGridKeepsFourRowsAndPagesOnPhone(t *testing.T) {
 
 	tt := ui.NewTester(a.view, 390, 844)
 	tt.Frame()
-	for i := 0; i < 8; i++ {
-		if !tt.HasText(fmt.Sprintf("流派 %d", i)) {
-			t.Fatalf("mood %d is missing from the first page", i)
-		}
+	first, ok := tt.Find("流派 0")
+	if !ok {
+		t.Fatal("the first mood is missing")
 	}
-	if tt.HasText("流派 8") {
-		t.Fatal("the fifth row is on the first page; the grid is too tall")
+	next, ok := tt.Find("流派 8")
+	if !ok {
+		t.Fatal("the second mood page is missing")
 	}
-	if _, ok := tt.Find(locales.NextPage()); !ok {
-		t.Fatal("the mood grid has no next-page arrow on the phone")
+	if next.X < first.X+300 {
+		t.Fatalf("the second mood page starts on screen (%+v); the first page is too wide", next)
 	}
-	if err := tt.Click(locales.NextPage()); err != nil {
-		t.Fatalf("click the mood next arrow: %v", err)
+	if _, ok := tt.Find(locales.NextPage()); ok {
+		t.Fatal("the phone mood grid shows a next-page arrow instead of letting it swipe")
 	}
+
+	// A finger flick pages the grid to its second page.
+	ymid := first.Y + first.H/2
+	tt.FingerDown(ui.Point{X: 330, Y: ymid})
+	for _, x := range []float32{280, 230, 180, 130, 80, 30} {
+		tt.Advance(16 * time.Millisecond)
+		tt.FingerMove(ui.Point{X: x, Y: ymid})
+	}
+	tt.Advance(16 * time.Millisecond)
+	tt.FingerUp(ui.Point{X: 30, Y: ymid})
+	tt.Advance(600 * time.Millisecond)
 	tt.Frame()
-	if got := a.moodPages["exp-sec-0"]; got != 1 {
-		t.Fatalf("mood page = %d, want 1", got)
+	if got := a.sectionScroll("exp-sec-0").X(); got <= 0 {
+		t.Fatalf("swiping did not page the mood grid: X=%.1f", got)
 	}
-	if tt.HasText("流派 0") || !tt.HasText("流派 8") {
-		t.Fatalf("the next mood page did not replace the first: has 0=%v has 8=%v", tt.HasText("流派 0"), tt.HasText("流派 8"))
+	first, ok = tt.Find("流派 0")
+	if !ok || first.X+first.W > 0 {
+		t.Fatalf("the first mood page stayed in view after swiping: %+v", first)
+	}
+	next, ok = tt.Find("流派 8")
+	if !ok || next.X < 0 || next.X > 390 {
+		t.Fatalf("the second mood page is not in view after swiping: %+v", next)
 	}
 }
 

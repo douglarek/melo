@@ -721,15 +721,22 @@ func TestMoodSectionArrowsPage(t *testing.T) {
 	if !ok {
 		t.Fatal("more button not found")
 	}
-	nextX := more.X + more.W + 75
-	tt.ClickAt(ui.Point{X: nextX, Y: more.Y + more.H/2})
+	if _, ok := tt.Find(locales.NextPage()); !ok {
+		t.Fatal("the mood grid has no next-page arrow on the desktop")
+	}
+	if err := tt.Click(locales.NextPage()); err != nil {
+		t.Fatalf("click the mood next arrow: %v", err)
+	}
+	tt.Advance(2 * time.Second)
 	tt.Frame()
-	if got := a.moodPages["exp-sec-0"]; got != 1 {
-		t.Fatalf("mood page = %d, want 1", got)
+	if got := a.sectionScroll("exp-sec-0").X(); got <= 0 {
+		t.Fatalf("next arrow did not page the mood grid: X=%.1f", got)
 	}
-	if !tt.HasText("流派 24") {
-		t.Fatal("second mood page not rendered")
+	next, ok := tt.Find("流派 24")
+	if !ok || next.X < 0 || next.X > 1200 {
+		t.Fatalf("the second mood page is not in the window: %+v", next)
 	}
+	_ = more
 }
 
 // A page the app rebuilds as its state changes shows where it did: no

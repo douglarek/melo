@@ -744,48 +744,69 @@ func (a *app) sectionHeader(key, title string, arrows bool, prevOn, nextOn func(
 }
 
 func (a *app) renderMoodSection(key string, sec ytmusic.Section) {
-	// Four rows a page, as YouTube Music shows it: the grid stays about as
-	// tall as the cover shelf above, and the arrows page through the rest.
+	// Four rows a page: the grid stays about as tall as the cover shelf
+	// above, and the next page is a horizontal swipe away. Phones page by
+	// swiping, as the shelves do; wider windows also keep the arrows.
 	const rowsPerPage = 4
+	c := ui.Current()
+	narrow := a.narrow(c)
 	cols := 6
-	if a.narrow(ui.Current()) {
+	if narrow {
 		cols = 2
 	}
 	perPage := cols * rowsPerPage
-	total := (len(sec.Items) + perPage - 1) / perPage
-	page := a.moodPages[key]
-	if total == 0 {
-		page = 0
-	} else if page >= total {
-		page = total - 1
-		a.moodPages[key] = page
+	pages := (len(sec.Items) + perPage - 1) / perPage
+	if pages == 0 {
+		return
 	}
-
-	prevOn := func() bool { return page > 0 }
-	nextOn := func() bool { return page+1 < total }
-	a.sectionHeader(key, sec.Title, !a.narrow(ui.Current()) || total > 1, prevOn, nextOn,
+	width := func() float32 { return a.pageContentWidth(c) }
+	state := a.sectionScroll(key)
+	step := width
+	prevOn := func() bool { return state.X() > 0.5 }
+	nextOn := func() bool { return state.X() < state.MaxX()-0.5 }
+	a.sectionHeader(key, sec.Title, !narrow, prevOn, nextOn,
 		func() {
-			if page > 0 {
-				a.moodPages[key] = page - 1
-				a.touch()
-			}
+			state.ScrollTo(max(0, state.X()-step()), 0, ui.Smooth)
 		},
 		func() {
-			if page+1 < total {
-				a.moodPages[key] = page + 1
-				a.touch()
+			target := state.X() + step()
+			if state.MaxX() > 0 && target > state.MaxX() {
+				target = state.MaxX()
 			}
+			state.ScrollTo(target, 0, ui.Smooth)
 		},
 		func() {
 			a.openMore(key, sec)
 		},
 	)
 
-	start := page * perPage
-	end := min(start+perPage, len(sec.Items))
-	if start < end {
-		a.renderMoodGrid(sec.Items[start:end], 0)
+	a.scrollView().Key("mood-pages-"+key).Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill)).ScrollSnap(style.SnapPaged).TrackScroll(state).Children(func() {
+		ui.Row().Children(func() {
+			for p := 0; p < pages; p++ {
+				start := p * perPage
+				end := min(start+perPage, len(sec.Items))
+				pane := ui.Column().Key(fmt.Sprintf("%s-page-%d", key, p)).Style(style.Width(width), style.NoShrink(true), style.SnapAlign(style.Start))
+				pane.Children(func() {
+					a.renderMoodGrid(sec.Items[start:end], 0)
+				})
+			}
+		})
+	})
+}
+
+// pageContentWidth is the room a page's content takes: the window less the
+// sidebar or rail and the page's horizontal padding.
+func (a *app) pageContentWidth(c *ui.Context) float32 {
+	w := c.Size().Get().Width
+	switch {
+	case a.isPhone(c):
+		w -= 2 * 16
+	case a.isRail(c):
+		w -= railWidth + 2*16
+	default:
+		w -= sidebarWidth + 2*32
 	}
+	return max(w, 1)
 }
 
 func (a *app) viewSection() {

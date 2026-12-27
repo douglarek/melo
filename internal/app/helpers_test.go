@@ -32,7 +32,6 @@ func newTestAppAt(t *testing.T, dataDir string) *app {
 		categories:  map[string]*ytmusic.Category{},
 		more:        map[string]ytmusic.Section{},
 		scrolled:    map[string]*ui.ScrollState{},
-		moodPages:   map[string]int{},
 		loadingMore: map[string]bool{},
 		route:       route{page: pageHome},
 		settings:    defaultSettings(),
