@@ -86,6 +86,7 @@ internal object MediaPlayback {
     private var session: MediaSession? = null
     private var audioManager: AudioManager? = null
     private var art: Bitmap? = null
+    private var defaultArt: Bitmap? = null
     private var title = ""
     private var artist = ""
     private var album = ""
@@ -207,7 +208,7 @@ internal object MediaPlayback {
         val encoded = args.optString("artwork")
         val gen = artGen.incrementAndGet()
         if (encoded.isEmpty()) {
-            art = null
+            art = defaultArtwork(ctx)
         } else {
             decodeArtworkAsync(encoded, gen)
         }
@@ -240,11 +241,32 @@ internal object MediaPlayback {
                 if (!hasTrack || artGen.get() != gen) {
                     return@post
                 }
-                art = bmp
+                art = bmp ?: app?.let { defaultArtwork(it) }
                 session?.setMetadata(buildMetadata())
                 updateNotification()
             }
         }
+    }
+
+    /**
+     * The cover template for a track with no artwork: the same SOLARIS
+     * placeholder the home-screen widget shows, so the media controls show
+     * Melo's mark instead of an empty dark square.
+     */
+    private fun defaultArtwork(ctx: Context): Bitmap? {
+        defaultArt?.let { return it }
+        val id = ctx.resources.getIdentifier("ic_melo_cover_placeholder", "drawable", ctx.packageName)
+        if (id == 0) {
+            return null
+        }
+        val drawable = ctx.getDrawable(id) ?: return null
+        val size = MAX_ARTWORK_PX
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(canvas)
+        defaultArt = bitmap
+        return bitmap
     }
 
     fun setPlayback(args: JSONObject) {
