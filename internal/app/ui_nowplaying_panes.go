@@ -154,16 +154,14 @@ func (a *app) npQueuePane() {
 	// A list builds the rows that show, so a queue of hundreds of songs
 	// costs what a pane of them costs: the old column built every row.
 	list := ui.List(indexTracks(tracks), func(it indexedTrack) int { return it.i }, func(it indexedTrack, row ui.ListRow) {
-		// The menu lives on the list's row, which is also its drag source:
-		// holding it still opens the menu, holding and moving reorders it.
+		// Only the grip drags; holding the rest of the row opens its menu.
 		menuRow := -1
 		if it.i > at {
 			menuRow = it.i
 		}
-		row.Element().ContextMenu(a.trackMenuInQueue(it.t, menuRow))
 		a.npTrackRow(fmt.Sprintf("np-queue-%d", it.i), it.t, it.i == at, func() {
 			a.pl.PlayAt(it.i)
-		}, true)
+		}, a.trackMenuInQueue(it.t, menuRow), true)
 	})
 	list.Reorder(func(rows []int, to int) {
 		if a.pl.MoveQueueRows(rows, to) {
@@ -178,46 +176,55 @@ func (a *app) npQueuePane() {
 
 // npTrackRow is a row of a pane's list: its cover, what it is, and how long
 // it runs. A reorderable row ends with the drag handle.
-func (a *app) npTrackRow(key string, t ytmusic.Track, playing bool, onClick func(), grip bool) ui.Element {
-	row := ui.Row().Key(key).Style(s.Width(s.Fill), s.Height(56), s.Radius(10), s.Padding(0, 10), s.Align(s.Center), s.Gap(12), s.Cursor(s.CursorPointer)).Unselectable()
+func (a *app) npTrackRow(key string, t ytmusic.Track, playing bool, onClick func(), menu func(*ui.Menu), grip bool) ui.Element {
+	row := ui.Row().Key(key).Style(s.Width(s.Fill), s.Height(56), s.Radius(10), s.Align(s.Center), s.Cursor(s.CursorPointer)).Unselectable()
 	if playing {
 		row.Style(s.Background(npWhite.Alpha(0.12)))
 	} else {
 		row.Style(s.Hover(s.Background(npWhite.Alpha(0.06))))
 	}
-	row.OnClick(func() {
+	activate := func() {
 		if playing {
 			return
 		}
 		onClick()
 		a.touch()
-	})
+	}
+	row.OnClick(activate)
 	row.Children(func() {
-		a.coverImageTinted(t.Thumbnail, 44, 7, true, npCard, npWhite.Alpha(0.35))
-		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(3)).Children(func() {
-			title := ui.Text(t.Title).Style(s.FontSize(14), s.TextColor(npWhite.Alpha(0.88)), s.SingleLine(true)).Tooltip(t.Title)
-			col := npWhite.Alpha(0.45)
+		// Every non-grip part is covered by this wrapper. Its pointer handler
+		// keeps a press off the list row's drag source and its context menu
+		// keeps a long press on the row's contents opening the menu.
+		content := ui.Row().Key(key+"-content").Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(s.Fill), s.Padding(0, 10), s.Align(s.Center), s.Gap(12)).OnPointer(func(ui.PointerEvent) {})
+		content.OnClick(activate)
+		content.ContextMenu(menu)
+		content.Children(func() {
+			a.coverImageTinted(t.Thumbnail, 44, 7, true, npCard, npWhite.Alpha(0.35))
+			ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(3)).Children(func() {
+				title := ui.Text(t.Title).Style(s.FontSize(14), s.TextColor(npWhite.Alpha(0.88)), s.SingleLine(true)).Tooltip(t.Title)
+				col := npWhite.Alpha(0.45)
+				if playing {
+					title.Style(s.FontWeight(600), s.TextColor(npWhite))
+					col = npWhite.Alpha(0.6)
+				}
+				fallback := ytmusic.SearchArtists
+				if t.Podcast {
+					fallback = ytmusic.SearchPodcasts
+				}
+				byline := a.artistByline(key+"-artists", t.Artists, 12, fallback, col, npWhite, true)
+				if len(t.Artists) == 0 {
+					byline = ui.Text(t.ArtistNames()).Style(s.FontSize(12), s.TextColor(col), s.SingleLine(true))
+				}
+				byline.Tooltip(t.ArtistNames())
+			})
 			if playing {
-				title.Style(s.FontWeight(600), s.TextColor(npWhite))
-				col = npWhite.Alpha(0.6)
+				ui.Icon(iconVolume).Style(s.Width(14), s.Height(14), s.TextColor(npWhite.Alpha(0.75)))
 			}
-			fallback := ytmusic.SearchArtists
-			if t.Podcast {
-				fallback = ytmusic.SearchPodcasts
+			a.cacheBadge(t.ID, npWhite.Alpha(0.5))
+			if t.DurationMs > 0 {
+				ui.Text(t.DurationString()).Style(s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(npWhite.Alpha(0.4)))
 			}
-			byline := a.artistByline(key+"-artists", t.Artists, 12, fallback, col, npWhite, true)
-			if len(t.Artists) == 0 {
-				byline = ui.Text(t.ArtistNames()).Style(s.FontSize(12), s.TextColor(col), s.SingleLine(true))
-			}
-			byline.Tooltip(t.ArtistNames())
 		})
-		if playing {
-			ui.Icon(iconVolume).Style(s.Width(14), s.Height(14), s.TextColor(npWhite.Alpha(0.75)))
-		}
-		a.cacheBadge(t.ID, npWhite.Alpha(0.5))
-		if t.DurationMs > 0 {
-			ui.Text(t.DurationString()).Style(s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(npWhite.Alpha(0.4)))
-		}
 		if grip {
 			a.npQueueGrip(key + "-grip")
 		}
@@ -225,13 +232,13 @@ func (a *app) npTrackRow(key string, t ytmusic.Track, playing bool, onClick func
 	return row
 }
 
-// npQueueGrip is the two lines at the end of a queue row that say the row
-// can be dragged. The row is the drag source; the grip only names it, in a
-// touch target as large as a button's.
+// npQueueGrip is the two lines at the end of a queue row and the only place
+// a press starts dragging the row. It fills the row's height so no part of
+// the row outside it can start a drag.
 func (a *app) npQueueGrip(key string) ui.Element {
 	label := locales.DragToReorder()
 	return ui.Row().Key(key).Label(label).Tooltip(label).Style(
-		s.Width(48), s.Height(48), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorGrab),
+		s.Width(48), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorGrab),
 	).Children(func() {
 		ui.Icon(iconDragHandle).Style(
 			s.Width(24), s.Height(24), s.TextColor(npWhite.Alpha(0.45)),
@@ -294,7 +301,7 @@ func (a *app) npRelatedPane(paneW float32) {
 						tr := tracks[i]
 						a.npTrackRow(fmt.Sprintf("np-related-track-%d", idx), tr, false, func() {
 							a.playTrackNow(tr)
-						}, false).ContextMenu(a.trackMenu(tr))
+						}, a.trackMenu(tr), false)
 					}
 				})
 			}
