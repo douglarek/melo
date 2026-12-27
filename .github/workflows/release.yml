@@ -178,6 +178,27 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('go.sum') }}
           restore-keys: gradle-${{ runner.os }}-
 
+      - name: Set the Android version code
+        run: |
+          python3 - <<'PY'
+          import json
+          path = "mygo.json"
+          with open(path) as f:
+              cfg = json.load(f)
+          # Keep releases ahead of the rolling builds of the previous patch:
+          # a release gets patch * 100000, rolling builds add their run number.
+          major, minor, patch = (int(p) for p in cfg["version"].split(".")[:3])
+          cfg.setdefault("android", {})["versionCode"] = (
+              major * 1_000_000_000
+              + minor * 10_000_000
+              + patch * 100_000
+          )
+          with open(path, "w") as f:
+              json.dump(cfg, f, indent=2)
+              f.write("\n")
+          PY
+          grep -E '"version"|"versionCode"' mygo.json
+
       - name: Prepare the release signing key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

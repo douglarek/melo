@@ -131,6 +131,7 @@ jobs:
       - name: Set build version
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           python3 - <<'PY'
           import json, os
@@ -138,11 +139,22 @@ jobs:
           with open(path) as f:
               cfg = json.load(f)
           cfg["version"] = os.environ["VERSION"]
+          # MyGo's default versionCode takes only the first three numbers of
+          # the version, so "0.9.4.<timestamp>git.<sha>" becomes 0.9.0 (900)
+          # and can't install over the 0.9.4 release (904). Keep the code
+          # monotonic across releases and rolling builds explicitly.
+          major, minor, patch = (int(p) for p in os.environ["VERSION"].split(".")[:3])
+          cfg.setdefault("android", {})["versionCode"] = (
+              major * 1_000_000_000
+              + minor * 10_000_000
+              + patch * 100_000
+              + int(os.environ["RUN_NUMBER"])
+          )
           with open(path, "w") as f:
               json.dump(cfg, f, indent=2)
               f.write("\n")
           PY
-          grep '"version"' mygo.json
+          grep -E '"version"|"versionCode"' mygo.json
 
       - name: Prepare the release signing key
         env:
