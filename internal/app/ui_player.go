@@ -386,7 +386,10 @@ func (a *app) mobilePlayerBar() {
 			a.mobileAccountTurntable(p, phone)
 			if cur == nil {
 				a.resetDiscSpin()
-				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2), s.Justify(s.Center)).Children(func() {
+				// The avatar and cover sit inside their boxes by different
+				// margins than the transport icons; a little extra leading
+				// makes the visible account-to-song gap match cover-to-prev.
+				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2), s.Justify(s.Center), s.Padding(0, 0, 0, 6)).Children(func() {
 					ui.Text(locales.NowPlayingEmptyHint()).Style(s.FontSize(11), s.TextColor(p.muted), s.MaxLines(3), s.LineHeight(1.35))
 				})
 				return
@@ -395,7 +398,7 @@ func (a *app) mobilePlayerBar() {
 				a.mnpTitle = cur.Title
 				a.mnpTitleStart = ui.Current().Now()
 			}
-			ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2), s.Justify(s.Center)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2), s.Justify(s.Center), s.Padding(0, 0, 0, 6)).Children(func() {
 				a.mobilePlayerTitle(cur, p)
 				a.artistLinks(*cur, p.muted, p.text, true).Tooltip(cur.ArtistNames())
 			})

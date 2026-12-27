@@ -338,6 +338,9 @@ func TestMobilePlayerBarPlacesAccountTitleCoverAndControls(t *testing.T) {
 	if titleBox.X < nav.X+nav.W-0.5 {
 		t.Fatalf("the title at x=%.1f overlaps the account turntable ending at %.1f", titleBox.X, nav.X+nav.W)
 	}
+	if gap := titleBox.X - (nav.X + nav.W); gap < 11.5 {
+		t.Fatalf("the title starts %.1f DIPs after the account button, want room for the avatar inset like the cover-to-transport gap", gap)
+	}
 	cover, ok := tt.Find(locales.NowPlaying())
 	if !ok {
 		t.Fatal("the phone player bar has no cover turntable")
