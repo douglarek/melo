@@ -195,6 +195,7 @@ type app struct {
 	more            map[string]ytmusic.Section
 	scrolled        map[string]*ui.ScrollState
 	listScrolls     map[string]*ui.ScrollState
+	moodPages       map[string]int
 	loadingMore     map[string]bool
 	contentScroll   *ui.ScrollState
 
@@ -467,6 +468,9 @@ func (a *app) initView() {
 	if a.listScrolls == nil {
 		a.listScrolls = map[string]*ui.ScrollState{}
 	}
+	if a.moodPages == nil {
+		a.moodPages = map[string]int{}
+	}
 }
 
 // postQuiet runs fn on the window's thread, without marking what it shows
@@ -520,6 +524,7 @@ func newApp(ctx context.Context, cancel context.CancelFunc) *app {
 		more:            map[string]ytmusic.Section{},
 		scrolled:        map[string]*ui.ScrollState{},
 		listScrolls:     map[string]*ui.ScrollState{},
+		moodPages:       map[string]int{},
 		loadingMore:     map[string]bool{},
 		route:           route{page: pageHome},
 	}

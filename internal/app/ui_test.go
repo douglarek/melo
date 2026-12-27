@@ -149,7 +149,21 @@ func TestExploreShortcutOpensCharts(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 	if !tt.HasText("新发行") || !tt.HasText("排行榜") {
-		t.Fatal("shortcut cards did not render")
+		t.Fatal("shortcut tags did not render")
+	}
+	first, ok := tt.Find("新发行")
+	if !ok {
+		t.Fatal("the New releases shortcut tag is missing")
+	}
+	second, ok := tt.Find("排行榜")
+	if !ok {
+		t.Fatal("the Charts shortcut tag is missing")
+	}
+	if first.H > 44 || second.H > 44 {
+		t.Fatalf("shortcuts render as tall cards, not compact tags: %+v %+v", first, second)
+	}
+	if first.Y < second.Y-0.5 || first.Y > second.Y+0.5 {
+		t.Fatalf("shortcut tags are not on one row: first %+v second %+v", first, second)
 	}
 	if err := tt.Click("排行榜"); err != nil {
 		t.Fatalf("click 排行榜 shortcut: %v", err)
@@ -669,7 +683,7 @@ func TestSectionArrowsPageCarousel(t *testing.T) {
 	}
 }
 
-func TestMoodSectionStaysOnOneLineAndScrolls(t *testing.T) {
+func TestMoodSectionArrowsPage(t *testing.T) {
 	a := newTestApp(t)
 	a.route = route{page: pageExplore}
 	var items []ytmusic.CardItem
@@ -689,12 +703,19 @@ func TestMoodSectionStaysOnOneLineAndScrolls(t *testing.T) {
 	if !ok {
 		t.Fatal("first mood tag not found")
 	}
-	last, ok := tt.Find("流派 29")
+	sixth, ok := tt.Find("流派 5")
 	if !ok {
-		t.Fatal("last mood tag not found")
+		t.Fatal("sixth mood tag not found")
 	}
-	if last.Y < first.Y-0.5 || last.Y > first.Y+0.5 {
-		t.Fatalf("mood tags wrapped onto another line: first %+v last %+v", first, last)
+	if sixth.Y < first.Y-0.5 || sixth.Y > first.Y+0.5 {
+		t.Fatalf("the first six moods are not a grid row: first %+v sixth %+v", first, sixth)
+	}
+	seventh, ok := tt.Find("流派 6")
+	if !ok {
+		t.Fatal("seventh mood tag not found")
+	}
+	if seventh.Y <= first.Y {
+		t.Fatalf("the seventh mood did not wrap to the second row: first %+v seventh %+v", first, seventh)
 	}
 	more, ok := tt.Find("更多")
 	if !ok {
@@ -702,13 +723,12 @@ func TestMoodSectionStaysOnOneLineAndScrolls(t *testing.T) {
 	}
 	nextX := more.X + more.W + 75
 	tt.ClickAt(ui.Point{X: nextX, Y: more.Y + more.H/2})
-	tt.Advance(2 * time.Second)
 	tt.Frame()
-	if got := a.sectionScroll("exp-sec-0").X(); got <= 0 {
-		t.Fatalf("next arrow did not scroll the mood strip: X=%.1f", got)
+	if got := a.moodPages["exp-sec-0"]; got != 1 {
+		t.Fatalf("mood page = %d, want 1", got)
 	}
 	if !tt.HasText("流派 24") {
-		t.Fatal("later mood tag not rendered")
+		t.Fatal("second mood page not rendered")
 	}
 }
 

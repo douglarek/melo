@@ -29,58 +29,65 @@ func indexTracks(tracks []ytmusic.Track) []indexedTrack {
 
 func (a *app) searchFilters(r route) {
 	p := a.pal
-	ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(10), s.Align(s.Center)).Children(func() {
-		categories := []struct {
-			label string
-			kind  ytmusic.SearchType
-		}{
-			{locales.All(), ytmusic.SearchAll},
-			{locales.Songs(), ytmusic.SearchSongs},
-			{locales.Videos(), ytmusic.SearchVideos},
-			{locales.Albums(), ytmusic.SearchAlbums},
-			{locales.Artists(), ytmusic.SearchArtists},
-			{locales.Playlists(), ytmusic.SearchPlaylists},
-			{locales.Podcasts(), ytmusic.SearchPodcasts},
-			{locales.Episodes(), ytmusic.SearchPodcastEpisodes},
-		}
+	categories := []struct {
+		label string
+		kind  ytmusic.SearchType
+	}{
+		{locales.All(), ytmusic.SearchAll},
+		{locales.Songs(), ytmusic.SearchSongs},
+		{locales.Videos(), ytmusic.SearchVideos},
+		{locales.Albums(), ytmusic.SearchAlbums},
+		{locales.Artists(), ytmusic.SearchArtists},
+		{locales.Playlists(), ytmusic.SearchPlaylists},
+		{locales.Podcasts(), ytmusic.SearchPodcasts},
+		{locales.Episodes(), ytmusic.SearchPodcastEpisodes},
+	}
 
-		for _, cat := range categories {
-			active := r.kind == cat.kind
-			height, radius, pad := m3ChipHeight, m3RadiusChip, float32(14)
-			bg, txtCol := s.Transparent, p.muted
-			borderW := float32(1)
-			showCheck := false
-			if androidUI {
-				if active {
-					bg = p.secondaryContainer
-					txtCol = p.onSecondaryContainer
-					borderW = 0
-					showCheck = true
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+		// The filters stay on one line: a finger pans the strip when it is
+		// wider than the page, and the state keeps that position as the
+		// chosen filter rebuilds the page.
+		a.scrollView().Key("search-filter-scroll").Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1), s.MinWidth(0)).TrackScroll(a.sectionScroll("search-filters")).Children(func() {
+			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+				for _, cat := range categories {
+					active := r.kind == cat.kind
+					height, radius, pad := m3ChipHeight, m3RadiusChip, float32(14)
+					bg, txtCol := s.Transparent, p.muted
+					borderW := float32(1)
+					showCheck := false
+					if androidUI {
+						if active {
+							bg = p.secondaryContainer
+							txtCol = p.onSecondaryContainer
+							borderW = 0
+							showCheck = true
+						}
+					} else {
+						height, radius, pad = 32, 16, 16
+						bg, borderW = p.card, 0
+						if active {
+							bg, txtCol = p.text, p.sidebar
+						}
+					}
+					pill := ui.Row().Key("pill-"+cat.label).Style(s.Height(height), s.Radius(radius), s.Background(bg), s.BorderWidth(borderW), s.BorderColor(p.outlineVariant), s.Padding(0, pad), s.Align(s.Center), s.Gap(4), s.Cursor(s.CursorPointer), s.NoShrink(true))
+					pill.OnClick(func() {
+						a.searchFilter = cat.kind
+						a.open(route{
+							page:  pageSearch,
+							query: r.query,
+							kind:  cat.kind,
+						})
+						a.touch()
+					})
+					pill.Children(func() {
+						if showCheck {
+							ui.Icon(iconCheck).Style(s.Width(15), s.Height(15), s.TextColor(txtCol), s.NoShrink(true))
+						}
+						ui.Text(cat.label).Style(s.FontSize(13), s.TextColor(txtCol), s.FontWeight(weightOf(active)), s.SingleLine(true))
+					})
 				}
-			} else {
-				height, radius, pad = 32, 16, 16
-				bg, borderW = p.card, 0
-				if active {
-					bg, txtCol = p.text, p.sidebar
-				}
-			}
-			pill := ui.Row().Key("pill-"+cat.label).Style(s.Height(height), s.Radius(radius), s.Background(bg), s.BorderWidth(borderW), s.BorderColor(p.outlineVariant), s.Padding(0, pad), s.Align(s.Center), s.Gap(4), s.Cursor(s.CursorPointer))
-			pill.OnClick(func() {
-				a.searchFilter = cat.kind
-				a.open(route{
-					page:  pageSearch,
-					query: r.query,
-					kind:  cat.kind,
-				})
-				a.touch()
 			})
-			pill.Children(func() {
-				if showCheck {
-					ui.Icon(iconCheck).Style(s.Width(15), s.Height(15), s.TextColor(txtCol), s.NoShrink(true))
-				}
-				ui.Text(cat.label).Style(s.FontSize(13), s.TextColor(txtCol), s.FontWeight(weightOf(active)))
-			})
-		}
+		})
 	})
 }
 

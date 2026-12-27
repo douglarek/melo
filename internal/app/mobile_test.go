@@ -375,6 +375,77 @@ func TestLibraryFiltersStayOnOneLineAndScrollOnPhone(t *testing.T) {
 	}
 }
 
+// The search categories stay on one line and pan sideways when the phone
+// cannot show them all, instead of wrapping onto a second row.
+func TestSearchFiltersStayOnOneLineAndScrollOnPhone(t *testing.T) {
+	a := newTestApp(t)
+	a.route = route{page: pageSearch, query: "周杰伦"}
+	a.searches[route{page: pageSearch, query: "周杰伦", kind: ytmusic.SearchPodcastEpisodes}] = &ytmusic.SearchResult{
+		Tracks: []ytmusic.Track{{ID: "ep1", Title: "第一期", Podcast: true}},
+	}
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+
+	labels := []string{
+		locales.All(), locales.Songs(), locales.Videos(), locales.Albums(),
+		locales.Artists(), locales.Playlists(), locales.Podcasts(), locales.Episodes(),
+	}
+	var top float32
+	for i, label := range labels {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("the search filter %q is not shown", label)
+		}
+		if i == 0 {
+			top = r.Y
+			continue
+		}
+		if r.Y < top-0.5 || r.Y > top+0.5 {
+			t.Fatalf("the search filter %q starts on another line: %+v", label, r)
+		}
+	}
+	first, ok := tt.Find(locales.All())
+	if !ok {
+		t.Fatal("the search filter row is missing")
+	}
+	last, ok := tt.Find(locales.Episodes())
+	if !ok {
+		t.Fatal("the last search filter is missing")
+	}
+	if last.X+last.W <= 390 {
+		t.Fatalf("the search filter row fits on the phone; want a case that scrolls: %+v", last)
+	}
+
+	ymid := first.Y + first.H/2
+	tt.FingerDown(ui.Point{X: 330, Y: ymid})
+	for _, x := range []float32{280, 230, 180, 130, 80, 30} {
+		tt.Advance(16 * time.Millisecond)
+		tt.FingerMove(ui.Point{X: x, Y: ymid})
+	}
+	tt.Advance(16 * time.Millisecond)
+	tt.FingerUp(ui.Point{X: 30, Y: ymid})
+	tt.Advance(400 * time.Millisecond)
+	tt.Frame()
+
+	last, ok = tt.Find(locales.Episodes())
+	if !ok {
+		t.Fatal("the last search filter disappeared after panning")
+	}
+	if last.X < 0 || last.X+last.W > 390 {
+		t.Fatalf("the last search filter did not scroll into view: %+v", last)
+	}
+	if err := tt.Click(locales.Episodes()); err != nil {
+		t.Fatalf("choose the last search filter: %v", err)
+	}
+	tt.Frame()
+	if a.route.kind != ytmusic.SearchPodcastEpisodes || a.searchFilter != ytmusic.SearchPodcastEpisodes {
+		t.Fatalf("search filter = %+v/%v, want podcast episodes", a.route.kind, a.searchFilter)
+	}
+	if a.sectionScroll("search-filters").X() <= 0 {
+		t.Fatal("choosing a search filter put the strip back at its start")
+	}
+}
+
 func TestMobilePlayerBarPlacesAccountTitleCoverAndControls(t *testing.T) {
 	const title = "布局测试歌"
 	a := newTestApp(t)

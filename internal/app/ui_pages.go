@@ -303,29 +303,27 @@ func (a *app) renderSectionWithArt(key string, sec ytmusic.Section, loadArt bool
 
 func (a *app) renderShortcuts(key string, sec ytmusic.Section) {
 	p := a.pal
-	narrow := a.narrow(ui.Current())
-	gap, padV, padH, h, fontSize, radius := float32(16), float32(16), float32(16), float32(96), float32(15), float32(10)
-	if narrow {
-		gap, padV, padH, h, fontSize, radius = 8, 12, 8, 84, 12, m3RadiusCard
-	}
-	ui.Row().Style(style.Width(style.Fill), style.Gap(gap)).Children(func() {
-		for i, item := range sec.Items {
-			item := item
-			card := ui.Column().Key(fmt.Sprintf("%s-%d", key, i)).Style(style.Grow(1), style.Basis(0), style.Height(h), style.Radius(radius), style.Padding(padV, padH), style.Background(p.card), style.Align(style.Start), style.Justify(style.SpaceBetween), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)))
-			card.OnClick(func() {
-				a.openShortcut(item)
-				a.touch()
-			})
-			card.Children(func() {
-				ui.Icon(shortcutIcon(item.Icon)).Style(style.Width(20), style.Height(20), style.TextColor(p.text))
-				t := ui.Text(item.Title).Style(style.FontSize(fontSize), style.FontWeight(style.Bold), style.TextColor(p.text))
-				if narrow {
-					t.Style(style.MaxLines(2))
-				} else {
-					t.Style(style.SingleLine(true))
-				}
-			})
-		}
+	// The shortcuts are compact tags with their icons, on one row that pans
+	// sideways when the window cannot hold them all.
+	a.scrollView().Key("shortcut-scroll-"+key).Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill)).TrackScroll(a.sectionScroll(key)).Children(func() {
+		ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(0, 0, 10, 0)).Children(func() {
+			for i, item := range sec.Items {
+				item := item
+				tag := ui.Row().Key(fmt.Sprintf("%s-%d", key, i)).Label(item.Title).Style(
+					style.Height(38), style.Radius(19), style.Background(p.card), style.Padding(0, 14),
+					style.Align(style.Center), style.Gap(8), style.NoShrink(true),
+					style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)),
+				)
+				tag.OnClick(func() {
+					a.openShortcut(item)
+					a.touch()
+				})
+				tag.Children(func() {
+					ui.Icon(shortcutIcon(item.Icon)).Style(style.Width(18), style.Height(18), style.TextColor(p.text), style.NoShrink(true))
+					ui.Text(item.Title).Style(style.FontSize(13), style.TextColor(p.text), style.SingleLine(true))
+				})
+			}
+		})
 	})
 }
 
@@ -747,37 +745,41 @@ func (a *app) sectionHeader(key, title string, prevOn, nextOn func() bool, prev,
 }
 
 func (a *app) renderMoodSection(key string, sec ytmusic.Section) {
-	state := a.sectionScroll(key)
-	step := float32(600)
-	prevOn := func() bool { return state.X() > 0.5 }
-	nextOn := func() bool { return state.X() < state.MaxX()-0.5 || (state.MaxX() == 0 && len(sec.Items) > 5) }
+	const perPage = 24
+	total := (len(sec.Items) + perPage - 1) / perPage
+	page := a.moodPages[key]
+	if total == 0 {
+		page = 0
+	} else if page >= total {
+		page = total - 1
+		a.moodPages[key] = page
+	}
+
+	prevOn := func() bool { return page > 0 }
+	nextOn := func() bool { return page+1 < total }
 	a.sectionHeader(key, sec.Title, prevOn, nextOn,
 		func() {
-			state.ScrollTo(max(0, state.X()-step), 0, ui.Smooth)
-			a.touch()
+			if page > 0 {
+				a.moodPages[key] = page - 1
+				a.touch()
+			}
 		},
 		func() {
-			target := state.X() + step
-			if state.MaxX() > 0 && target > state.MaxX() {
-				target = state.MaxX()
+			if page+1 < total {
+				a.moodPages[key] = page + 1
+				a.touch()
 			}
-			state.ScrollTo(target, 0, ui.Smooth)
-			a.touch()
 		},
 		func() {
 			a.openMore(key, sec)
 		},
 	)
 
-	// The tags stay on one line, like the library's filters and the home
-	// feed's categories; a finger or the arrows pan the strip.
-	a.scrollView().Key("mood-scroll-"+key).Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill)).TrackScroll(state).Children(func() {
-		ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(0, 0, 10, 0)).Children(func() {
-			for i, item := range sec.Items {
-				a.moodButton(item, i, false)
-			}
-		})
-	})
+	start := page * perPage
+	end := min(start+perPage, len(sec.Items))
+	if start < end {
+		a.renderMoodGrid(sec.Items[start:end], 0)
+	}
 }
 
 func (a *app) viewSection() {
@@ -801,6 +803,8 @@ func (a *app) viewSection() {
 }
 
 func (a *app) renderMoodGrid(items []ytmusic.CardItem, limit int) {
+	c := ui.Current()
+	p := a.pal
 	cols := 6
 	if a.narrow(ui.Current()) {
 		cols = 2
@@ -813,55 +817,37 @@ func (a *app) renderMoodGrid(items []ytmusic.CardItem, limit int) {
 		end := min(start+cols, len(items))
 		ui.Row().Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
 			for i := start; i < end; i++ {
-				a.moodButton(items[i], i, true)
+				item := items[i]
+				// Every mood shares one browse id, so the unique params must
+				// be part of the key or all buttons share one state.
+				moodKey := "mood-" + item.Params
+				if item.Params == "" {
+					moodKey = fmt.Sprintf("mood-%s-%d", item.ID, i)
+				}
+				pill := ui.ButtonBase().Key(moodKey).Label(item.Title).Style(style.Grow(1), style.Height(44), style.Radius(12), style.Background(p.card), style.Align(style.Center), style.Justify(style.Start), style.Gap(12), style.Padding(0, 14, 0, 0), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)))
+				pill.OnClick(func() {
+					a.open(route{page: pageCategory, id: item.ID, params: item.Params})
+					a.touch()
+				})
+				pill.ContextMenu(func(m *ui.Menu) {
+					touchMenuStyle(m)
+					m.Item(locales.CopyName()).Icon(menuIconCopy).OnClick(func() {
+						c.Clipboard().SetText(item.Title)
+					})
+				})
+				pill.Children(func() {
+					col := p.accent
+					if item.Color != 0 {
+						col = style.RGB(uint8(item.Color>>16), uint8(item.Color>>8), uint8(item.Color))
+					}
+					ui.Box().Style(style.Width(4), style.Height(20), style.Radius(2), style.Background(col))
+					// Keep the pill free of tooltips: their popups can take the
+					// click that should open the category.
+					ui.Text(item.Title).Style(style.FontSize(13), style.TextColor(p.text), style.SingleLine(true))
+				})
 			}
 		})
 	}
-}
-
-// moodButton draws one mood or genre tag, either taking its share of a grid
-// row or sized to its text on a scrolling strip.
-func (a *app) moodButton(item ytmusic.CardItem, i int, grow bool) {
-	c := ui.Current()
-	p := a.pal
-	// Every mood shares one browse id, so the unique params must be part of
-	// the key or all buttons share one state.
-	moodKey := "mood-" + item.Params
-	if item.Params == "" {
-		moodKey = fmt.Sprintf("mood-%s-%d", item.ID, i)
-	}
-	attrs := []style.Attr{
-		style.Height(44), style.Radius(12), style.Background(p.card),
-		style.Align(style.Center), style.Justify(style.Start), style.Gap(12),
-		style.Padding(0, 14, 0, 0), style.Cursor(style.CursorPointer),
-		style.Hover(style.Background(p.hover)),
-	}
-	if grow {
-		attrs = append(attrs, style.Grow(1))
-	} else {
-		attrs = append(attrs, style.NoShrink(true))
-	}
-	pill := ui.ButtonBase().Key(moodKey).Label(item.Title).Style(attrs...)
-	pill.OnClick(func() {
-		a.open(route{page: pageCategory, id: item.ID, params: item.Params})
-		a.touch()
-	})
-	pill.ContextMenu(func(m *ui.Menu) {
-		touchMenuStyle(m)
-		m.Item(locales.CopyName()).Icon(menuIconCopy).OnClick(func() {
-			c.Clipboard().SetText(item.Title)
-		})
-	})
-	pill.Children(func() {
-		col := p.accent
-		if item.Color != 0 {
-			col = style.RGB(uint8(item.Color>>16), uint8(item.Color>>8), uint8(item.Color))
-		}
-		ui.Box().Style(style.Width(4), style.Height(20), style.Radius(2), style.Background(col))
-		// Keep the pill free of tooltips: their popups can take the click
-		// that should open the category.
-		ui.Text(item.Title).Style(style.FontSize(13), style.TextColor(p.text), style.SingleLine(true))
-	})
 }
 
 func (a *app) renderCardWithArt(item ytmusic.CardItem, loadArt bool) {
