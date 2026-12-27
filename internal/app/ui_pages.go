@@ -264,7 +264,7 @@ func (a *app) renderSectionWithArt(key string, sec ytmusic.Section, loadArt bool
 		prevOn := func() bool { return state.X() > 0.5 }
 		nextOn := func() bool { return state.X() < state.MaxX()-0.5 || (state.MaxX() == 0 && len(sec.Items) > 5) }
 		if sec.Title != "" {
-			a.sectionHeader(key, sec.Title, prevOn, nextOn,
+			a.sectionHeader(key, sec.Title, !a.narrow(ui.Current()), prevOn, nextOn,
 				func() {
 					state.ScrollTo(max(0, state.X()-step), 0, ui.Smooth)
 					a.touch()
@@ -703,9 +703,8 @@ func (a *app) sectionScroll(key string) *ui.ScrollState {
 	return s
 }
 
-func (a *app) sectionHeader(key, title string, prevOn, nextOn func() bool, prev, next, more func()) {
+func (a *app) sectionHeader(key, title string, arrows bool, prevOn, nextOn func() bool, prev, next, more func()) {
 	p := a.pal
-	narrow := a.narrow(ui.Current())
 
 	ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
 		ui.Text(title).Style(style.FontSize(20), style.FontWeight(style.Bold), style.TextColor(p.text))
@@ -737,7 +736,7 @@ func (a *app) sectionHeader(key, title string, prevOn, nextOn func() bool, prev,
 				ui.Icon(icon).Style(style.Width(14), style.Height(14), style.TextColor(p.text))
 			})
 		}
-		if !narrow {
+		if arrows {
 			arrow(locales.PreviousPage(), "prev", iconBack, prevOn, prev)
 			arrow(locales.NextPage(), "next", iconForward, nextOn, next)
 		}
@@ -745,7 +744,14 @@ func (a *app) sectionHeader(key, title string, prevOn, nextOn func() bool, prev,
 }
 
 func (a *app) renderMoodSection(key string, sec ytmusic.Section) {
-	const perPage = 24
+	// Four rows a page, as YouTube Music shows it: the grid stays about as
+	// tall as the cover shelf above, and the arrows page through the rest.
+	const rowsPerPage = 4
+	cols := 6
+	if a.narrow(ui.Current()) {
+		cols = 2
+	}
+	perPage := cols * rowsPerPage
 	total := (len(sec.Items) + perPage - 1) / perPage
 	page := a.moodPages[key]
 	if total == 0 {
@@ -757,7 +763,7 @@ func (a *app) renderMoodSection(key string, sec ytmusic.Section) {
 
 	prevOn := func() bool { return page > 0 }
 	nextOn := func() bool { return page+1 < total }
-	a.sectionHeader(key, sec.Title, prevOn, nextOn,
+	a.sectionHeader(key, sec.Title, !a.narrow(ui.Current()) || total > 1, prevOn, nextOn,
 		func() {
 			if page > 0 {
 				a.moodPages[key] = page - 1

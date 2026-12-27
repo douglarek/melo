@@ -446,6 +446,47 @@ func TestSearchFiltersStayOnOneLineAndScrollOnPhone(t *testing.T) {
 	}
 }
 
+// On a phone the mood grid keeps four rows, about the height of the cover
+// shelf above it, and its arrows page through the rest.
+func TestMoodGridKeepsFourRowsAndPagesOnPhone(t *testing.T) {
+	a := newTestApp(t)
+	a.route = route{page: pageExplore}
+	var items []ytmusic.CardItem
+	for i := 0; i < 12; i++ {
+		items = append(items, ytmusic.CardItem{
+			ID:     "FEmusic_moods_and_genres_category",
+			Title:  fmt.Sprintf("流派 %d", i),
+			Type:   "mood",
+			Params: fmt.Sprintf("mood-%d", i),
+		})
+	}
+	a.exploreSections = []ytmusic.Section{{Title: "心情与流派", Layout: "moods", Items: items}}
+
+	tt := ui.NewTester(a.view, 390, 844)
+	tt.Frame()
+	for i := 0; i < 8; i++ {
+		if !tt.HasText(fmt.Sprintf("流派 %d", i)) {
+			t.Fatalf("mood %d is missing from the first page", i)
+		}
+	}
+	if tt.HasText("流派 8") {
+		t.Fatal("the fifth row is on the first page; the grid is too tall")
+	}
+	if _, ok := tt.Find(locales.NextPage()); !ok {
+		t.Fatal("the mood grid has no next-page arrow on the phone")
+	}
+	if err := tt.Click(locales.NextPage()); err != nil {
+		t.Fatalf("click the mood next arrow: %v", err)
+	}
+	tt.Frame()
+	if got := a.moodPages["exp-sec-0"]; got != 1 {
+		t.Fatalf("mood page = %d, want 1", got)
+	}
+	if tt.HasText("流派 0") || !tt.HasText("流派 8") {
+		t.Fatalf("the next mood page did not replace the first: has 0=%v has 8=%v", tt.HasText("流派 0"), tt.HasText("流派 8"))
+	}
+}
+
 func TestMobilePlayerBarPlacesAccountTitleCoverAndControls(t *testing.T) {
 	const title = "布局测试歌"
 	a := newTestApp(t)
